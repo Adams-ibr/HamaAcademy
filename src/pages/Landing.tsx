@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Award, BookOpen, CheckCircle2, ChevronRight, Clock, Code2, Compass,
-  GraduationCap, ListChecks, MessageSquare, PlayCircle, ShieldCheck,
+  Download, GraduationCap, ListChecks, MessageSquare, PlayCircle, ShieldCheck,
   Sparkles, TrendingUp, Trophy
 } from 'lucide-react'
 import { motion } from 'framer-motion'
@@ -226,8 +226,8 @@ export default function Landing() {
     <div>
       {/* ── HERO ─────────────────────────────────────────────────────────── */}
       <section className="relative overflow-hidden border-b border-line">
-        <div className="pointer-events-none absolute -right-40 -top-40 h-[480px] w-[480px] rounded-full bg-brand-50 blur-3xl" />
-        <div className="container-page grid items-center gap-12 py-16 lg:grid-cols-2 lg:py-24">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-40 -top-40 z-0 h-[480px] w-[480px] rounded-full bg-brand-50 blur-3xl" />
+        <div className="container-page relative z-10 grid items-center gap-12 py-16 lg:grid-cols-2 lg:py-24">
           <motion.div variants={HERO_LEFT} initial="hidden" animate="show">
             <motion.div variants={HERO_ITEM}>
               <Badge color="brand" className="mb-5">
@@ -253,6 +253,12 @@ export default function Landing() {
                   {t('landing.becomeInstructor')}
                 </Button>
               </div>
+            </motion.div>
+            <motion.div variants={HERO_ITEM}>
+              <a href="https://github.com/Adams-ibr/hama-academy-android/releases/download/mobile-v1.0.0/app-release.apk" className="mt-4 inline-flex items-center gap-2 rounded-control border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 shadow-sm transition-colors hover:bg-brand-50" download>
+                <Download className="h-4 w-4" /> Download the Android app
+              </a>
+              <p className="mt-1.5 text-xs text-muted">Available for Android before its Play Store release.</p>
             </motion.div>
             <motion.div variants={HERO_ITEM}>
               <div className="mt-8 flex items-center gap-4 text-sm text-muted">

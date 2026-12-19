@@ -36,3 +36,20 @@ tsconfig.tsbuildinfo
 *.local
 supabase/.temp/
 .vercel
+
+# Separate native React Native app dependencies/build outputs
+
+
+
+
+
+# Native Expo outputs
+/android/build/
+/android/.gradle/
+/.expo/
+/ios/
+
+/mobile-app/node_modules/
+/mobile-app/.expo/
+/mobile-app/android/
+/mobile-app/ios/

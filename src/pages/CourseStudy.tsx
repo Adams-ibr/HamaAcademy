@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
-  Award, BookOpen, Check, CheckCircle2, ChevronRight, CirclePlay, Clock, FileText,
+  Award, BookOpen, Check, CheckCircle2, ChevronRight, CirclePlay, Clock, Download, FileText,
   Flag, GraduationCap, ListVideo, PlayCircle, Play, Sparkles, Target, Trophy
 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { getStoredToken, studentApi } from '../lib/api/auth'
 import { Badge, Button, ProgressBar, Rating } from '../components/ui'
-import { cn, formatDuration } from '../lib/utils'
+import { cn, formatDuration, printCertificate } from '../lib/utils'
 import type { Course, Lesson } from '../lib/types'
 
 function LessonIcon({ type }: { type: Lesson['type'] }) {
@@ -147,7 +147,12 @@ export default function CourseStudy() {
               {course.hasCertificate && !cert && (
                 <Button variant="outline" onClick={() => nav('/assessments')}><Award className="h-4 w-4" /> {t('study.takeExam', 'Take Exam (70% Pass Mark)')}</Button>
               )}
-              {cert && <Button variant="outline" onClick={() => nav(`/certificates/${cert.id}`)}><Award className="h-4 w-4" /> {t('study.viewCertificate')}</Button>}
+              {cert && <>
+                <Button variant="outline" onClick={() => nav(`/certificates/${cert.id}`)}><Award className="h-4 w-4" /> {t('study.viewCertificate')}</Button>
+                <Button variant="outline" onClick={() => printCertificate({ title: course.title, studentName: currentUser.name, verificationCode: cert.verificationCode || cert.id, completionDate: cert.completionDate, certId: cert.id })}>
+                  <Download className="h-4 w-4" /> Download certificate
+                </Button>
+              </>}
             </div>
           </div>
         </div>

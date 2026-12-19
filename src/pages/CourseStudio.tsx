@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, ChevronUp, Eye, FilePlus2,
+  ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, ChevronDown, ChevronUp, Copy, Download, Eye, FilePlus2,
   GripVertical, HelpCircle, ImagePlus, Layers, ListChecks, Loader2, Plus, Save, Settings2, Sparkles, Trash2, Video
 } from 'lucide-react'
 import type { AssessmentQuestion, Course, CourseStatus, LessonType } from '../lib/types'
@@ -234,6 +234,7 @@ export default function CourseStudio() {
   })
   const [saveState, setSaveState] = useState<'saved' | 'dirty' | 'saving'>('saved')
   const [sel, setSel] = useState<Selection>(null)
+  const [uploadingMedia, setUploadingMedia] = useState(false)
 
   const isAdmin = currentUser?.role === 'admin'
 
@@ -355,6 +356,19 @@ export default function CourseStudio() {
     setSel({ section: si + dir })
   }
 
+  const duplicateSection = (si: number) => {
+    const source = draft.sections[si]
+    if (!source) return
+    const copy: StudioSection = {
+      ...source,
+      id: uid('sec'),
+      title: `${source.title || `Section ${si + 1}`} (copy)`,
+      lessons: source.lessons.map((lesson) => ({ ...lesson, id: uid('les'), title: lesson.title ? `${lesson.title} (copy)` : '' }))
+    }
+    setDraft((d) => ({ ...d, sections: [...d.sections.slice(0, si + 1), copy, ...d.sections.slice(si + 1)] }))
+    setSel({ section: si + 1 })
+  }
+
   const addLesson = (si: number) => {
     const les: StudioLesson = { id: uid('les'), title: '', type: 'video', duration: 10, content: '' }
     setDraft((d) => ({ ...d, sections: d.sections.map((s, i) => (i === si ? { ...s, lessons: [...s.lessons, les] } : s)) }))
@@ -372,6 +386,54 @@ export default function CourseStudio() {
       sections: d.sections.map((s, i) => (i === si ? { ...s, lessons: s.lessons.map((l, j) => (j === li ? { ...l, ...p } : l)) } : s))
     }))
 
+  const insertLessonMarkup = (si: number, li: number, markup: string, wrap?: [string, string]) => {
+    const field = document.getElementById(`lesson-content-${si}-${li}`) as HTMLTextAreaElement | null
+    const lesson = draft.sections[si]?.lessons[li]
+    if (!lesson) return
+    const start = field?.selectionStart ?? lesson.content.length
+    const end = field?.selectionEnd ?? lesson.content.length
+    const selected = lesson.content.slice(start, end)
+    const value = wrap ? `${lesson.content.slice(0, start)}${wrap[0]}${selected || 'Text'}${wrap[1]}${lesson.content.slice(end)}` : `${lesson.content.slice(0, start)}${markup}${lesson.content.slice(end)}`
+    patchLesson(si, li, { content: value })
+    requestAnimationFrame(() => { const next = document.getElementById(`lesson-content-${si}-${li}`) as HTMLTextAreaElement | null; next?.focus(); next?.setSelectionRange(start + value.length - (lesson.content.length - (end - start)), start + value.length - (lesson.content.length - (end - start))) })
+  }
+
+  const insertMedia = (si: number, li: number, type: 'image' | 'video' | 'pdf') => {
+    const url = window.prompt(type === 'image' ? 'Image URL' : type === 'video' ? 'Video URL (MP4, YouTube, or Vimeo)' : 'PDF URL')
+    if (!url?.trim()) return
+    const safe = url.trim().replace(/"/g, '&quot;')
+    const markup = type === 'image'
+      ? `<figure><img src="${safe}" alt="Lesson image" style="max-width:100%;height:auto;border-radius:12px" /><figcaption>Image caption</figcaption></figure>`
+      : type === 'video'
+        ? /youtube\.com|youtu\.be|vimeo\.com/.test(safe) ? `<div class="lesson-video"><iframe src="${safe}" title="Lesson video" width="100%" height="420" allowfullscreen></iframe></div>` : `<video controls src="${safe}" style="width:100%;max-height:480px"></video>`
+        : `<p><a href="${safe}" target="_blank" rel="noopener noreferrer">📄 Open or download lesson PDF</a></p>`
+    insertLessonMarkup(si, li, `\n${markup}\n`)
+  }
+
+  const uploadLessonFile = async (si: number, li: number, file?: File) => {
+    if (!file) return
+    if (!id) {
+      toast('Save course first', 'Save the course draft once before uploading lesson files.', 'info')
+      return
+    }
+    setUploadingMedia(true)
+    try {
+      const result = await courseApi.uploadLessonMedia(getStoredToken() ?? '', id, file)
+      const safe = result.url.replace(/"/g, '&quot;')
+      const markup = result.type.startsWith('image/')
+        ? `<figure><img src="${safe}" alt="${file.name.replace(/[<>]/g, '')}" style="max-width:100%;height:auto;border-radius:12px" /><figcaption>${file.name.replace(/[<>]/g, '')}</figcaption></figure>`
+        : result.type === 'application/pdf'
+          ? `<p><a href="${safe}" target="_blank" rel="noopener noreferrer">📄 ${file.name.replace(/[<>]/g, '')}</a></p>`
+          : `<video controls src="${safe}" style="width:100%;max-height:480px"></video>`
+      insertLessonMarkup(si, li, `\n${markup}\n`)
+      toast('File uploaded', `${file.name} is ready in this lesson.`)
+    } catch (err) {
+      toast('Upload failed', err instanceof Error ? err.message : 'Could not upload this file.', 'error')
+    } finally {
+      setUploadingMedia(false)
+    }
+  }
+
   const moveLesson = (si: number, li: number, dir: -1 | 1) => {
     setDraft((d) => {
       const sections = d.sections.map((s, i) => {
@@ -385,6 +447,40 @@ export default function CourseStudio() {
       return { ...d, sections }
     })
     setSel({ section: si, lesson: li + dir })
+  }
+
+  const duplicateLesson = (si: number, li: number) => {
+    const source = draft.sections[si]?.lessons[li]
+    if (!source) return
+    const copy = { ...source, id: uid('les'), title: source.title ? `${source.title} (copy)` : '' }
+    setDraft((d) => ({ ...d, sections: d.sections.map((section, i) => i === si ? { ...section, lessons: [...section.lessons.slice(0, li + 1), copy, ...section.lessons.slice(li + 1)] } : section) }))
+    setSel({ section: si, lesson: li + 1 })
+  }
+
+  const exportDraft = () => {
+    const blob = new Blob([JSON.stringify({ format: 'hama-course-draft', version: 1, exportedAt: new Date().toISOString(), draft }, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `${(draft.title || 'hama-course').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const importDraft = async (file?: File) => {
+    if (!file) return
+    try {
+      const parsed = JSON.parse(await file.text())
+      const candidate = parsed?.format === 'hama-course-draft' ? parsed.draft : parsed
+      if (!candidate || typeof candidate.title !== 'string' || !Array.isArray(candidate.sections) || !Array.isArray(candidate.objectives) || !Array.isArray(candidate.requirements)) {
+        throw new Error('This file is not a valid Hama course draft.')
+      }
+      setDraft({ ...blank(), ...candidate })
+      setTab('details')
+      toast('Draft imported', 'Your course outline has been restored.')
+    } catch (err) {
+      toast('Could not import draft', err instanceof Error ? err.message : 'Check that the selected file is valid JSON.', 'error')
+    }
   }
 
   const addAssessment = () => {
@@ -572,6 +668,9 @@ export default function CourseStudio() {
           <p className="mt-1 text-sm text-muted">{saveLabel}</p>
         </div>
         <div className="flex gap-2">
+          <input type="file" accept=".json,application/json" className="hidden" id="course-draft-import" onChange={(e) => { void importDraft(e.target.files?.[0]); e.currentTarget.value = '' }} />
+          <Button variant="outline" onClick={() => document.getElementById('course-draft-import')?.click()}><FilePlus2 className="h-4 w-4" /> Import</Button>
+          <Button variant="outline" onClick={exportDraft}><Download className="h-4 w-4" /> Export</Button>
           <Button variant="outline" onClick={saveNow}><Save className="h-4 w-4" /> {t('instrCourses.saveDraft')}</Button>
           <Button onClick={publish}>{t('instrCourses.publish')}</Button>
         </div>
@@ -680,6 +779,7 @@ export default function CourseStudio() {
                     <button onClick={() => setSel({ section: si })} className="min-w-0 flex-1 truncate text-left text-sm font-medium text-ink">{s.title || `Section ${si + 1}`}</button>
                     <button onClick={() => moveSection(si, -1)} className="rounded p-1 text-muted hover:text-ink" aria-label={t('instrCourses.moveUp')}><ChevronUp className="h-4 w-4" /></button>
                     <button onClick={() => moveSection(si, 1)} className="rounded p-1 text-muted hover:text-ink" aria-label={t('instrCourses.moveDown')}><ChevronDown className="h-4 w-4" /></button>
+                    <button onClick={() => duplicateSection(si)} className="rounded p-1 text-muted hover:text-brand-700" aria-label="Duplicate section" title="Duplicate section"><Copy className="h-4 w-4" /></button>
                   </div>
                   <div className="mt-1.5 space-y-1">
                     {s.lessons.map((l, li) => (
@@ -726,6 +826,7 @@ export default function CourseStudio() {
                         <Badge color="brand">{t(lessonTypeKey(l.type))}</Badge>
                         <button onClick={() => moveLesson(sel.section, li, -1)} className="rounded p-1 text-muted hover:text-ink" aria-label={t('instrCourses.moveUp')}><ChevronUp className="h-4 w-4" /></button>
                         <button onClick={() => moveLesson(sel.section, li, 1)} className="rounded p-1 text-muted hover:text-ink" aria-label={t('instrCourses.moveDown')}><ChevronDown className="h-4 w-4" /></button>
+                        <button onClick={() => duplicateLesson(sel.section, li)} className="rounded p-1 text-muted hover:text-brand-700" aria-label="Duplicate lesson" title="Duplicate lesson"><Copy className="h-4 w-4" /></button>
                         <button onClick={() => removeLesson(sel.section, li)} className="rounded p-1 text-muted hover:text-danger" aria-label={t('common.remove')}><Trash2 className="h-4 w-4" /></button>
                       </div>
                     ))}
@@ -767,7 +868,22 @@ export default function CourseStudio() {
                   )}
                   <div>
                     <label className="label-base">{t('instrCourses.lessonContent')}</label>
-                    <textarea value={l.content} onChange={(e) => patchLesson(sel.section, sel.lesson!, { content: e.target.value })} rows={8} className="input-base font-mono text-sm" placeholder={t('instrCourses.lessonContentPlaceholder')} />
+                    <div className="mb-2 flex flex-wrap gap-1 rounded-t-card border border-line bg-paper p-2">
+                      <button type="button" className="chip" onClick={() => insertLessonMarkup(sel.section, sel.lesson!, '', ['<h2>', '</h2>'])}>Heading</button>
+                      <button type="button" className="chip" onClick={() => insertLessonMarkup(sel.section, sel.lesson!, '', ['<strong>', '</strong>'])}><strong>Bold</strong></button>
+                      <button type="button" className="chip" onClick={() => insertLessonMarkup(sel.section, sel.lesson!, '', ['<em>', '</em>'])}><em>Italic</em></button>
+                      <button type="button" className="chip" onClick={() => insertLessonMarkup(sel.section, sel.lesson!, '<ul>\n  <li>List item</li>\n</ul>\n')}>List</button>
+                      <button type="button" className="chip" onClick={() => insertMedia(sel.section, sel.lesson!, 'image')}>Add image</button>
+                      <button type="button" className="chip" onClick={() => insertMedia(sel.section, sel.lesson!, 'video')}>Add video</button>
+                      <button type="button" className="chip" onClick={() => insertMedia(sel.section, sel.lesson!, 'pdf')}>Add PDF</button>
+                      <label className={cn('chip cursor-pointer', uploadingMedia && 'pointer-events-none opacity-50')}>
+                        {uploadingMedia ? 'Uploading…' : 'Upload media'}
+                        <input type="file" accept="image/*,video/*,application/pdf" className="hidden" disabled={uploadingMedia} onChange={(e) => { void uploadLessonFile(sel.section, sel.lesson!, e.target.files?.[0]); e.currentTarget.value = '' }} />
+                      </label>
+                      <button type="button" className="chip" onClick={() => { const q = window.prompt('Knowledge check question'); if (q) { const answer = window.prompt('Reveal answer'); if (answer) insertLessonMarkup(sel.section, sel.lesson!, `<details class="my-4 rounded-lg border p-4"><summary><strong>Knowledge check: ${q.replace(/[<>]/g, '')}</strong></summary><p class="mt-3">${answer.replace(/[<>]/g, '')}</p></details>`) } }}>Add question</button>
+                    </div>
+                    <textarea id={`lesson-content-${sel.section}-${sel.lesson}`} value={l.content} onChange={(e) => patchLesson(sel.section, sel.lesson!, { content: e.target.value })} rows={14} className="input-base rounded-t-none font-mono text-sm" placeholder="Write lesson content here. Use the controls above to add formatted blocks and media." />
+                    <p className="mt-1 text-xs text-muted">Rich content supports HTML formatting. Images, videos and PDFs are embedded by URL; use links your learners can access.</p>
                   </div>
                 </div>
               )

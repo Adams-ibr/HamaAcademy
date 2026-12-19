@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Hama Academy",
+    "slug": "hama-academy",
+    "scheme": "hamaacademy",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": { "package": "com.hamaacademy.mobile" },
+    "plugins": ["expo-font"]
+  }
+}

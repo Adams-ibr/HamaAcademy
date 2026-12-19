@@ -1,4 +1,4 @@
-import { apiFetch } from './client'
+import { apiFetch, API_BASE_URL } from './client'
 import type { AuthUser, Role } from '../types'
 
 export interface AuthSession {
@@ -494,6 +494,14 @@ export interface AdminCourseContentInput {
 }
 
 export const courseApi = {
+  async uploadLessonMedia(token: string, courseId: string, file: File): Promise<{ url: string; name: string; type: string; size: number }> {
+    const form = new FormData()
+    form.append('file', file)
+    const res = await fetch(`${API_BASE_URL}/api/auth/courses/media?courseId=${encodeURIComponent(courseId)}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `Upload failed (${res.status}).`)
+    return data
+  },
   listCourses(token: string, params: {
     search?: string
     status?: 'all' | CourseStatus

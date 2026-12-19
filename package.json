@@ -9,9 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@capacitor/android": "^8.5.0",
-    "@capacitor/cli": "^8.5.0",
-    "@capacitor/core": "^8.5.0",
     "clsx": "^2.1.1",
     "framer-motion": "^13.1.0",
     "i18next": "^26.3.6",
@@ -24,7 +21,7 @@
     "recharts": "^2.13.3"
   },
   "devDependencies": {
-    "@types/react": "^18.3.12",
+    "@types/react": "~19.1.10",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "autoprefixer": "^10.4.20",

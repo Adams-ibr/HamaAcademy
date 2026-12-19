@@ -22,33 +22,38 @@ const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
 })
 
 // ---------------------------------------------------------------------------
-// Fix: Migrate old accounts — set email_confirmed = true for existing profiles
-// since these are accounts that were already verified before the GoTrue removal.
-// Without this, all existing profiles default to email_confirmed=false (per schema),
-// causing verified users to be repeatedly prompted to confirm email.
-;(async () => {
-  const { error } = await supabase
-    .from('profiles')
-    .update({ email_confirmed: true })
-    .eq('email_confirmed', false)
-  if (error) console.error('Failed to migrate email_confirmed:', error.message)
-})()
-
-// ---------------------------------------------------------------------------
 // CORS / helpers
 // ---------------------------------------------------------------------------
 
+const allowedOrigins = (Deno.env.get('ALLOWED_ORIGINS') ?? FRONTEND_URL)
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
+  .filter(Boolean)
+
+function corsOrigin(req: Request): string {
+  const origin = req.headers.get('origin')?.replace(/\/+$/, '')
+  return origin && allowedOrigins.includes(origin) ? origin : FRONTEND_URL
+}
+
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Max-Age': '86400'
 }
 
+function requestCorsHeaders(req: Request): Headers {
+  const origin = req.headers.get('origin')?.replace(/\/+$/, '')
+  const headers = new Headers(corsHeaders)
+  if (origin && allowedOrigins.includes(origin)) headers.set('Access-Control-Allow-Origin', origin)
+  headers.set('Vary', 'Origin')
+  return headers
+}
+
 function json(body: unknown, status = 200): Response {
+  // Origin is selected per request; never grant browser access to every site.
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    headers: { ...corsHeaders, 'Access-Control-Allow-Origin': FRONTEND_URL, 'Vary': 'Origin', 'Content-Type': 'application/json' }
   })
 }
 
@@ -788,6 +793,30 @@ async function handleUploadAvatar(req: Request): Promise<Response> {
   if (profileError) return errorResponse(500, 'Failed to update avatar: ' + profileError.message)
 
   return json({ avatar })
+}
+
+async function handleCourseMediaUpload(req: Request, courseId: string): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+  if (!['admin', 'instructor'].includes(guard.profile.role)) return errorResponse(403, 'Only course authors can upload lesson media.')
+  const { data: course } = await supabase.from('courses').select('id,instructor_id').eq('id', courseId).maybeSingle()
+  if (!course) return errorResponse(404, 'Course not found.')
+  if (guard.profile.role !== 'admin' && course.instructor_id !== guard.profile.id) return errorResponse(403, 'You cannot upload media to this course.')
+  const form = await req.formData()
+  const file = form.get('file')
+  if (!(file instanceof File)) return errorResponse(422, 'Choose a media file to upload.')
+  const mime = file.type.toLowerCase()
+  const allowed = mime.startsWith('image/') || mime === 'application/pdf' || mime.startsWith('video/')
+  if (!allowed) return errorResponse(415, 'Choose an image, PDF, or video file.')
+  const limit = mime.startsWith('video/') ? 100 * 1024 * 1024 : 20 * 1024 * 1024
+  if (file.size > limit) return errorResponse(413, mime.startsWith('video/') ? 'Videos must be 100 MB or smaller.' : 'Images and PDFs must be 20 MB or smaller.')
+  const { error: bucketError } = await supabase.storage.createBucket('course-media', { public: true, fileSizeLimit: '104857600', allowedMimeTypes: ['image/*', 'application/pdf', 'video/*'] })
+  if (bucketError && !/already exists/i.test(bucketError.message)) return errorResponse(500, 'Could not prepare media storage: ' + bucketError.message)
+  const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'upload'
+  const path = `${courseId}/${guard.profile.id}/${crypto.randomUUID()}-${cleanName}`
+  const { error } = await supabase.storage.from('course-media').upload(path, new Uint8Array(await file.arrayBuffer()), { contentType: mime, upsert: false })
+  if (error) return errorResponse(500, 'Upload failed: ' + error.message)
+  return json({ url: `${SUPABASE_URL}/storage/v1/object/public/course-media/${path}`, name: file.name, type: mime, size: file.size })
 }
 
 async function handleMySessions(req: Request): Promise<Response> {
@@ -3526,6 +3555,9 @@ Deno.serve(async (req) => {
 
   let response: Response
   switch (`${method} ${path}`) {
+    case 'POST /courses/media':
+      response = await handleCourseMediaUpload(req, url.searchParams.get('courseId') ?? '')
+      break
     case 'POST /register':
       response = await handleRegister(req)
       break
