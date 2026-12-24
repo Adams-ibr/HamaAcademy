@@ -8,7 +8,7 @@ export class ApiError extends Error {
   }
 }
 
-export const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
+export const API_BASE_URL = (import.meta.env?.VITE_API_URL ?? '').replace(/\/+$/, '')
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
@@ -16,7 +16,34 @@ interface RequestOptions {
   token?: string | null
 }
 
+export function isPublicCatalogue(path: string) {
+  return /^\/api\/auth\/(courses|categories|instructors|editorial)(?:\?|$)/.test(path)
+}
+const cache = new Map<string, { expires: number; result: Promise<unknown> }>()
+
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (options.method && options.method !== 'GET') {
+    const data = await send<T>(path, options)
+    cache.clear()
+    return data
+  }
+  if (options.token || !isPublicCatalogue(path)) return send<T>(path, options)
+
+  const cached = cache.get(path)
+  if (cached && cached.expires > Date.now()) return cached.result as Promise<T>
+
+  // Share pending requests too. A late failure must not evict a newer request.
+  const result = send<T>(path, options).catch(error => {
+    if (cache.get(path)?.result === result) cache.delete(path)
+    throw error
+  })
+  cache.delete(path)
+  if (cache.size >= 48) cache.delete(cache.keys().next().value!)
+  cache.set(path, { expires: Date.now() + 30_000, result })
+  return result
+}
+
+async function send<T>(path: string, options: RequestOptions): Promise<T> {
   const { method = 'GET', body, token } = options
 
   let res: Response

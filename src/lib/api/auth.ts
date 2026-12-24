@@ -95,9 +95,11 @@ export interface AdminInstructor {
 }
 
 export const publicApi = {
-  listCourses(params: { category?: string; search?: string; featured?: boolean; trending?: boolean; limit?: number } = {}): Promise<AdminCourseListResult> {
+  listCourses(params: { category?: string; instructor?: string; pathId?: string; search?: string; featured?: boolean; trending?: boolean; limit?: number } = {}): Promise<AdminCourseListResult> {
     const qs = new URLSearchParams()
     if (params.category) qs.set('category', params.category)
+    if (params.instructor) qs.set('instructor', params.instructor)
+    if (params.pathId) qs.set('path', params.pathId)
     if (params.search) qs.set('search', params.search)
     if (params.featured) qs.set('featured', 'true')
     if (params.trending) qs.set('trending', 'true')
@@ -115,7 +117,7 @@ export const publicApi = {
   },
 
   getCourseFull(slug: string): Promise<{ course: AdminCourse }> {
-    return apiFetch<{ course: AdminCourse }>(`/api/auth/courses?slug=${slug}`)
+    return apiFetch<{ course: AdminCourse }>(`/api/auth/courses?slug=${encodeURIComponent(slug)}`)
   },
 
   getSettings(): Promise<{
@@ -708,7 +710,7 @@ export const studentApi = {
     return apiFetch<{ courses: AdminCourse[] }>('/api/auth/me/courses', { token })
   },
 
-  enroll(token: string, input: { courseId: string; paymentMethod?: string }): Promise<{ enrollment: StudentEnrollment }> {
+  enroll(token: string, input: { courseId: string }): Promise<{ enrollment: StudentEnrollment }> {
     return apiFetch<{ enrollment: StudentEnrollment }>('/api/auth/me/enrollments', { method: 'POST', body: input, token })
   },
 
@@ -719,14 +721,11 @@ export const studentApi = {
     return apiFetch<{ enrollment: StudentEnrollment }>(`/api/auth/me/enrollments/${courseId}`, { method: 'PATCH', body: patch, token })
   },
 
-  checkout(token: string, input: { courseIds: string[]; paymentMethod?: string; callbackUrl?: string }): Promise<{
-    order: StudentOrder
-    enrollments: StudentEnrollment[]
-    authorizationUrl?: string
-    reference?: string
-    publicKey?: string
-  }> {
-    return apiFetch<{ order: StudentOrder; enrollments: StudentEnrollment[]; authorizationUrl?: string; reference?: string; publicKey?: string }>('/api/auth/checkout', { method: 'POST', body: input, token })
+  checkout(token: string, input: { courseIds: string[] }): Promise<
+    { order: StudentOrder; enrollments: StudentEnrollment[] } |
+    { authorizationUrl: string; reference: string; publicKey?: string }
+  > {
+    return apiFetch('/api/auth/checkout', { method: 'POST', body: input, token })
   },
 
   verifyCheckout(token: string, reference: string): Promise<{
@@ -840,6 +839,10 @@ export const studentApi = {
 export const authApi = {
   register(input: { name: string; email: string; password: string; role: RegisterRole }): Promise<RegisterResponse> {
     return apiFetch<RegisterResponse>('/api/auth/register', { method: 'POST', body: input })
+  },
+
+  resendConfirmation(email: string, password: string) {
+    return apiFetch<{ message: string }>('/api/auth/resend-confirmation', { method: 'POST', body: { email, password } })
   },
 
   login(input: { email: string; password: string }): Promise<AuthSession> {

@@ -48,7 +48,7 @@ export default function StudentDashboard() {
   const active = mine.filter((e) => e.status === 'active').sort((a, b) => b.progress - a.progress)
   const completed = mine.filter((e) => e.status === 'completed')
   const inProgress = mine.filter((e) => e.progress > 0 && e.progress < 100)
-  const learningHours = Math.round(active.reduce((a, e) => a + e.progress * 0.4, 0) + completed.length * 12)
+  const learningHours = Math.round(mine.reduce((sum,e) => sum + (e.course?.duration ?? 0) * e.progress / 6000, 0))
 
   const overallProgress = mine.length ? Math.round(mine.reduce((a, e) => a + e.progress, 0) / mine.length) : 0
 

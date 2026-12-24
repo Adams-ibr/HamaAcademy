@@ -2,12 +2,13 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { BarChart3, BookOpen, Clock, Heart, Users } from 'lucide-react'
 import type { Course, User } from '../lib/types'
+import type { AdminCourse, PublicInstructor } from '../lib/api/auth'
 import { discountPercent, formatDuration, formatPrice } from '../lib/utils'
 import { useApp } from '../lib/store'
 import { Avatar, Badge, Rating } from './ui'
 import { cn } from '../lib/utils'
 
-export function CourseCard({ course, large, compact }: { course: Course; large?: boolean; compact?: boolean }) {
+export function CourseCard({ course, large, compact }: { course: Course | AdminCourse; large?: boolean; compact?: boolean }) {
   const nav = useNavigate()
   const { t } = useTranslation()
   const { currentUser, wishlist, toggleWishlist, toast } = useApp()
@@ -15,14 +16,14 @@ export function CourseCard({ course, large, compact }: { course: Course; large?:
   const disc = discountPercent(course.price, course.discountPrice)
 
   const go = () => nav(`/courses/${course.slug}`)
-  const toggle = (e: React.MouseEvent) => {
+  const toggle = async (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!currentUser) { toast(t('cards.signInRequired'), t('cards.signInRequiredBody'), 'error'); return }
-    toggleWishlist(course.id)
+    if (!await toggleWishlist(course.id)) return
     toast(saved ? t('cards.removedFromWishlist') : t('cards.savedToWishlist'), course.title)
   }
 
-  const sectionsCount = course.sections?.length ?? 0
+  const sectionsCount = 'sections' in course ? course.sections.length : 0
   const studentCount = course.studentCount ?? 0
   const duration = course.duration ?? 0
   const rating = course.rating ?? 0
@@ -50,7 +51,7 @@ export function CourseCard({ course, large, compact }: { course: Course; large?:
       </div>
 
       <div className={cn('flex flex-1 flex-col gap-2 p-4', large && 'p-5')}>
-        <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{course.categoryId === 'c1' ? t('cards.cybersecurity') : t('cards.course')}</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{'categoryName' in course && course.categoryName || t('cards.course')}</p>
         <h3 className={cn('line-clamp-2 font-semibold leading-snug text-ink', large ? 'text-lg' : 'text-[15px]')}>{course.title}</h3>
         <p className="line-clamp-1 text-xs text-muted">{course.subtitle}</p>
 
@@ -66,7 +67,7 @@ export function CourseCard({ course, large, compact }: { course: Course; large?:
 
         <div className="flex items-center justify-between pt-1">
           <div className="flex items-baseline gap-2">
-            {price === 0 ? (
+            {(course.discountPrice ?? price) === 0 ? (
               <span className="text-base font-bold text-success">{t('cards.free')}</span>
             ) : (
               <>
@@ -83,7 +84,7 @@ export function CourseCard({ course, large, compact }: { course: Course; large?:
   )
 }
 
-export function InstructorCard({ instructor }: { instructor: User }) {
+export function InstructorCard({ instructor }: { instructor: User | PublicInstructor }) {
   const nav = useNavigate()
   const { t } = useTranslation()
   const courses = instructor.courseCount ?? 0

@@ -6,7 +6,7 @@ import {
   GripVertical, HelpCircle, ImagePlus, Layers, ListChecks, Loader2, Plus, Save, Settings2, Sparkles, Trash2, Video
 } from 'lucide-react'
 import type { AssessmentQuestion, Course, CourseStatus, LessonType } from '../lib/types'
-import { courseApi, getStoredToken, type AdminCategory, type AdminCourseFull } from '../lib/api/auth'
+import { courseApi, publicApi, getStoredToken, type AdminCategory, type AdminCourseFull } from '../lib/api/auth'
 import { useApp } from '../lib/store'
 import { Badge, Button, Input } from '../components/ui'
 import { cn, formatDuration, formatPrice, uid } from '../lib/utils'
@@ -101,9 +101,9 @@ function blank(): StudioDraft {
     requirements: [''],
     sections: [
       {
-        id: uid('sec'),
+        id: crypto.randomUUID(),
         title: 'Section 1',
-        lessons: [{ id: uid('les'), title: '', type: 'video', duration: 10, content: '' }]
+        lessons: [{ id: crypto.randomUUID(), title: '', type: 'video', duration: 10, content: '' }]
       }
     ],
     assessments: [],
@@ -216,7 +216,7 @@ export default function CourseStudio() {
   const { t } = useTranslation()
   const { currentUser, toast } = useApp()
   const isEdit = Boolean(id)
-  const key = `dha:studio:${id ?? 'new'}`
+  const key = `dha:studio:${currentUser?.id}:${id ?? 'new'}`
 
   const [categories, setCategories] = useState<AdminCategory[]>([])
   const [loading, setLoading] = useState(Boolean(id))
@@ -242,13 +242,15 @@ export default function CourseStudio() {
     const token = getStoredToken()
     if (!token) return
     try {
-      const res = await courseApi.listCategories(token)
+      const res = await publicApi.listCategories()
       if (res.categories.length > 0) {
         setCategories(res.categories)
         setDraft((d) => (d.categoryId ? d : { ...d, categoryId: res.categories[0].id }))
       }
-    } catch { /* fall back to mock */ }
-  }, [])
+    } catch (error) {
+      toast('Could not load categories', error instanceof Error ? error.message : undefined, 'error')
+    }
+  }, [toast])
 
   const loadFull = useCallback(async () => {
     const token = getStoredToken()
@@ -287,7 +289,7 @@ export default function CourseStudio() {
             videoUrl: l.videoUrl,
             resourceUrl: l.resourceUrl
           }))
-        })) : [{ id: uid('sec'), title: 'Section 1', lessons: [{ id: uid('les'), title: '', type: 'video', duration: 10, content: '' }] }],
+        })) : [{ id: crypto.randomUUID(), title: 'Section 1', lessons: [{ id: crypto.randomUUID(), title: '', type: 'video', duration: 10, content: '' }] }],
         assessments: full.assessments.map((a) => ({
           id: a.id,
           title: a.title,
@@ -335,7 +337,7 @@ export default function CourseStudio() {
     setDraft((d) => ({ ...d, sections: d.sections.map((s, i) => (i === si ? { ...s, title } : s)) }))
 
   const addSection = () => {
-    const sec: StudioSection = { id: uid('sec'), title: `Section ${draft.sections.length + 1}`, lessons: [{ id: uid('les'), title: '', type: 'video', duration: 10, content: '' }] }
+    const sec: StudioSection = { id: crypto.randomUUID(), title: `Section ${draft.sections.length + 1}`, lessons: [{ id: crypto.randomUUID(), title: '', type: 'video', duration: 10, content: '' }] }
     setDraft((d) => ({ ...d, sections: [...d.sections, sec] }))
     setSel({ section: draft.sections.length })
   }
@@ -361,16 +363,16 @@ export default function CourseStudio() {
     if (!source) return
     const copy: StudioSection = {
       ...source,
-      id: uid('sec'),
+      id: crypto.randomUUID(),
       title: `${source.title || `Section ${si + 1}`} (copy)`,
-      lessons: source.lessons.map((lesson) => ({ ...lesson, id: uid('les'), title: lesson.title ? `${lesson.title} (copy)` : '' }))
+      lessons: source.lessons.map((lesson) => ({ ...lesson, id: crypto.randomUUID(), title: lesson.title ? `${lesson.title} (copy)` : '' }))
     }
     setDraft((d) => ({ ...d, sections: [...d.sections.slice(0, si + 1), copy, ...d.sections.slice(si + 1)] }))
     setSel({ section: si + 1 })
   }
 
   const addLesson = (si: number) => {
-    const les: StudioLesson = { id: uid('les'), title: '', type: 'video', duration: 10, content: '' }
+    const les: StudioLesson = { id: crypto.randomUUID(), title: '', type: 'video', duration: 10, content: '' }
     setDraft((d) => ({ ...d, sections: d.sections.map((s, i) => (i === si ? { ...s, lessons: [...s.lessons, les] } : s)) }))
     setSel({ section: si, lesson: draft.sections[si].lessons.length })
   }
@@ -452,7 +454,7 @@ export default function CourseStudio() {
   const duplicateLesson = (si: number, li: number) => {
     const source = draft.sections[si]?.lessons[li]
     if (!source) return
-    const copy = { ...source, id: uid('les'), title: source.title ? `${source.title} (copy)` : '' }
+    const copy = { ...source, id: crypto.randomUUID(), title: source.title ? `${source.title} (copy)` : '' }
     setDraft((d) => ({ ...d, sections: d.sections.map((section, i) => i === si ? { ...section, lessons: [...section.lessons.slice(0, li + 1), copy, ...section.lessons.slice(li + 1)] } : section) }))
     setSel({ section: si, lesson: li + 1 })
   }
@@ -485,13 +487,13 @@ export default function CourseStudio() {
 
   const addAssessment = () => {
     const a: StudioAssessment = {
-      id: uid('asg'),
+      id: crypto.randomUUID(),
       title: '',
       description: '',
       timeLimit: 30,
       passingScore: 70,
       retakeLimit: 3,
-      questions: [{ id: uid('q'), type: 'mc', question: '', options: ['', ''], answer: '0', explanation: '' }]
+      questions: [{ id: crypto.randomUUID(), type: 'mc', question: '', options: ['', ''], answer: '0', explanation: '' }]
     }
     setDraft((d) => ({ ...d, assessments: [...d.assessments, a] }))
   }
@@ -503,7 +505,7 @@ export default function CourseStudio() {
     setDraft((d) => ({ ...d, assessments: d.assessments.map((a, i) => (i === ai ? { ...a, ...p } : a)) }))
 
   const addQuestion = (ai: number) => {
-    const q: StudioQuestion = { id: uid('q'), type: 'mc', question: '', options: ['', ''], answer: '0', explanation: '' }
+    const q: StudioQuestion = { id: crypto.randomUUID(), type: 'mc', question: '', options: ['', ''], answer: '0', explanation: '' }
     setDraft((d) => ({ ...d, assessments: d.assessments.map((a, i) => (i === ai ? { ...a, questions: [...a.questions, q] } : a)) }))
   }
 
@@ -553,7 +555,7 @@ export default function CourseStudio() {
           price: Number(draft.price) || 0,
           duration: totalMinutes,
           hasCertificate: draft.hasCertificate,
-          status: draft.status
+          status: 'draft' as const
         }
         const { course } = isAdmin
           ? await courseApi.createCourse(token, { ...courseInput, instructorId: currentUser.id })
@@ -562,11 +564,10 @@ export default function CourseStudio() {
           ? courseApi.saveCourseContent
           : courseApi.instructorSaveCourseContent
         await saveContent(token, course.id, toContentInput({ ...draft, status: draft.status }, course.id))
+        localStorage.removeItem(key)
         nav(`/instructor/courses/${course.id}/edit`, { replace: true })
       } else {
-        setSaveState('saved')
-        toast(t('instrCourses.draftSaved'), t('instrCourses.draftSavedBody'))
-        return
+        throw new Error('Sign in to save the course.')
       }
       setSaveState('saved')
       toast(t('instrCourses.draftSaved'), t('instrCourses.draftSavedBody'))
@@ -604,7 +605,7 @@ export default function CourseStudio() {
           price: Number(published.price) || 0,
           duration: totalMinutes,
           hasCertificate: published.hasCertificate,
-          status: 'published' as const
+          status: 'draft' as const
         }
         const { course } = isAdmin
           ? await courseApi.createCourse(token, { ...courseInput, instructorId: currentUser.id })
@@ -613,11 +614,10 @@ export default function CourseStudio() {
           ? courseApi.saveCourseContent
           : courseApi.instructorSaveCourseContent
         await saveContent(token, course.id, toContentInput({ ...published, status: 'published' }, course.id))
+        localStorage.removeItem(key)
         nav(`/instructor/courses/${course.id}/edit`, { replace: true })
       } else {
-        setSaveState('saved')
-        toast(t('instrCourses.publishedSuccess'), t('instrCourses.publishedSuccessBody'))
-        return
+        throw new Error('Sign in to save the course.')
       }
       setSaveState('saved')
       toast(t('instrCourses.publishedSuccess'), t('instrCourses.publishedSuccessBody'))
@@ -947,7 +947,10 @@ export default function CourseStudio() {
                     </div>
                     <div className="mt-3">
                       <label className="label-base">{t('instrCourses.questionType')}</label>
-                      <select value={q.type} onChange={(e) => patchQuestion(ai, qi, { type: e.target.value as AssessmentQuestion['type'] })} className="input-base">
+                      <select value={q.type} onChange={(e) => {
+                        const type = e.target.value as AssessmentQuestion['type']
+                        patchQuestion(ai, qi, { type, answer: type === 'mc' || type === 'truefalse' ? '0' : '' })
+                      }} className="input-base">
                         {QUESTION_TYPES.map((qt) => <option key={qt} value={qt}>{t(questionTypeKey(qt))}</option>)}
                       </select>
                     </div>
@@ -961,10 +964,12 @@ export default function CourseStudio() {
                               {q.type === 'mc' ? (
                                 <input type="radio" name={`q-${q.id}`} checked={q.answer === String(oi)} onChange={() => patchQuestion(ai, qi, { answer: String(oi) })} className="h-4 w-4 accent-brand-500" />
                               ) : (
-                                <input type="checkbox" checked={isCorrect} onChange={() => patchQuestion(ai, qi, { answer: isCorrect ? q.options.map((_, j) => String(j)).filter((x) => x !== String(oi)).join('|') : [...q.answer.split('|').filter(Boolean), String(oi)].join('|') })} className="h-4 w-4 accent-brand-500" />
+                                <input type="checkbox" checked={isCorrect} onChange={() => patchQuestion(ai, qi, { answer: isCorrect ? q.answer.split('|').filter((x) => x !== String(oi)).join('|') : [...q.answer.split('|').filter(Boolean), String(oi)].join('|') })} className="h-4 w-4 accent-brand-500" />
                               )}
                               <input value={opt} onChange={(e) => patchQuestion(ai, qi, { options: q.options.map((x, j) => (j === oi ? e.target.value : x)) })} className="input-base py-1.5 text-sm" placeholder={`${t('instrCourses.option', { n: oi + 1 })}`} />
-                              <button onClick={() => patchQuestion(ai, qi, { options: q.options.filter((_, j) => j !== oi) })} className="rounded p-1 text-muted hover:text-danger" aria-label={t('common.remove')}><Trash2 className="h-4 w-4" /></button>
+                              <button onClick={() => patchQuestion(ai, qi, { options: q.options.filter((_, j) => j !== oi),
+                                answer: q.answer.split('|').filter(x => x && x !== String(oi))
+                                  .map(x => Number(x) > oi ? String(Number(x) - 1) : x).join('|') })} className="rounded p-1 text-muted hover:text-danger" aria-label={t('common.remove')}><Trash2 className="h-4 w-4" /></button>
                             </div>
                           )
                         })}

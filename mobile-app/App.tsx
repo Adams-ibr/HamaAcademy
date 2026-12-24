@@ -1,26 +1,182 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-const API=process.env.EXPO_PUBLIC_API_URL||'https://www.hamaacademy.com', TOKEN_KEY='@hama/mobile-token';
-type Course={id:string;slug:string;title:string;description?:string;subtitle?:string;category?:string;categoryName?:string;thumbnail?:string;price?:number;discountPrice?:number;level?:string;duration?:number;instructorName?:string}; type User={id:string;name:string;email:string;role?:string}; type Enrollment={id?:string;courseId?:string;course?:Course;title?:string;status?:string;progress?:number}; type Tab='Home'|'Courses'|'My Learning'|'Profile';
-async function request<T>(path:string,o:{method?:string;body?:unknown;token?:string}={}):Promise<T>{let r:Response;try{r=await fetch(`${API}${path}`,{method:o.method||'GET',headers:{...(o.body?{'Content-Type':'application/json'}:{}),...(o.token?{Authorization:`Bearer ${o.token}`}:{})},body:o.body?JSON.stringify(o.body):undefined})}catch{throw Error('Could not connect to Hama Academy. Check your internet connection.')}const t=await r.text();let d:any={};try{d=t?JSON.parse(t):{}}catch{throw Error('Hama returned an unreadable response.')}if(!r.ok)throw Error(d.error||d.message||`Request failed (${r.status}).`);return d as T}
-export default function App(){
- const [tab,setTab]=useState<Tab>('Home'),[courses,setCourses]=useState<Course[]>([]),[enrollments,setEnrollments]=useState<Enrollment[]>([]),[user,setUser]=useState<User|null>(null),[token,setToken]=useState<string|null>(null),[selectedCourse,setSelectedCourse]=useState<Course|null>(null),[enrolling,setEnrolling]=useState(false),[authScreen,setAuthScreen]=useState<'welcome'|'login'|'register'|'app'>('welcome');
- const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[query,setQuery]=useState(''),[register,setRegister]=useState(false),[busy,setBusy]=useState(true),[authBusy,setAuthBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState(0);
- useEffect(()=>{let live=true;setBusy(true);setError('');request<{courses:Course[]}>('/api/auth/courses').then(x=>{if(live){if(!Array.isArray(x.courses))throw Error('Hama returned an unexpected course list.');setCourses(x.courses)}}).catch(e=>{if(live){setCourses([]);setError(e instanceof Error?e.message:'Could not load courses.')}}).finally(()=>{if(live)setBusy(false)});return()=>{live=false}},[retry]);
- useEffect(()=>{let live=true;(async()=>{const t=await AsyncStorage.getItem(TOKEN_KEY);if(!t)return;try{const x=await request<{user:User}>('/api/auth/me',{token:t});if(live){setToken(t);setUser(x.user);setAuthScreen('app')}}catch{await AsyncStorage.removeItem(TOKEN_KEY)}})();return()=>{live=false}},[]);
- useEffect(()=>{if(!token)return;let live=true;request<{enrollments:Enrollment[]}>('/api/auth/me/enrollments',{token}).then(x=>{if(live)setEnrollments(Array.isArray(x.enrollments)?x.enrollments:[])}).catch(()=>{if(live)setEnrollments([])});return()=>{live=false}},[token]);
- const filtered=useMemo(()=>courses.filter(c=>`${c.title} ${c.subtitle||''} ${c.description||''} ${c.category||''}`.toLowerCase().includes(query.toLowerCase())),[courses,query]);
- const auth=async()=>{setError('');setNotice('');setAuthBusy(true);try{const x=await request<{user:User;token?:string;pendingConfirmation?:boolean}>(register?'/api/auth/register':'/api/auth/login',{method:'POST',body:register?{name:name.trim(),email:email.trim(),password,role:'student'}:{email:email.trim(),password}});if(x.token){await AsyncStorage.setItem(TOKEN_KEY,x.token);setToken(x.token);setUser(x.user);setAuthScreen('app');setTab(selectedCourse?'Courses':'Home')}else{setNotice('Account created. Check your email to confirm, then sign in.');setRegister(false)}}catch(e){setError(e instanceof Error?e.message:'Sign-in failed.')}finally{setAuthBusy(false)}};
- const enrollSelected=async()=>{if(!selectedCourse)return;if(!user||!token){setNotice('Sign in or create an account to enroll.');setTab('Profile');return}const price=selectedCourse.discountPrice??selectedCourse.price??0;if(price>0){try{await Linking.openURL(`https://www.hamaacademy.com/courses/${encodeURIComponent(selectedCourse.slug||selectedCourse.id)}`)}catch{setError('Could not open Hama checkout.')}return}setEnrolling(true);setError('');try{await request('/api/auth/me/enrollments',{method:'POST',body:{courseId:selectedCourse.id},token});setEnrollments(prev=>prev.some(e=>e.courseId===selectedCourse.id)?prev:[...prev,{courseId:selectedCourse.id,course:selectedCourse,status:'active',progress:0}]);setNotice('You are enrolled! Open My Learning to continue.')}catch(e){setError(e instanceof Error?e.message:'Could not enroll in this course.')}finally{setEnrolling(false)}};
- const logout=async()=>{if(token)void request('/api/auth/logout',{method:'POST',token}).catch(()=>{});await AsyncStorage.removeItem(TOKEN_KEY);setToken(null);setUser(null);setEnrollments([]);setAuthScreen('welcome')};
- const loginForm=<View style={s.card}><Text style={s.heading}>{register?'Create your Hama account':'Sign in to Hama'}</Text>{register?<TextInput style={s.input} value={name} onChangeText={setName} placeholder="Full name"/>:null}<TextInput style={s.input} value={email} onChangeText={setEmail} placeholder="Email address" autoCapitalize="none" keyboardType="email-address"/><TextInput style={s.input} value={password} onChangeText={setPassword} placeholder="Password" secureTextEntry/>{error?<Text style={s.error}>{error}</Text>:null}{notice?<Text style={s.notice}>{notice}</Text>:null}<Pressable style={s.button} onPress={auth} disabled={authBusy}>{authBusy?<ActivityIndicator color="white"/>:<Text style={s.buttonText}>{register?'Create account':'Sign in'}</Text>}</Pressable><Pressable onPress={()=>{setRegister(v=>!v);setAuthScreen(register?'login':'register');setError('');setNotice('')}}><Text style={s.toggle}>{register?'Already have an account? Sign in':'New to Hama? Create an account'}</Text></Pressable></View>;
- const courseCards=(items:Course[])=>items.length?items.map(c=><Pressable key={c.id} onPress={()=>{setSelectedCourse(c);setError('');setNotice('')}} style={s.course}><View style={s.courseIcon}><Ionicons name="book-outline" size={21} color="#245C46"/></View><View style={{flex:1}}><Text style={s.category}>{c.category||'HAMA COURSE'}</Text><Text style={s.courseTitle}>{c.title}</Text><Text style={s.courseDesc} numberOfLines={3}>{c.subtitle||c.description||'Course details will appear here.'}</Text><Text style={s.toggle}>View course and enrollment options →</Text></View></Pressable>):<Text style={s.empty}>No published courses are available right now.</Text>;
- const header=<View style={s.header}><Image source={require('./assets/hama-logo.png')} style={s.logo} resizeMode="contain"/><Pressable onPress={()=>{setError('');setBusy(true);setRetry(n=>n+1)}} style={s.refresh}><Ionicons name="refresh" size={19} color="#245C46"/></Pressable></View>;
- const home=<><Text style={s.eyebrow}>HAMA ACADEMY · LEARN ANYWHERE</Text><Text style={s.hero}>{user?`Welcome, ${user.name.split(' ')[0]}`:'Your learning,\non the go.'}</Text><Pressable style={s.banner} onPress={()=>setTab('Courses')}><View style={{flex:1}}><Text style={s.bannerTitle}>Find your next course</Text><Text style={s.bannerText}>Explore lessons from Hama Academy</Text></View><Ionicons name="arrow-forward-circle" size={32} color="#245C46"/></Pressable><View style={s.rowHead}><Text style={s.heading}>Explore courses</Text><Pressable onPress={()=>setTab('Courses')}><Text style={s.toggle}>See all</Text></Pressable></View>{busy?<ActivityIndicator style={{margin:24}} color="#245C46"/>:courses.length?courseCards(courses.slice(0,4)):<Text style={s.empty}>{error||'No published courses are available right now.'}</Text>}</>;
- const body=tab==='Home'?home:tab==='Courses'?selectedCourse?<><Pressable onPress={()=>{setSelectedCourse(null);setError('');setNotice('')}}><Text style={s.toggle}>‹ Back to courses</Text></Pressable><Text style={s.eyebrow}>{selectedCourse.categoryName||selectedCourse.category||'HAMA COURSE'}</Text><Text style={s.title}>{selectedCourse.title}</Text><Text style={s.courseDesc}>{selectedCourse.subtitle||selectedCourse.description||'Explore this Hama Academy course.'}</Text><View style={[s.card,{marginTop:16}]}><Text style={s.courseDesc}>Level: {selectedCourse.level||'All levels'}</Text><Text style={[s.courseDesc,{marginTop:6}]}>Instructor: {selectedCourse.instructorName||'Hama Academy'}</Text><Text style={[s.courseTitle,{marginTop:12}]}>{(selectedCourse.discountPrice??selectedCourse.price??0)>0?`Course fee: ₦${(selectedCourse.discountPrice??selectedCourse.price)?.toLocaleString()}`:'Free course'}</Text></View>{notice?<Text style={s.notice}>{notice}</Text>:null}{error?<Text style={s.error}>{error}</Text>:null}<Pressable style={s.button} onPress={enrollSelected} disabled={enrolling}>{enrolling?<ActivityIndicator color="white"/>:<Text style={s.buttonText}>{user?(selectedCourse.price||0)>0?'Continue to secure checkout':'Enroll in this course':'Sign in or register to enroll'}</Text>}</Pressable>{(selectedCourse.price||0)>0?<Text style={[s.courseDesc,{marginTop:10}]}>Secure checkout opens on Hama Academy and returns you to the course after payment.</Text>:null}</>:<><Text style={s.eyebrow}>COURSE CATALOGUE</Text><Text style={s.title}>Explore courses</Text><TextInput style={s.search} value={query} onChangeText={setQuery} placeholder="Search courses" placeholderTextColor="#839087"/>{busy?<ActivityIndicator style={{margin:24}} color="#245C46"/>:error?<View style={s.empty}><Text style={{color:'#A23F38',textAlign:'center'}}>{error}</Text><Pressable onPress={()=>setRetry(n=>n+1)} style={[s.button,{marginTop:14}]}><Text style={s.buttonText}>Try again</Text></Pressable></View>:courseCards(filtered)}</>:tab==='My Learning'?<><Text style={s.eyebrow}>YOUR STUDY SPACE</Text><Text style={s.title}>My Learning</Text>{!user?<>{<Text style={s.empty}>Sign in to view your enrolled courses.</Text>}{loginForm}</>:enrollments.length?enrollments.map((e,i)=><View style={s.course} key={e.id||e.courseId||String(i)}><Ionicons name="play-circle-outline" size={24} color="#245C46"/><View style={{flex:1}}><Text style={s.courseTitle}>{e.course?.title||e.title||'Enrolled course'}</Text><Text style={s.courseDesc}>{typeof e.progress==='number'?`${e.progress}% complete`:e.status||'Continue learning'}</Text></View></View>):<Text style={s.empty}>You haven’t enrolled in any courses yet. Browse the catalogue to get started.</Text>}</>:<><Text style={s.eyebrow}>YOUR ACCOUNT</Text><Text style={s.title}>Profile</Text>{user?<View style={s.card}><View style={s.avatar}><Text style={s.avatarText}>{user.name?.slice(0,1).toUpperCase()}</Text></View><Text style={s.profileName}>{user.name}</Text><Text style={s.profileEmail}>{user.email}</Text><Text style={s.role}>{user.role||'Student'}</Text><Pressable onPress={logout} style={s.secondary}><Text style={s.secondaryText}>Sign out</Text></Pressable></View>:<>{<Text style={s.empty}>Sign in or create a Hama account to access your profile.</Text>}{loginForm}</>}</>;
- return authScreen!=='app'?<SafeAreaView style={s.safe} edges={['top','left','right']}><StatusBar barStyle="dark-content" backgroundColor="#F7F8F5"/><ScrollView contentContainerStyle={{flexGrow:1,justifyContent:'center',padding:24}}>{authScreen==='welcome'?<View style={{alignItems:'center'}}><Image source={require('./assets/hama-logo.png')} style={{width:235,height:115,marginBottom:30}} resizeMode="contain"/><View style={{width:'100%',backgroundColor:'#E5EFE5',borderRadius:28,padding:26,marginBottom:24}}><Text style={{color:'#245C46',fontSize:12,fontWeight:'800',letterSpacing:2}}>WELCOME TO HAMA</Text><Text style={{color:'#233A2E',fontSize:32,lineHeight:39,fontWeight:'800',marginTop:12}}>Learn skills that move you forward.</Text><Text style={{color:'#607168',fontSize:16,lineHeight:24,marginTop:12}}>Explore practical courses, learn at your pace, and earn certificates.</Text></View><Pressable onPress={()=>{setRegister(false);setAuthScreen('login')}} style={[s.button,{width:'100%',height:54,borderRadius:15}]}><Text style={s.buttonText}>Log in</Text></Pressable><Pressable onPress={()=>{setRegister(true);setAuthScreen('register')}} style={[s.secondary,{width:'100%',height:54,borderRadius:15,marginTop:12}]}><Text style={s.secondaryText}>Create an account</Text></Pressable><Text style={{color:'#86928A',fontSize:12,marginTop:24}}>Your learning journey starts here.</Text></View>:<View><Pressable onPress={()=>{setAuthScreen('welcome');setError('');setNotice('')}}><Text style={[s.toggle,{textAlign:'left',marginBottom:15}]}>‹ Back</Text></Pressable><Text style={{fontSize:28,fontWeight:'800',color:'#233A2E',marginBottom:6}}>{register?'Create your account':'Welcome back'}</Text><Text style={{color:'#728078',fontSize:14,marginBottom:20}}>{register?'Join Hama Academy and start learning.':'Log in to continue learning.'}</Text>{loginForm}</View>}</ScrollView></SafeAreaView>:<SafeAreaView style={s.safe} edges={['top','left','right']}><StatusBar barStyle="dark-content" backgroundColor="#F7F8F5"/><View style={s.container}>{header}<ScrollView key={tab} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">{body}<Text style={s.footer}>Connected to Hama Academy</Text></ScrollView><View style={s.nav}>{([{name:'Home',icon:'home-outline'},{name:'Courses',icon:'grid-outline'},{name:'My Learning',icon:'play-circle-outline'},{name:'Profile',icon:'person-outline'}] as const).map(item=><Pressable key={item.name} onPress={()=>{setTab(item.name);setError('')}} style={s.navItem}><Ionicons name={item.icon} size={21} color={tab===item.name?'#245C46':'#8B968F'}/><Text style={[s.navText,tab===item.name&&s.navTextActive]}>{item.name}</Text></Pressable>)}</View></View></SafeAreaView>
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, BackHandler, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import * as SecureStore from 'expo-secure-store'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { client, RequestError, type Session, type User } from './src/api'
+import { Button, Field, green, s } from './src/ui'
+import { Catalogue, Saved, Purchases } from './src/Catalogue'
+import { Library, Certificates, Assessments } from './src/Study'
+import { Assignments, Discussions, Messages } from './src/Community'
+import { Teaching, Updates } from './src/Portal'
+
+const tokenKey = 'hama.session'
+const legacyKey = '@hama/mobile-token'
+const tabs = ['Home', 'Courses', 'Learning', 'Profile'] as const
+const icons = ['home-outline', 'grid-outline', 'play-circle-outline', 'person-outline'] as const
+const tools = ['Updates', 'Assignments', 'Assessments', 'Calendar', 'Certificates', 'Messages', 'Community', 'Wishlist', 'Cart', 'Orders'] as const
+type Screen = typeof tabs[number] | typeof tools[number] | 'Sign in' | 'Teaching'
+
+export default function App() {
+  return <SafeAreaProvider><SafeAreaView style={s.page}><Academy /></SafeAreaView></SafeAreaProvider>
 }
-const s=StyleSheet.create({safe:{flex:1,backgroundColor:'#F7F8F5'},container:{flex:1},page:{paddingHorizontal:20,paddingBottom:20},header:{height:58,marginHorizontal:20,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},logo:{width:160,height:52},refresh:{width:38,height:38,borderRadius:13,backgroundColor:'#E7EFE8',alignItems:'center',justifyContent:'center'},eyebrow:{color:'#607C6A',fontSize:9,fontWeight:'800',letterSpacing:1.3,marginTop:15},hero:{color:'#233A2E',fontSize:30,lineHeight:36,fontWeight:'800',marginTop:8,marginBottom:18},title:{color:'#233A2E',fontSize:27,fontWeight:'800',marginTop:9,marginBottom:15},banner:{backgroundColor:'#E5EFE5',borderRadius:17,padding:16,flexDirection:'row',alignItems:'center',marginBottom:20},bannerTitle:{fontSize:15,fontWeight:'800',color:'#284435'},bannerText:{fontSize:10,color:'#65756A',marginTop:4},rowHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:7},heading:{fontSize:16,fontWeight:'800',color:'#263D30',marginBottom:12},card:{backgroundColor:'white',padding:16,borderRadius:17,borderWidth:1,borderColor:'#E5EAE4',marginBottom:15},input:{height:47,borderWidth:1,borderColor:'#E1E7E0',borderRadius:11,paddingHorizontal:12,color:'#253A2E',marginBottom:9,backgroundColor:'#FBFCFA'},search:{height:46,borderWidth:1,borderColor:'#E1E7E0',borderRadius:13,paddingHorizontal:13,color:'#253A2E',backgroundColor:'white',marginBottom:13},button:{height:47,backgroundColor:'#245C46',borderRadius:12,alignItems:'center',justifyContent:'center'},buttonText:{color:'white',fontWeight:'800'},toggle:{color:'#245C46',textAlign:'center',fontSize:11,fontWeight:'800',paddingVertical:8},error:{color:'#A23F38',fontSize:11,marginBottom:8},notice:{color:'#34714B',fontSize:11,marginBottom:8},course:{backgroundColor:'white',borderRadius:15,borderWidth:1,borderColor:'#E7EBE5',padding:13,flexDirection:'row',gap:11,marginTop:9},courseIcon:{width:38,height:38,borderRadius:12,backgroundColor:'#EAF1E9',alignItems:'center',justifyContent:'center'},category:{fontSize:8,letterSpacing:1,fontWeight:'800',color:'#668071',marginBottom:4},courseTitle:{fontSize:13,fontWeight:'800',color:'#2B3F33'},courseDesc:{fontSize:10,lineHeight:15,color:'#758179',marginTop:4},empty:{textAlign:'center',padding:18,color:'#66746B',backgroundColor:'white',borderRadius:14,marginTop:9,marginBottom:14,fontSize:11,lineHeight:17},footer:{textAlign:'center',color:'#9AA59D',fontSize:9,marginTop:22,marginBottom:12},nav:{height:64,borderTopWidth:1,borderTopColor:'#E4EAE3',backgroundColor:'white',flexDirection:'row',justifyContent:'space-around',alignItems:'center'},navItem:{flex:1,alignItems:'center',justifyContent:'center',gap:3},navText:{fontSize:8,color:'#87928B',fontWeight:'600'},navTextActive:{color:'#245C46',fontWeight:'800'},avatar:{width:62,height:62,borderRadius:22,backgroundColor:'#E5EFE5',alignItems:'center',justifyContent:'center',alignSelf:'center',marginBottom:10},avatarText:{fontSize:26,fontWeight:'800',color:'#245C46'},profileName:{fontSize:16,fontWeight:'800',color:'#263D30',textAlign:'center'},profileEmail:{fontSize:11,color:'#718078',textAlign:'center',marginTop:4},role:{fontSize:9,color:'#245C46',fontWeight:'700',textAlign:'center',marginTop:10,textTransform:'capitalize'},secondary:{height:42,borderRadius:12,borderWidth:1,borderColor:'#D9E4D9',alignItems:'center',justifyContent:'center',marginTop:16},secondaryText:{fontSize:11,color:'#245C46',fontWeight:'800'}});
+
+function Academy() {
+  const [session, setSession] = useState<Session>()
+  const [ready, setReady] = useState(false)
+  const [restoreError, setRestoreError] = useState('')
+  const [history, setHistory] = useState<Screen[]>(['Home'])
+  const [revision, refresh] = React.useReducer(n => n + 1, 0)
+  const screen = history[history.length - 1]
+  const go = (next: Screen) => setHistory(prev => [...prev, next])
+  useEffect(() => {
+    // Only navigate. Verification always uses the signed-in user's stored reference.
+    const handle = (url: string | null) => {
+      if (url === 'hamaacademy://checkout') {
+        setHistory(prev => prev[prev.length - 1] === 'Cart' ? prev : [...prev, 'Cart'])
+      }
+    }
+    void Linking.getInitialURL().then(handle).catch(() => {})
+    const subscription = Linking.addEventListener('url', event => handle(event.url))
+    return () => subscription.remove()
+  }, [])
+  const back = useCallback(() => {
+    if (history.length <= 1) return false
+    setHistory(prev => prev.slice(0, -1))
+    return true
+  }, [history])
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', back)
+    return () => sub.remove()
+  }, [back])
+
+  const forget = useCallback(async () => {
+    setSession(undefined)
+    setHistory(['Home'])
+    try {
+      await Promise.all([SecureStore.deleteItemAsync(tokenKey), AsyncStorage.removeItem(legacyKey)])
+    } catch { setRestoreError('Unable to clear the stored session. Retry sign out.') }
+  }, [])
+  const active = React.useRef<string | undefined>(undefined)
+  active.current = session?.token
+  const api = useMemo(() => client(session?.token, () => {
+    // Ignore an expired response from an account that has already signed out.
+    if (session && active.current === session.token) void forget()
+  }), [session, forget])
+
+  const restore = useCallback(async () => {
+    setReady(false)
+    setRestoreError('')
+    try {
+      const token = await SecureStore.getItemAsync(tokenKey) || await AsyncStorage.getItem(legacyKey)
+      if (!token) return
+      await SecureStore.setItemAsync(tokenKey, token)
+      await AsyncStorage.removeItem(legacyKey)
+      const { user } = await client(token)<{ user: User }>('me')
+      setSession({ token, user })
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 401) await forget()
+      else setRestoreError('Unable to restore your account. Your sign-in has been kept.')
+    } finally { setReady(true) }
+  }, [forget])
+  useEffect(() => { void restore() }, [restore])
+
+  if (!ready) return <ActivityIndicator style={{ flex: 1 }} color={green} />
+  if (restoreError) return <View style={s.body}><Text style={s.error}>{restoreError}</Text>
+    <Button label="Retry" onPress={restore} />
+    <Button secondary label="Sign out" onPress={() => { setRestoreError(''); void forget() }} /></View>
+
+  const user = session?.user
+  const render = () => {
+    if (screen === 'Home' || screen === 'Courses') return <>
+      {screen === 'Home' && <>
+        <Text style={s.hero}>{user ? `Welcome, ${user.name.split(' ')[0]}` : 'Your learning, on the go.'}</Text>
+        <Button label={user ? 'Continue learning' : 'Sign in or create account'} onPress={() => go(user ? 'Learning' : 'Sign in')} />
+        {user && <View style={s.row}>{(['Assignments', 'Messages', 'Cart'] as const).map(label =>
+          <Button key={label} secondary label={label} onPress={() => go(label)} />)}</View>}
+      </>}
+      <Catalogue api={api} signedIn={!!user} home={screen === 'Home'} go={go} />
+    </>
+    if (!session) return <Login success={async next => {
+      await SecureStore.setItemAsync(tokenKey, next.token)
+      setSession(next)
+      if (screen === 'Sign in') back()
+    }} />
+    switch (screen) {
+      case 'Updates': return <Updates api={api} />
+      case 'Teaching': return <Teaching api={api} />
+      case 'Learning': return <Library api={api} go={go} />
+      case 'Cart': case 'Wishlist': return <Saved api={api} userId={session.user.id} cart={screen === 'Cart'} go={go} />
+      case 'Certificates': return <Certificates api={api} />
+      case 'Orders': return <Purchases api={api} />
+      case 'Assignments': case 'Calendar': return <Assignments api={api} calendar={screen === 'Calendar'} />
+      case 'Assessments': return <Assessments api={api} />
+      case 'Community': return <Discussions api={api} />
+      case 'Messages': return <Messages api={api} userId={session.user.id} />
+      default: return <>
+        <Text style={s.hero}>{session.user.name}</Text>
+        <Text style={s.text}>{session.user.email} · {session.user.role}</Text>
+        {['admin', 'instructor'].includes(session.user.role) && <Button label="Teaching dashboard" onPress={() => go('Teaching')} />}
+        {tools.map(label => <Button key={label} label={label} secondary onPress={() => go(label)} />)}
+        <Button label="Sign out" onPress={() => { void api('logout', {}).catch(() => {}); void forget() }} />
+      </>
+    }
+  }
+  return <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={[s.row, { paddingHorizontal: 16, height: 56 }]}>
+      {history.length > 1 && <Pressable accessibilityLabel="Back" hitSlop={10} onPress={back}><Ionicons name="arrow-back" size={24} color={green} /></Pressable>}
+      <Image source={require('./assets/hama-logo.png')} resizeMode="contain" style={{ width: 134, height: 52 }} />
+      <Pressable accessibilityLabel="Refresh" hitSlop={10} onPress={refresh}><Ionicons name="refresh" size={23} color={green} /></Pressable>
+    </View>
+    <ScrollView key={`${screen}-${revision}-${user?.id}`} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
+      {render()}
+    </ScrollView>
+    <View style={[s.row, { backgroundColor: 'white', paddingVertical: 10 }]}>
+      {tabs.map((tab, i) => <Pressable key={tab} style={{ flex: 1, alignItems: 'center' }} onPress={() => {
+        if (tab === screen) refresh()
+        setHistory([tab])
+      }}>
+        <Ionicons name={icons[i]} size={23} color={screen === tab ? green : '#839087'} />
+        <Text style={s.muted}>{tab}</Text>
+      </Pressable>)}
+    </View>
+  </KeyboardAvoidingView>
+}
+
+function Login({ success }: { success: (session: Session) => Promise<void> }) {
+  const [mode, setMode] = useState<'Sign in' | 'Register' | 'Reset password' | 'Resend confirmation'>('Sign in')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const submit = async () => {
+    setBusy(true)
+    setNotice('')
+    try {
+      const api = client()
+      const details = { email: email.trim(), password }
+      if (mode === 'Sign in') await success(await api<Session>('login', details))
+      else {
+        if (mode === 'Register') await api('register', { ...details, name: name.trim(), role: 'student' })
+        else if (mode === 'Resend confirmation') await api('resend-confirmation', details)
+        else await api('forgot-password', { email: details.email })
+        setNotice('Check your email for the link, then sign in.')
+        setPassword('')
+        setMode('Sign in')
+      }
+    } catch (error) { setNotice((error as Error).message) }
+    finally { setBusy(false) }
+  }
+  return <View style={s.card}>
+    <Text style={s.hero}>{mode}</Text>
+    {mode === 'Register' && <Field placeholder="Full name" value={name} onChangeText={setName} />}
+    <Field autoCapitalize="none" keyboardType="email-address" placeholder="Email" value={email} onChangeText={setEmail} />
+    {mode !== 'Reset password' && <Field secureTextEntry placeholder="Password" value={password} onChangeText={setPassword} />}
+    {!!notice && <Text style={s.text}>{notice}</Text>}
+    <Button label={busy ? 'Please wait…' : mode} disabled={busy} onPress={submit} />
+    {(['Sign in', 'Register', 'Reset password', 'Resend confirmation'] as const).filter(m => m !== mode).map(m =>
+      <Button key={m} label={m} disabled={busy} secondary onPress={() => { setMode(m); setNotice('') }} />)}
+  </View>
+}

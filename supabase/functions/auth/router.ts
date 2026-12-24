@@ -1,0 +1,384 @@
+import { corsHeaders, errorResponse, json, readBody, requestCorsHeaders, supabase } from './runtime.ts'
+import { learningRequest, learningRoute } from './learning.ts'
+import { requireUser } from './identity.ts'
+import {
+  handleAdminCreateCourse,
+  handleAdminDeleteCourse,
+  handleAdminGetCourseFull,
+  handleAdminListCourses,
+  handleAdminSaveCourseContent,
+  handleAdminUpdateCourse,
+  handleCourseMediaUpload,
+  handleGetCourseFull,
+  handleInstructorCreateCourse,
+  handleInstructorGetCourseFull,
+  handleInstructorSaveCourseContent,
+  handleListCourses,
+  handleMyCourses
+} from './courses.ts'
+import {
+  handleChangeEmail,
+  handleChangePassword,
+  handleDeleteAccount,
+  handleForgotPassword,
+  handleLogin,
+  handleLogout,
+  handleMe,
+  handleMyPreferences,
+  handleMySessions,
+  handleProfile,
+  handleRegister,
+  handleResend,
+  handleResetPassword,
+  handleRevokeSessions,
+  handleUpdateMyPreferences,
+  handleUploadAvatar,
+  handleVerifyEmail
+} from './account.ts'
+import {
+  handleAdminCreateInstructor,
+  handleAdminCreateUser,
+  handleAdminDeleteInstructor,
+  handleAdminDeleteUser,
+  handleAdminListInstructors,
+  handleAdminListInstructorsDetailed,
+  handleAdminListUsers,
+  handleAdminUpdateInstructor,
+  handleAdminUpdateUser,
+  handlePublicListInstructors
+} from './users.ts'
+import {
+  handleAdminCreateCategory,
+  handleAdminDeleteCategory,
+  handleAdminListCategories,
+  handleListCategories,
+  handleAdminUpdateCategory
+} from './categories.ts'
+import {
+  handleAdminListCertificates,
+  handleAdminListEnrollments,
+  handleEnroll,
+  handleMyCertificates,
+  handleMyEnrollments,
+  handleUpdateEnrollment,
+  handleVerifyCertificate
+} from './enrollments.ts'
+import {
+  handleAdminListOrders,
+  handleAdminPayments,
+  handleAdminRefundOrder,
+  handleCheckout,
+  handleCheckoutVerify,
+  handleMyOrders,
+  handlePaystackWebhook
+} from './payments.ts'
+import {
+  handleAdminCreateAnnouncement,
+  handleAdminDeleteAnnouncement,
+  handleAdminListAnnouncements,
+  handleMarkNotificationsRead,
+  handleMyAnnouncements,
+  handleMyNotifications
+} from './notifications.ts'
+import { handleAdminGetSettings, handleAdminUpdateSettings, handlePublicSettings } from './settings.ts'
+import { handleAdminAnalytics, handleAdminReports } from './reports.ts'
+import {
+  handleAdminAssessmentAttempts,
+  handleGetAssessment,
+  handleMyAssessments,
+  handleSubmitAssessment
+} from './assessments.ts'
+
+// ---------------------------------------------------------------------------
+// Router
+// ---------------------------------------------------------------------------
+
+async function route(req: Request): Promise<Response> {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders })
+  }
+
+  const url = new URL(req.url)
+  // Extract the route segment after the function name, regardless of prefix.
+  // Accepts /functions/v1/auth/register, /auth/register, or /register.
+  const pathname = url.pathname.replace(/\/+$/, '')
+  const idx = pathname.lastIndexOf('/auth')
+  const path = (idx >= 0 ? pathname.slice(idx + '/auth'.length) : pathname) || '/'
+  const method = req.method.toUpperCase()
+
+  if (learningRoute(path)) {
+    const guard = await requireUser(req)
+    if (guard instanceof Response) return guard
+    return learningRequest(supabase, path, req, guard.profile)
+  }
+  if (method === 'POST' && path === '/me/teaching/status') {
+    const guard = await requireUser(req)
+    if (guard instanceof Response) return guard
+    if (!['instructor', 'admin'].includes(guard.profile.role)) return errorResponse(403, 'Instructor required.')
+    const { id, status } = await readBody(req)
+    if (typeof id !== 'string' || (status !== 'draft' && status !== 'pending')) return errorResponse(422, 'Invalid status.')
+    const { data } = await supabase.from('courses').update({ status }).eq('id', id)
+      .eq('instructor_id', guard.profile.id).select('id').maybeSingle().throwOnError()
+    if (!data) return errorResponse(404, 'Course not found.')
+    return handleMyCourses(req)
+  }
+  if (method === 'GET' && path === '/editorial') {
+    const [plans, paths, testimonials, posts, totals] = await Promise.all([
+      supabase.from('plans').select('id,name,price,period,description,features,highlight:is_highlight').order('price').throwOnError(),
+      supabase.from('learning_paths').select('id,title,description,career,level,courses:learning_path_courses(course_id)').throwOnError(),
+      supabase.from('testimonials').select('id,name,role,company,text,rating').throwOnError(),
+      supabase.from('blog_posts').select('id,slug,title,excerpt,category,author,authorTitle:author_title,date:published_at,readTime:read_time,thumbnail,content')
+        .lte('published_at', new Date().toISOString()).order('published_at', { ascending: false }).throwOnError(),
+      supabase.rpc('catalogue_totals').throwOnError()
+    ])
+    return json({ plans: plans.data, paths: paths.data, testimonials: testimonials.data, posts: posts.data, totals: totals.data })
+  }
+
+  let response: Response
+  switch (`${method} ${path}`) {
+    case 'POST /courses/media':
+      response = await handleCourseMediaUpload(req, url.searchParams.get('courseId') ?? '')
+      break
+    case 'POST /resend-confirmation':
+      response = await handleResend(req)
+      break
+    case 'POST /register':
+      response = await handleRegister(req)
+      break
+    case 'POST /login':
+      response = await handleLogin(req)
+      break
+    case 'GET /me':
+      response = await handleMe(req)
+      break
+    case 'POST /logout':
+      response = await handleLogout(req)
+      break
+    case 'PATCH /profile':
+      response = await handleProfile(req)
+      break
+    case 'POST /change-password':
+      response = await handleChangePassword(req)
+      break
+    case 'GET /me/preferences':
+      response = await handleMyPreferences(req)
+      break
+    case 'PUT /me/preferences':
+      response = await handleUpdateMyPreferences(req)
+      break
+    case 'POST /me/email':
+      response = await handleChangeEmail(req)
+      break
+    case 'POST /me/avatar':
+      response = await handleUploadAvatar(req)
+      break
+    case 'GET /me/sessions':
+      response = await handleMySessions(req)
+      break
+    case 'POST /me/sessions/revoke':
+      response = await handleRevokeSessions(req)
+      break
+    case 'DELETE /account':
+      response = await handleDeleteAccount(req)
+      break
+    case 'POST /forgot-password':
+      response = await handleForgotPassword(req)
+      break
+    case 'POST /reset-password':
+      response = await handleResetPassword(req)
+      break
+    case 'POST /verify-email':
+      response = await handleVerifyEmail(req)
+      break
+    case 'GET /admin/users':
+      response = await handleAdminListUsers(req)
+      break
+    case 'POST /admin/users':
+      response = await handleAdminCreateUser(req)
+      break
+    case 'PATCH /admin/users':
+    case 'PATCH /admin/users/remove':
+      response = await handleAdminUpdateUser(req)
+      break
+    case 'DELETE /admin/users':
+    case 'DELETE /admin/users/remove':
+      response = await handleAdminDeleteUser(req)
+      break
+    case 'GET /admin/courses':
+      response = await handleAdminListCourses(req)
+      break
+    case 'POST /admin/courses':
+      response = await handleAdminCreateCourse(req)
+      break
+    case 'PATCH /admin/courses':
+    case 'PATCH /admin/courses/remove':
+      response = await handleAdminUpdateCourse(req)
+      break
+    case 'DELETE /admin/courses':
+    case 'DELETE /admin/courses/remove':
+      response = await handleAdminDeleteCourse(req)
+      break
+    case 'GET /admin/categories':
+      response = await handleAdminListCategories(req)
+      break
+    case 'POST /admin/categories':
+      response = await handleAdminCreateCategory(req)
+      break
+    case 'GET /admin/instructors':
+      response = await handleAdminListInstructors(req)
+      break
+    case 'GET /admin/instructors/detailed':
+      response = await handleAdminListInstructorsDetailed(req)
+      break
+    case 'POST /admin/instructors':
+      response = await handleAdminCreateInstructor(req)
+      break
+    case 'GET /instructors':
+      response = await handlePublicListInstructors(req)
+      break
+    case 'GET /me/enrollments':
+      response = await handleMyEnrollments(req)
+      break
+    case 'POST /me/enrollments':
+      response = await handleEnroll(req)
+      break
+    case 'GET /me/orders':
+      response = await handleMyOrders(req)
+      break
+    case 'GET /me/certificates':
+      response = await handleMyCertificates(req)
+      break
+    case 'POST /checkout':
+      response = await handleCheckout(req)
+      break
+    case 'POST /checkout/verify':
+      response = await handleCheckoutVerify(req)
+      break
+    case 'POST /webhook/paystack':
+      response = await handlePaystackWebhook(req)
+      break
+    case 'GET /admin/enrollments':
+      response = await handleAdminListEnrollments(req)
+      break
+    case 'GET /admin/certificates':
+      response = await handleAdminListCertificates(req)
+      break
+    case 'GET /admin/orders':
+      response = await handleAdminListOrders(req)
+      break
+    case 'GET /admin/payments':
+      response = await handleAdminPayments(req)
+      break
+    case 'GET /admin/announcements':
+      response = await handleAdminListAnnouncements(req)
+      break
+    case 'POST /admin/announcements':
+      response = await handleAdminCreateAnnouncement(req)
+      break
+    case 'GET /me/announcements':
+      response = await handleMyAnnouncements(req)
+      break
+    case 'GET /me/notifications':
+      response = await handleMyNotifications(req)
+      break
+    case 'POST /me/notifications/read':
+      response = await handleMarkNotificationsRead(req)
+      break
+    case 'GET /courses':
+    case 'GET /courses/list':
+      response = await handleListCourses(req)
+      break
+    case 'GET /me/courses':
+      response = await handleMyCourses(req)
+      break
+    case 'GET /categories':
+      response = await handleListCategories()
+      break
+    case 'GET /settings':
+      response = await handlePublicSettings(req)
+      break
+    case 'GET /admin/reports':
+      response = await handleAdminReports(req)
+      break
+    case 'GET /admin/analytics':
+      response = await handleAdminAnalytics(req)
+      break
+    case 'GET /admin/assessment-attempts':
+      response = await handleAdminAssessmentAttempts(req)
+      break
+    case 'GET /me/assessments':
+      response = await handleMyAssessments(req)
+      break
+    case 'POST /me/courses':
+      response = await handleInstructorCreateCourse(req)
+      break
+    case 'GET /admin/settings':
+      response = await handleAdminGetSettings(req)
+      break
+    case 'PUT /admin/settings':
+      response = await handleAdminUpdateSettings(req)
+      break
+    default:
+      if (/^\/admin\/users\/[^/]+$/.test(path)) {
+        if (method === 'PATCH') response = await handleAdminUpdateUser(req)
+        else if (method === 'DELETE') response = await handleAdminDeleteUser(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/admin\/courses\/[^/]+\/full$/.test(path)) {
+        if (method === 'GET') response = await handleAdminGetCourseFull(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/admin\/courses\/[^/]+\/content$/.test(path)) {
+        if (method === 'PUT') response = await handleAdminSaveCourseContent(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/admin\/courses\/[^/]+$/.test(path)) {
+        if (method === 'PATCH') response = await handleAdminUpdateCourse(req)
+        else if (method === 'DELETE') response = await handleAdminDeleteCourse(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/me\/courses\/[^/]+\/full$/.test(path)) {
+        if (method === 'GET') response = await handleInstructorGetCourseFull(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/me\/courses\/[^/]+\/content$/.test(path)) {
+        if (method === 'PUT') response = await handleInstructorSaveCourseContent(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/courses\/[^/]+\/full$/.test(path)) {
+        if (method === 'GET') response = await handleGetCourseFull(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/me\/enrollments\/[^/]+$/.test(path)) {
+        if (method === 'PATCH') response = await handleUpdateEnrollment(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/me\/assessments\/[^/]+\/attempt$/.test(path)) {
+        if (method === 'POST') response = await handleSubmitAssessment(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/me\/assessments\/[^/]+$/.test(path)) {
+        if (method === 'GET') response = await handleGetAssessment(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/admin\/instructors\/[^/]+$/.test(path)) {
+        if (method === 'PATCH') response = await handleAdminUpdateInstructor(req)
+        else if (method === 'DELETE') response = await handleAdminDeleteInstructor(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/admin\/categories\/[^/]+$/.test(path)) {
+        if (method === 'PATCH') response = await handleAdminUpdateCategory(req)
+        else if (method === 'DELETE') response = await handleAdminDeleteCategory(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/admin\/orders\/[^/]+\/refund$/.test(path)) {
+        if (method === 'POST') response = await handleAdminRefundOrder(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/admin\/announcements\/[^/]+$/.test(path)) {
+        if (method === 'DELETE') response = await handleAdminDeleteAnnouncement(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/verify-certificate\/[^/]+$/.test(path)) {
+        if (method === 'GET') response = await handleVerifyCertificate(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else {
+        response = errorResponse(404, 'API endpoint not found.')
+      }
+  }
+
+  return response
+}
+
+export async function handleRequest(req: Request): Promise<Response> {
+  const response = await route(req).catch(() => errorResponse(500, 'Could not complete this request.'))
+  requestCorsHeaders(req).forEach((value, key) => response.headers.set(key, value))
+  response.headers.set('Cache-Control', 'private, no-store')
+  return response
+}

@@ -10,13 +10,13 @@ import { useTranslation } from 'react-i18next'
 import { useApp } from '../lib/store'
 import { publicApi } from '../lib/api/auth'
 import type { AdminCourse, AdminCategory, PublicInstructor } from '../lib/api/auth'
-import { FAQS, LEARNING_PATHS, PLANS, TESTIMONIALS } from '../lib/data'
+import { FAQS } from '../lib/faqs'
+import { useLearning, type Editorial } from '../lib/api/learning'
 import { CourseCard, InstructorCard } from '../components/cards'
 import { Accordion, Avatar, Badge, Button, Rating, Skeleton } from '../components/ui'
 import { formatPrice } from '../lib/utils'
 import { cn } from '../lib/utils'
 import { Counter, EASE, Reveal } from '../lib/motion'
-import type { Course, User } from '../lib/types'
 
 // ---------------------------------------------------------------------------
 // Motion variants
@@ -50,62 +50,6 @@ const FLOW = (t: (key: string) => string) => [
   { step: t('landing.flow5Step'), text: t('landing.flow5Text'), icon: <CheckCircle2 className="h-5 w-5" /> },
   { step: t('landing.flow6Step'), text: t('landing.flow6Text'), icon: <Trophy className="h-5 w-5" /> }
 ]
-
-// ---------------------------------------------------------------------------
-// Helpers: adapt API shapes to component props
-// ---------------------------------------------------------------------------
-function apiCourseToCard(c: AdminCourse): Course {
-  return {
-    id: c.id,
-    slug: c.slug,
-    title: c.title,
-    subtitle: c.subtitle,
-    description: c.description,
-    longDescription: '',
-    categoryId: c.categoryId,
-    instructorId: c.instructorId,
-    instructorName: c.instructorName,
-    thumbnail: c.thumbnail,
-    price: c.price,
-    discountPrice: c.discountPrice,
-    rating: c.rating,
-    reviewCount: c.reviewCount,
-    studentCount: c.studentCount,
-    duration: c.duration,
-    level: c.level,
-    language: c.language,
-    lastUpdated: c.lastUpdated,
-    hasCertificate: c.hasCertificate,
-    isFeatured: c.isFeatured ?? false,
-    isTrending: c.isTrending ?? false,
-    isNew: c.isNew ?? false,
-    status: c.status,
-    objectives: [],
-    requirements: [],
-    sections: [],
-    reviews: [],
-    faqs: []
-  } as Course
-}
-
-function apiInstructorToCard(i: PublicInstructor): User {
-  return {
-    id: i.id,
-    name: i.name,
-    email: '',
-    role: 'instructor',
-    avatar: i.avatar,
-    title: i.title,
-    bio: i.bio,
-    headline: i.headline,
-    skills: i.skills,
-    studentCount: i.studentCount,
-    courseCount: i.courseCount,
-    rating: i.rating,
-    joinedAt: '',
-    isActive: true
-  } as User
-}
 
 // ---------------------------------------------------------------------------
 // Skeleton helpers
@@ -151,7 +95,10 @@ function InstructorSkeleton() {
 // ---------------------------------------------------------------------------
 export default function Landing() {
   const nav = useNavigate()
-  const { currentUser, toast } = useApp()
+  const { currentUser, enrollments, certificates } = useApp()
+  const { data } = useLearning<Editorial>('editorial')
+  const { paths: LEARNING_PATHS = [], plans: PLANS = [], testimonials: TESTIMONIALS = [] } = data ?? {}
+  const current = enrollments.find(e => e.status === 'active' && e.course)
   const { t } = useTranslation()
 
   // API data
@@ -166,8 +113,12 @@ export default function Landing() {
   const [loadingTrending, setLoadingTrending] = useState(true)
   const [loadingInstructors, setLoadingInstructors] = useState(true)
 
-  // Stats derived from live API data (updated once courses load)
-  const [stats, setStats] = useState<{ value: number; suffix: string; label: string }[]>([])
+  const stats = data ? [
+    { value: data.totals.students, suffix: '', label: t('landing.statLearners') },
+    { value: data.totals.courses, suffix: '', label: t('landing.statCourses') },
+    { value: data.totals.instructors, suffix: '', label: t('landing.statInstructors') },
+    { value: data.totals.certificates, suffix: '', label: t('nav.certificates') }
+  ] : []
 
   useEffect(() => {
     // Fetch all four data sources in parallel
@@ -191,32 +142,6 @@ export default function Landing() {
       .catch(() => {/* keep empty */})
       .finally(() => setLoadingInstructors(false))
 
-    // Derive stats from all published courses
-    publicApi.listCourses({ limit: 100 })
-      .then((res) => {
-        const courses = res.courses ?? []
-        const totalStudents = courses.reduce((s, c) => s + c.studentCount, 0)
-        const avgRating = courses.length
-          ? Number((courses.reduce((s, c) => s + c.rating, 0) / courses.length).toFixed(0))
-          : 0
-        setStats([
-          { value: Math.max(1, Math.round(totalStudents / 1000)), suffix: 'K+', label: t('landing.statLearners') },
-          { value: courses.length, suffix: '+', label: t('landing.statCourses') },
-          { value: 0, suffix: '+', label: t('landing.statInstructors') }, // filled below
-          { value: avgRating, suffix: '%', label: t('landing.statSatisfaction') }
-        ])
-      })
-      .catch(() => {})
-
-    publicApi.listInstructors()
-      .then((res) => {
-        setStats((prev) => prev.map((s) =>
-          s.label === t('landing.statInstructors')
-            ? { ...s, value: res.instructors.length }
-            : s
-        ))
-      })
-      .catch(() => {})
   }, [t])
 
   const why = WHY(t)
@@ -270,89 +195,29 @@ export default function Landing() {
                     <Skeleton key={n} className="h-8 w-8 rounded-full ring-2 ring-paper" />
                   ))}
                 </div>
-                <div>
-                  <Rating value={4.8} />
-                  <p className="text-xs text-muted">{t('landing.trustedBy')}</p>
-                </div>
+                <Link to="/instructors" className="font-medium text-brand-700">{t('mktg.allInstructors')}</Link>
               </div>
             </motion.div>
           </motion.div>
 
-          {/* Hero mock UI */}
-          <motion.div
-            initial={{ opacity: 0, y: 44, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.75, delay: 0.15, ease: EASE }}
-            className="relative mx-auto w-full max-w-xl"
-          >
-            <div className="card overflow-hidden shadow-panel">
-              <div className="flex items-center gap-3 border-b border-line bg-surface px-4 py-3">
-                <Avatar name={currentUser?.name || 'Aminu Garba'} size="sm" />
-                <div>
-                  <p className="text-sm font-semibold text-ink">
-                    {currentUser ? `${t('landing.mockGreeting')}, ${currentUser.name}` : t('landing.mockGreeting')}
-                  </p>
-                  <p className="text-xs text-muted">{t('landing.mockStreak')}</p>
-                </div>
-                <div className="ml-auto flex items-center gap-1 text-xs font-medium text-success">
-                  <Trophy className="h-3.5 w-3.5" /> {t('landing.mockDays')}
-                </div>
+          <motion.div initial={{ opacity: 0, y: 32 }} animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, ease: EASE }} className="mx-auto w-full max-w-lg">
+            {currentUser ? <div className="card space-y-6 p-7 shadow-lift">
+              <div className="flex items-center gap-3">
+                <Avatar name={currentUser.name} size="lg" />
+                <h2 className="font-display text-2xl font-semibold">{currentUser.name}</h2>
               </div>
-              <div className="space-y-4 bg-surface p-4">
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between text-xs">
-                    <span className="font-medium text-ink">
-                      {featured[0]?.title ?? t('landing.mockCourseTitle')}
-                    </span>
-                    <span className="text-muted">78%</span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
-                    <div className="h-full w-[78%] rounded-full bg-brand-500" />
-                  </div>
-                  <p className="mt-2 text-xs text-muted">{t('landing.mockContinue')}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-card border border-line p-3">
-                    <p className="text-xs text-muted">{t('landing.mockCompleted')}</p>
-                    <p className="text-lg font-bold text-ink">3</p>
-                  </div>
-                  <div className="rounded-card border border-line p-3">
-                    <p className="text-xs text-muted">{t('landing.mockCertificates')}</p>
-                    <p className="text-lg font-bold text-ink">2</p>
-                  </div>
-                </div>
+              {current?.course && <Link to={`/learning/${current.courseId}`} className="block space-y-3 rounded-card bg-brand-50 p-5">
+                <p className="font-semibold">{current.course.title}</p>
+                <div className="h-2 rounded-full bg-white"><div className="h-full rounded-full bg-brand-500" style={{ width: `${current.progress}%` }} /></div>
+                <p className="text-sm">{current.progress}% · {t('course.continueLearning')}</p>
+              </Link>}
+              <div className="flex justify-between text-brand-700">
+                <Link to="/my-learning">{t('nav.myLearning')} · {enrollments.length}</Link>
+                <Link to="/certificates">{t('nav.certificates')} · {certificates.length}</Link>
               </div>
-            </div>
-            <motion.div
-              initial={{ opacity: 0, x: -34 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.55, ease: EASE }}
-            >
-              <div className="card absolute -bottom-6 -left-4 hidden w-56 p-4 shadow-panel sm:block" style={{ animation: 'float 5s ease-in-out infinite' }}>
-                <div className="flex items-center gap-2">
-                  <div className="rounded-full bg-brand-50 p-2 text-brand-700"><ShieldCheck className="h-4 w-4" /></div>
-                  <div>
-                    <p className="text-xs font-semibold text-ink">{t('landing.mockCertEarned')}</p>
-                    <p className="text-[11px] text-muted">{featured[0]?.title ?? t('landing.mockCertCourse')}</p>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, x: 34 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.7, ease: EASE }}
-            >
-              <div className="card absolute -right-4 -top-5 hidden w-48 p-4 shadow-panel sm:block" style={{ animation: 'float-delayed 6s ease-in-out infinite' }}>
-                <div className="flex items-center gap-2">
-                  <div className="rounded-full bg-success/10 p-2 text-success"><TrendingUp className="h-4 w-4" /></div>
-                  <div>
-                    <p className="text-xs font-semibold text-ink">{t('landing.mockScore')}</p>
-                    <p className="text-[11px] text-muted">{t('landing.mockScoreVal')}</p>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
+            </div> : featured[0] || trending[0] ? <CourseCard course={featured[0] ?? trending[0]} large />
+              : <img src="/logo.png" alt="Hama Academy" className="mx-auto w-3/4" />}
           </motion.div>
         </div>
       </section>
@@ -435,7 +300,7 @@ export default function Landing() {
               : featured.length > 0
                 ? featured.map((c, i) => (
                     <Reveal key={c.id} delay={Math.min(i * 0.07, 0.28)}>
-                      <CourseCard course={apiCourseToCard(c)} />
+                      <CourseCard course={c} />
                     </Reveal>
                   ))
                 : (
@@ -532,7 +397,7 @@ export default function Landing() {
               : instructors.length > 0
                 ? instructors.slice(0, 4).map((ins, i) => (
                     <Reveal key={ins.id} delay={Math.min(i * 0.07, 0.28)}>
-                      <InstructorCard instructor={apiInstructorToCard(ins)} />
+                      <InstructorCard instructor={ins} />
                     </Reveal>
                   ))
                 : (
@@ -576,7 +441,7 @@ export default function Landing() {
       </section>
 
       {/* ── LEARNING PATHS ───────────────────────────────────────────────── */}
-      <section className="container-page py-16 lg:py-20">
+      {!!LEARNING_PATHS.length && <section className="container-page py-16 lg:py-20">
         <Reveal>
           <div className="mb-8 text-center">
             <p className="text-sm font-semibold text-brand-700">{t('landing.pathsEyebrow')}</p>
@@ -599,7 +464,7 @@ export default function Landing() {
                     {t('landing.pathMeta', { count: lp.courses.length, level: lp.level })}
                   </span>
                   <button
-                    onClick={() => { toast(t('landing.pathSaved'), t('landing.pathSavedBody')); nav('/courses') }}
+                    onClick={() => nav(`/courses?path=${lp.id}`)}
                     className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"
                   >
                     {t('landing.viewPath')} <ChevronRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
@@ -609,10 +474,10 @@ export default function Landing() {
             </Reveal>
           ))}
         </div>
-      </section>
+      </section>}
 
       {/* ── TESTIMONIALS ─────────────────────────────────────────────────── */}
-      <section className="border-y border-line bg-surface py-16 lg:py-20">
+      {!!TESTIMONIALS.length && <section className="border-y border-line bg-surface py-16 lg:py-20">
         <div className="container-page">
           <Reveal>
             <div className="mb-8 text-center">
@@ -638,7 +503,7 @@ export default function Landing() {
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* ── TRENDING COURSES ─────────────────────────────────────────────── */}
       <section className="container-page py-16 lg:py-20">
@@ -654,7 +519,7 @@ export default function Landing() {
             : trending.length > 0
               ? trending.map((c, i) => (
                   <Reveal key={c.id} delay={Math.min(i * 0.07, 0.28)}>
-                    <CourseCard course={apiCourseToCard(c)} />
+                    <CourseCard course={c} />
                   </Reveal>
                 ))
               : (
@@ -670,7 +535,7 @@ export default function Landing() {
       </section>
 
       {/* ── PRICING ──────────────────────────────────────────────────────── */}
-      <section className="border-y border-line bg-surface py-16 lg:py-20">
+      {!!PLANS.length && <section className="border-y border-line bg-surface py-16 lg:py-20">
         <div className="container-page">
           <Reveal>
             <div className="mb-8 text-center">
@@ -717,7 +582,7 @@ export default function Landing() {
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* ── FAQ ──────────────────────────────────────────────────────────── */}
       <section className="container-page max-w-3xl py-16 lg:py-20">

@@ -99,7 +99,7 @@ const MOBILE_NAV: NavItem[] = [
 ]
 
 export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
-  const { currentUser, logout, notifications, conversations, messages } = useApp()
+  const { currentUser, logout, notifications, unreadMsg, cart } = useApp()
   const { t } = useTranslation()
   const [mobileNav, setMobileNav] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -108,11 +108,6 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
   if (!currentUser) return null
 
   const unread = (notifications ?? []).filter((n) => !n.read).length
-  const unreadMsg = (conversations ?? []).reduce((acc, cv) => {
-    const msgs = (messages ?? []).filter((m) => m.conversationId === cv.id && m.toId === currentUser.id && !m.read)
-    return acc + msgs.length
-  }, 0)
-
   return (
     <div className="min-h-screen bg-paper">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-line bg-surface px-3 py-5 lg:block">
@@ -130,7 +125,13 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
             <span className="font-medium text-ink capitalize">{role}</span>
           </div>
           <div className="flex items-center gap-1">
-            <Link to="/courses" className="rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('common.search')}>
+            <Link to="/messages" aria-label={`Unread messages (${unreadMsg})`} className="flex items-center gap-1 p-2 text-muted">
+              <MessageSquare className="h-5 w-5" />{!!unreadMsg && <span className="text-xs font-bold text-brand-700">{unreadMsg}</span>}
+            </Link>
+            <Link to="/checkout" aria-label={`Cart (${cart.length})`} className="flex items-center gap-1 p-2 text-muted">
+              <ShoppingBag className="h-5 w-5" />{cart.length}
+            </Link>
+            <Link to="/search" className="rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('common.search')}>
               <Search className="h-4.5 h-5 w-5" />
             </Link>
 

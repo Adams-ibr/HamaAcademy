@@ -92,7 +92,6 @@ export function CertificateDetail() {
 
 export function VerifyCertificate() {
   const { id } = useParams()
-  const { certificates } = useApp()
   const { t } = useTranslation()
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -107,25 +106,8 @@ export function VerifyCertificate() {
     try {
       const data = await authApi.verifyCertificate(value)
       setResult(data)
-    } catch {
-      const local = certificates.find((c) => c.id === value || c.verificationCode === value)
-      if (local) {
-        const course = local.course
-        setResult({
-          certificate: {
-            id: local.id,
-            userId: local.userId,
-            courseId: local.courseId,
-            issuedAt: local.issuedAt,
-            completionDate: local.completionDate,
-            verificationCode: local.verificationCode
-          },
-          course: course ? { id: course.id, title: course.title, slug: course.slug } : null,
-          student: null
-        })
-      } else {
-        setError(t('cert.noMatch', { id: value }))
-      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : t('cert.noMatch', { id: value }))
     } finally {
       setLoading(false)
     }

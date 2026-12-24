@@ -8,7 +8,6 @@ import { cn } from '../lib/utils'
 import { EASE, Reveal } from '../lib/motion'
 import { motion } from 'framer-motion'
 import { publicApi } from '../lib/api/auth'
-import { CATEGORIES as DATA_CATEGORIES, COURSES as DATA_COURSES } from '../lib/data'
 import type { Course } from '../lib/types'
 
 const LEVELS = ['Beginner', 'Intermediate', 'Advanced'] as const
@@ -74,6 +73,7 @@ export default function Courses() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const pathId = params.get('path')
   const category = params.get('category') ?? 'all'
   const [search, setSearch] = useState(params.get('q') ?? '')
   const [sort, setSort] = useState('popular')
@@ -83,13 +83,16 @@ export default function Courses() {
   const [certOnly, setCertOnly] = useState(false)
 
   useEffect(() => {
+    let active = true
+    setError(null)
     ;(async () => {
       setLoading(true)
       try {
         const [cats, courseList] = await Promise.all([
           publicApi.listCategories(),
-          publicApi.listCourses({ search, category })
+          publicApi.listCourses({ search, category, pathId: pathId ?? undefined })
         ])
+        if (!active) return
         setCategories((cats?.categories ?? []).map((c: any) => ({ id: c.id, name: c.name, slug: c.slug, description: c.description })))
         // Map AdminCourse to MappedCourse for CourseCard compatibility
         const mapped = (courseList?.courses ?? []).map((c: any) => ({
@@ -125,53 +128,23 @@ export default function Courses() {
         }))
         setCourses(mapped as MappedCourse[])
       } catch (err) {
+        if (!active) return
         setError(err instanceof Error ? err.message : 'Failed to load courses')
-        // Fall back to data when API calls fail
-        setCategories((DATA_CATEGORIES || []).map((c: any) => ({ id: c.id, name: c.name, slug: c.slug, description: c.description })))
-        const fallbackMapped = (DATA_COURSES || []).map((c: any) => ({
-          id: c.id,
-          slug: c.slug,
-          title: c.title,
-          subtitle: c.subtitle,
-          description: c.description,
-          longDescription: c.longDescription ?? '',
-          categoryId: c.categoryId ?? '',
-          instructorId: c.instructorId ?? '',
-          thumbnail: c.thumbnail || '',
-          price: c.price ?? 0,
-          discountPrice: c.discountPrice,
-          rating: c.rating ?? 0,
-          reviewCount: c.reviewCount ?? 0,
-          studentCount: c.studentCount ?? 0,
-          duration: c.duration ?? 0,
-          level: c.level ?? 'Beginner',
-          language: c.language ?? 'en',
-          lastUpdated: c.lastUpdated ?? '',
-          hasCertificate: c.hasCertificate ?? false,
-          isFeatured: c.isFeatured,
-          isTrending: c.isTrending,
-          isNew: c.isNew,
-          status: c.status ?? 'published',
-          categoryName: c.categoryName,
-          sections: c.sections ?? [],
-          objectives: c.objectives ?? [],
-          requirements: c.requirements ?? [],
-          reviews: c.reviews ?? [],
-          faqs: c.faqs ?? []
-        }))
-        setCourses(fallbackMapped as MappedCourse[])
+        setCourses([])
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     })()
-  }, [search, category])
+    return () => { active = false }
+  }, [search, category, pathId])
 
   useEffect(() => {
     const qs = new URLSearchParams()
+    if (pathId) qs.set('path', pathId)
     if (category !== 'all') qs.set('category', category)
     if (search) qs.set('q', search)
     setParams(qs.toString())
-  }, [category, search])
+  }, [category, search, pathId])
 
   const activeCategory = categories.find((c) => c.slug === category)
 
@@ -185,8 +158,8 @@ export default function Courses() {
       list = list.filter((c) => c.title.toLowerCase().includes(q) || c.subtitle.toLowerCase().includes(q) || c.description.toLowerCase().includes(q))
     }
     if (level !== 'all') list = list.filter((c) => c.level === level)
-    if (price === 'free') list = list.filter((c) => c.price === 0)
-    if (price === 'paid') list = list.filter((c) => c.price > 0)
+    if (price === 'free') list = list.filter((c) => (c.discountPrice ?? c.price) === 0)
+    if (price === 'paid') list = list.filter((c) => (c.discountPrice ?? c.price) > 0)
     if (price === 'discount') list = list.filter((c) => c.discountPrice)
     if (certOnly) list = list.filter((c) => c.hasCertificate)
 
@@ -306,7 +279,7 @@ export default function Courses() {
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-80" />)}
             </div>
-          ) : courses.length === 0 ? (
+          ) : error ? <p className="card p-5 text-danger" role="alert">{error}</p> : renderCourses().length === 0 ? (
             <div className="card p-10 text-center">
               <p className="font-display text-lg font-semibold text-ink">{t('catalog.noResults')}</p>
               <p className="mt-1 text-sm text-muted">{t('catalog.noResultsBody')}</p>

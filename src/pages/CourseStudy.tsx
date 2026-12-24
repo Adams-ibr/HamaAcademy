@@ -29,7 +29,7 @@ export default function CourseStudy() {
   const { courseId } = useParams()
   const nav = useNavigate()
   const { t } = useTranslation()
-  const { currentUser, enrollments, certificates } = useApp()
+  const { currentUser, enrollments, certificates, toast } = useApp()
   const [fullCourse, setFullCourse] = useState<Course | null>(null)
   const course = fullCourse ?? (enrollments.find((e) => e.courseId === courseId)?.course as unknown as Course | undefined) ?? null
 
@@ -71,9 +71,9 @@ export default function CourseStudy() {
           faqs: full.faqs ?? []
         } as unknown as Course)
       })
-      .catch(() => { /* fall back to mock/enrollment summary */ })
+      .catch(err => { if (!cancelled) toast('Unable to load lessons', err.message, 'error') })
     return () => { cancelled = true }
-  }, [courseId])
+  }, [courseId, toast])
 
   const enrollment = useMemo(
     () => currentUser ? enrollments.find((e) => e.userId === currentUser.id && e.courseId === courseId) : null,

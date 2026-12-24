@@ -5,13 +5,13 @@ import { Avatar, Badge } from '../components/ui'
 import { formatDate } from '../lib/utils'
 
 export default function ProfilePage() {
-  const { currentUser, users, enrollments, certificates } = useApp()
+  const { currentUser, enrollments, certificates } = useApp()
   const { t } = useTranslation()
   const user = currentUser!
   const myCerts = certificates.filter((c) => c.userId === user.id)
   const completed = enrollments.filter((e) => e.userId === user.id && e.status === 'completed')
-  const allStudents = users.filter((u) => u.role === 'student')
-  const learnedHours = Math.round(completed.length * 12 + enrollments.filter((e) => e.userId === user.id && e.status === 'active').reduce((a, e) => a + e.progress * 0.4, 0))
+  const mine = enrollments.filter(e => e.userId === user.id)
+  const learnedHours = Math.round(mine.reduce((sum,e) => sum + (e.course?.duration ?? 0) * e.progress / 6000, 0))
 
   return (
     <div className="space-y-6">
@@ -33,52 +33,11 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <div>
-            <h2 className="mb-3 text-lg font-semibold text-ink">{t('profile.achievements')}</h2>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {[
-                ['achievement1', 'achievement1Desc'],
-                ['achievement2', 'achievement2Desc'],
-                ['achievement3', 'achievement3Desc']
-              ].map(([title, desc]) => (
-                <div key={title} className="card flex items-center gap-3 p-4">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-brand-700"><Award className="h-5 w-5" /></div>
-                  <div>
-                    <p className="text-sm font-semibold text-ink">{t(`profile.${title}`)}</p>
-                    <p className="text-xs text-muted">{t(`profile.${desc}`)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div>
-            <h2 className="mb-3 text-lg font-semibold text-ink">{t('profile.community')}</h2>
-            <p className="mb-4 text-sm text-muted">{t('profile.studentsLearning', { count: allStudents.length })}</p>
-            <div className="flex -space-x-2">
-              {allStudents.slice(0, 8).map((s) => <Avatar key={s.id} name={s.name} size="sm" className="ring-2 ring-paper" />)}
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700 ring-2 ring-paper">+{Math.max(0, allStudents.length - 8)}</div>
-            </div>
-          </div>
-        </div>
-        <div>
-          <h2 className="mb-3 text-lg font-semibold text-ink">{t('profile.learningActivity')}</h2>
-          <div className="card p-5">
-            <div className="space-y-4">
-              {[
-                ['thisWeek', '0h'],
-                ['avgDaily', '0m'],
-                ['bestDay', '—']
-              ].map(([label, val]) => (
-                <div key={label} className="flex items-center justify-between">
-                  <span className="text-sm text-muted">{t(`profile.${label}`)}</span>
-                  <span className="text-sm font-semibold text-ink">{val}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+      <div className="card space-y-3 p-5">
+        <h2 className="font-semibold">{t('profile.learningActivity')}</h2>
+        {mine.map(e => <div className="flex justify-between" key={e.id}>
+          <span>{e.course?.title}</span><span>{e.progress}%</span>
+        </div>)}
       </div>
     </div>
   )

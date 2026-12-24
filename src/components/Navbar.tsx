@@ -18,7 +18,7 @@ function Logo() {
 }
 
 export function Navbar() {
-  const { currentUser, logout } = useApp()
+  const { currentUser, logout, cart } = useApp()
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
@@ -27,6 +27,7 @@ export function Navbar() {
   const portal = currentUser?.role === 'admin' ? '/admin' : currentUser?.role === 'instructor' ? '/instructor' : '/dashboard'
 
   const publicLinks = [
+    ...(currentUser && cart.length ? [{ to: '/checkout', label: `Cart (${cart.length})` }] : []),
     { to: '/courses', label: t('nav.courses') },
     { to: '/instructors', label: t('nav.instructors') },
     { to: '/pricing', label: t('nav.pricing') },
@@ -48,7 +49,7 @@ export function Navbar() {
               {l.label}
             </NavLink>
           ))}
-          <NavLink to="/courses" className="rounded p-2 text-muted hover:text-ink" aria-label={t('nav.searchCourses')}>
+          <NavLink to="/search" className="rounded p-2 text-muted hover:text-ink" aria-label={t('nav.searchCourses')}>
             <Search className="h-4.5 h-5 w-5" />
           </NavLink>
         </nav>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, XCircle } from 'lucide-react'
@@ -14,6 +14,7 @@ export default function VerifyEmail() {
   const token = params.get('token') ?? ''
   const [status, setStatus] = useState<Status>('verifying')
   const [error, setError] = useState('')
+  const verification = useRef<{ token: string; request: ReturnType<typeof verifyEmail> }>()
 
   useEffect(() => {
     if (!token) {
@@ -22,7 +23,10 @@ export default function VerifyEmail() {
       return
     }
     let cancelled = false
-    verifyEmail(token).then((res) => {
+    if (verification.current?.token !== token) {
+      verification.current = { token, request: verifyEmail(token) }
+    }
+    verification.current.request.then((res) => {
       if (cancelled) return
       if (res.ok) {
         setStatus('success')

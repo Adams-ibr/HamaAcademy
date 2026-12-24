@@ -137,7 +137,18 @@ export default function LearningPlayer() {
   const [fullCourse, setFullCourse] = useState<Course | null>(null)
   const course = fullCourse ?? (enrollments.find((e) => e.courseId === courseId)?.course as unknown as Course | undefined) ?? undefined
   const [notesOpen, setNotesOpen] = useState(false)
+  const noteKey = `dha:notes:${currentUser?.id}:${courseId}:${lessonId}`
   const [notes, setNotes] = useState('')
+  const [noteError, setNoteError] = useState(false)
+  useEffect(() => {
+    try {
+      setNotes(localStorage.getItem(noteKey) ?? '')
+      setNoteError(false)
+    } catch {
+      setNotes('')
+      setNoteError(true)
+    }
+  }, [noteKey])
   const [tab, setTab] = useState('notes')
   const [curriculumOpen, setCurriculumOpen] = useState(false)
   const [completedFlash, setCompletedFlash] = useState(false)
@@ -180,9 +191,9 @@ export default function LearningPlayer() {
           faqs: full.faqs ?? []
         } as unknown as Course)
       })
-      .catch(() => { /* fall back to mock/enrollment summary */ })
+      .catch(err => { if (!cancelled) toast('Unable to load lessons', err.message, 'error') })
     return () => { cancelled = true }
-  }, [courseId])
+  }, [courseId, toast])
 
   const enrollment = useMemo(
     () => currentUser ? enrollments.find((e) => e.userId === currentUser.id && e.courseId === courseId) : null,
@@ -236,16 +247,16 @@ export default function LearningPlayer() {
   const isDone = enrollment.completedLessons?.includes(lesson.id) ?? false
   const progress = enrollment.progress
 
-  const markComplete = () => {
-    completeLesson(course.id, lesson.id)
+  const markComplete = async () => {
+    if (!await completeLesson(course.id, lesson.id)) return
     setCompletedFlash(true)
     toast(t('player.lessonCompleted'), next ? t('player.nextUp', { title: next.title }) : t('player.courseComplete'))
     if (next) nav(`/learning/${course.id}/${next.id}`, { replace: true })
   }
 
-  const autoAdvance = () => {
+  const autoAdvance = async () => {
     if (autoplay && next) {
-      completeLesson(course.id, lesson.id)
+      if (!await completeLesson(course.id, lesson.id)) return
       nav(`/learning/${course.id}/${next.id}`, { replace: true })
     }
   }
@@ -289,10 +300,10 @@ export default function LearningPlayer() {
       <div className="card p-6 sm:p-8">
         <h2 className="font-display text-xl font-semibold text-ink">{lesson.title}</h2>
         <div className="prose-plain mt-4 text-muted" dangerouslySetInnerHTML={{ __html: lesson.content }} />
-        {lesson.resourceUrl && (
+        {lesson.resourceUrl && /^https?:\/\//i.test(lesson.resourceUrl) && (
           <div className="mt-6 flex items-center justify-between rounded-card border border-line bg-paper p-4">
             <span className="flex items-center gap-2 text-sm font-medium text-ink"><FileText className="h-4 w-4 text-brand-500" /> {t('player.supportingResource')}</span>
-            <Button variant="outline" onClick={() => toast(t('player.downloadStarted'), t('player.resourceDownloaded'), 'info')}><Download className="h-4 w-4" /> {t('player.download')}</Button>
+            <a className="btn-outline" href={lesson.resourceUrl} target="_blank" rel="noopener noreferrer"><Download className="h-4 w-4" /> {t('player.download')}</a>
           </div>
         )}
       </div>
@@ -410,34 +421,28 @@ export default function LearningPlayer() {
                   <div className="flex items-center gap-2 text-sm text-muted"><StickyNote className="h-4 w-4 text-brand-500" /> {t('player.privateNotes')}</div>
                   <textarea
                     value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
+                    onChange={(e) => {
+                      setNotes(e.target.value)
+                      try { localStorage.setItem(noteKey, e.target.value); setNoteError(false) }
+                      catch { setNoteError(true) }
+                    }}
                     rows={6}
                     placeholder={t('player.notesPlaceholder')}
                     className="input-base mt-3"
                   />
-                  <p className="mt-1 text-xs text-muted">{t('player.notesSaved')}</p>
+                  <p className="mt-1 text-xs text-muted">{noteError ? 'Unable to save notes.' : 'Notes saved on this device.'}</p>
                 </div>
               )}
               {tab === 'resources' && (
                 <div className="space-y-2 py-4">
-                  {[['Lecture slides.pdf', 'PDF'], ['Worksheet.docx', 'Worksheet'], ['Example code.zip', 'Code']].map(([name, type]) => (
-                    <button key={name} onClick={() => toast(t('player.downloadStarted'), `${name} (demo)`, 'info')} className="flex w-full items-center justify-between rounded-card border border-line p-3.5 text-left hover:border-brand-300">
-                      <span className="flex items-center gap-2.5 text-sm text-ink"><Download className="h-4 w-4 text-brand-500" /> {name}</span>
-                      <Badge color="line">{type}</Badge>
-                    </button>
-                  ))}
+                  {lesson.resourceUrl && /^https?:\/\//i.test(lesson.resourceUrl)
+                    ? <a className="btn-outline" href={lesson.resourceUrl} target="_blank" rel="noopener noreferrer"><Download className="h-4 w-4" />{lesson.title}</a>
+                    : <p>No resources for this lesson.</p>}
                 </div>
               )}
               {tab === 'discussion' && (
                 <div className="py-4">
-                  <div className="rounded-card border border-line bg-surface p-4">
-                    <p className="text-sm font-medium text-ink">{t('player.askAboutLesson')}</p>
-                    <div className="mt-3 flex gap-2">
-                      <input placeholder={t('player.typeQuestion')} className="input-base flex-1" />
-                      <Button onClick={() => toast(t('player.questionPosted'), t('player.questionPostedBody'))}>{t('player.post')}</Button>
-                    </div>
-                  </div>
-                  <p className="mt-4 text-sm text-muted">{t('player.noQuestionsYet')}</p>
+                  <Button onClick={() => nav(`/community?course=${course.id}`)}>{t('player.askAboutLesson')}</Button>
                 </div>
               )}
             </div>

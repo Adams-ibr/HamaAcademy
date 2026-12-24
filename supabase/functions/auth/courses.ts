@@ -1,0 +1,680 @@
+import { requireAdmin, requireUser } from './identity.ts'
+import { SUPABASE_URL, corsHeaders, errorResponse, json, readBody, supabase } from './runtime.ts'
+import { publicPreview } from './rules.ts'
+
+export async function handleCourseMediaUpload(req: Request, courseId: string): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+  if (!['admin', 'instructor'].includes(guard.profile.role)) return errorResponse(403, 'Only course authors can upload lesson media.')
+  const { data: course } = await supabase.from('courses').select('id,instructor_id').eq('id', courseId).maybeSingle()
+  if (!course) return errorResponse(404, 'Course not found.')
+  if (guard.profile.role !== 'admin' && course.instructor_id !== guard.profile.id) return errorResponse(403, 'You cannot upload media to this course.')
+  const form = await req.formData()
+  const file = form.get('file')
+  if (!(file instanceof File)) return errorResponse(422, 'Choose a media file to upload.')
+  const mime = file.type.toLowerCase()
+  const allowed = mime.startsWith('image/') || mime === 'application/pdf' || mime.startsWith('video/')
+  if (!allowed) return errorResponse(415, 'Choose an image, PDF, or video file.')
+  const limit = mime.startsWith('video/') ? 100 * 1024 * 1024 : 20 * 1024 * 1024
+  if (file.size > limit) return errorResponse(413, mime.startsWith('video/') ? 'Videos must be 100 MB or smaller.' : 'Images and PDFs must be 20 MB or smaller.')
+  const { error: bucketError } = await supabase.storage.createBucket('course-media', { public: false, fileSizeLimit: '104857600', allowedMimeTypes: ['image/*', 'application/pdf', 'video/*'] })
+  if (bucketError && !/already exists/i.test(bucketError.message)) return errorResponse(500, 'Could not prepare media storage: ' + bucketError.message)
+  const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'upload'
+  const path = `${courseId}/${guard.profile.id}/${crypto.randomUUID()}-${cleanName}`
+  const { error } = await supabase.storage.from('course-media').upload(path, new Uint8Array(await file.arrayBuffer()), { contentType: mime, upsert: false })
+  if (error) return errorResponse(500, 'Upload failed: ' + error.message)
+  return json({ url: `${SUPABASE_URL}/storage/v1/object/public/course-media/${path}`, name: file.name, type: mime, size: file.size })
+}
+
+// ---------------------------------------------------------------------------
+// Admin: courses
+// ---------------------------------------------------------------------------
+
+const COURSE_STATUSES = ['published', 'draft', 'pending', 'approved', 'archived']
+const COURSE_LEVELS = ['Beginner', 'Intermediate', 'Advanced']
+
+export interface CourseRow {
+  id: string
+  slug: string
+  title: string
+  subtitle: string | null
+  description: string | null
+  long_description: string | null
+  category_id: string
+  instructor_id: string
+  thumbnail: string | null
+  price: number
+  discount_price: number | null
+  rating: number
+  review_count: number
+  student_count: number
+  duration: number
+  level: string
+  language: string
+  last_updated: string
+  has_certificate: boolean
+  is_featured: boolean
+  is_trending: boolean
+  is_new: boolean
+  status: string
+  created_at: string
+  categories?: { id: string; name: string } | null
+  instructors?: { id: string; name: string } | null
+}
+
+export function mapCourse(c: CourseRow) {
+  return {
+    id: c.id,
+    slug: c.slug,
+    title: c.title,
+    subtitle: c.subtitle ?? '',
+    description: c.description ?? '',
+    longDescription: c.long_description ?? '',
+    categoryId: c.category_id,
+    categoryName: c.categories?.name,
+    instructorId: c.instructor_id,
+    instructorName: c.instructors?.name,
+    thumbnail: c.thumbnail ?? undefined,
+    price: Number(c.price),
+    discountPrice: c.discount_price != null ? Number(c.discount_price) : undefined,
+    rating: Number(c.rating),
+    reviewCount: c.review_count,
+    studentCount: c.student_count,
+    duration: c.duration,
+    level: c.level,
+    language: c.language,
+    lastUpdated: c.last_updated,
+    hasCertificate: c.has_certificate,
+    isFeatured: c.is_featured,
+    isTrending: c.is_trending,
+    isNew: c.is_new,
+    status: c.status,
+    createdAt: c.created_at
+  }
+}
+
+export function slugify(value: string): string {
+  return (value ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+}
+
+export interface EnrollmentRow {
+  id: string
+  user_id: string
+  course_id: string
+  enrolled_at: string
+  progress: number
+  status: string
+  completed_lessons: string[]
+  current_lesson_id: string | null
+  certificate_issued: boolean
+  certificate_id: string | null
+  price_paid: number
+}
+
+export function mapEnrollment(e: EnrollmentRow, course?: Record<string, unknown>) {
+  return {
+    id: e.id,
+    userId: e.user_id,
+    courseId: e.course_id,
+    enrolledAt: e.enrolled_at,
+    progress: e.progress,
+    status: e.status,
+    completedLessons: e.completed_lessons ?? [],
+    currentLessonId: e.current_lesson_id ?? undefined,
+    certificateIssued: e.certificate_issued,
+    certificateId: e.certificate_id ?? undefined,
+    pricePaid: Number(e.price_paid),
+    course: course ?? undefined
+  }
+}
+
+export async function handleAdminListCourses(req: Request): Promise<Response> {
+  const guard = await requireAdmin(req)
+  if (guard instanceof Response) return guard
+
+  const url = new URL(req.url)
+  const search = (url.searchParams.get('search') ?? '').trim().toLowerCase()
+  const status = url.searchParams.get('status') ?? 'all'
+  const category = url.searchParams.get('category') ?? 'all'
+  const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
+  const perPage = Math.min(100, Math.max(1, parseInt(url.searchParams.get('perPage') ?? '25', 10) || 25))
+  const offset = (page - 1) * perPage
+
+  let query = supabase
+    .from('courses')
+    .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)', { count: 'exact' })
+  if (search) query = query.or(`title.ilike.%${search}%,slug.ilike.%${search}%`)
+  if (status !== 'all') query = query.eq('status', status)
+  if (category !== 'all') query = query.eq('category_id', category)
+
+  const { data, count, error } = await query
+    .order('created_at', { ascending: false })
+    .range(offset, offset + perPage - 1)
+
+  if (error) return errorResponse(500, 'Failed to load courses: ' + error.message)
+
+  const rows = (data ?? []) as CourseRow[]
+  const courses = rows.map(mapCourse)
+
+  return json({ courses, total: count ?? rows.length, page, perPage, hasMore: (count ?? 0) > offset + rows.length })
+}
+
+export async function handleAdminCreateCourse(req: Request): Promise<Response> {
+  const guard = await requireAdmin(req)
+  if (guard instanceof Response) return guard
+
+  const body = await readBody(req)
+  const { title, categoryId, instructorId } = body as { title?: string; categoryId?: string; instructorId?: string }
+
+  if (typeof title !== 'string' || !title.trim()) return errorResponse(422, 'Title is required.')
+  if (typeof categoryId !== 'string' || !categoryId) return errorResponse(422, 'A category is required.')
+  if (typeof instructorId !== 'string' || !instructorId) return errorResponse(422, 'An instructor is required.')
+
+  const level = (body.level as string) ?? 'Beginner'
+  if (!COURSE_LEVELS.includes(level)) return errorResponse(422, 'Level must be Beginner, Intermediate or Advanced.')
+  const status = (body.status as string) ?? 'draft'
+  if (!COURSE_STATUSES.includes(status)) return errorResponse(422, 'Invalid course status.')
+
+  const baseSlug = slugify(body.slug as string) || slugify(title)
+  if (!baseSlug) return errorResponse(422, 'A valid slug is required.')
+  let slug = baseSlug
+  const { count } = await supabase.from('courses').select('id', { count: 'exact', head: true }).eq('slug', slug)
+  if ((count ?? 0) > 0) slug = `${baseSlug}-${Date.now().toString(36)}`
+
+  const { data, error } = await supabase.from('courses').insert({
+    slug,
+    title: title.trim(),
+    subtitle: (body.subtitle as string) ?? '',
+    description: (body.description as string) ?? '',
+    long_description: (body.longDescription as string) ?? '',
+    category_id: categoryId,
+    instructor_id: instructorId,
+    thumbnail: (body.thumbnail as string) ?? null,
+    price: Number(body.price ?? 0),
+    discount_price: body.discountPrice != null && body.discountPrice !== '' ? Number(body.discountPrice) : null,
+    level,
+    language: (body.language as string) ?? 'English',
+    duration: Number(body.duration ?? 0),
+    has_certificate: body.hasCertificate === true,
+    is_featured: body.isFeatured === true,
+    status
+  }).select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)').single()
+
+  if (error) {
+    if (/violates foreign key constraint/i.test(error.message)) return errorResponse(422, 'Category or instructor does not exist.')
+    if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A course with this slug already exists.')
+    return errorResponse(500, 'Failed to create course: ' + error.message)
+  }
+
+  return json({ course: mapCourse(data as CourseRow) }, 201)
+}
+
+export async function handleAdminUpdateCourse(req: Request): Promise<Response> {
+  const guard = await requireAdmin(req)
+  if (guard instanceof Response) return guard
+
+  const url = new URL(req.url)
+  const id = url.pathname.split('/').pop() ?? ''
+  if (!id) return errorResponse(422, 'Course id is required.')
+
+  const { data: existing } = await supabase.from('courses').select('id').eq('id', id).single()
+  if (!existing) return errorResponse(404, 'Course not found.')
+
+  const body = await readBody(req)
+  const patch: Record<string, unknown> = {}
+
+  if (body.title !== undefined) {
+    if (typeof body.title !== 'string' || !body.title.trim()) return errorResponse(422, 'Title must be a non-empty string.')
+    patch.title = body.title.trim()
+  }
+  if (body.subtitle !== undefined && typeof body.subtitle === 'string') patch.subtitle = body.subtitle
+  if (body.description !== undefined && typeof body.description === 'string') patch.description = body.description
+  if (body.longDescription !== undefined && typeof body.longDescription === 'string') patch.long_description = body.longDescription
+  if (body.categoryId !== undefined && typeof body.categoryId === 'string' && body.categoryId) patch.category_id = body.categoryId
+  if (body.instructorId !== undefined && typeof body.instructorId === 'string' && body.instructorId) patch.instructor_id = body.instructorId
+  if (body.thumbnail !== undefined && typeof body.thumbnail === 'string') patch.thumbnail = body.thumbnail || null
+  if (body.price !== undefined) patch.price = Number(body.price)
+  if (body.discountPrice !== undefined) patch.discount_price = body.discountPrice === null || body.discountPrice === '' ? null : Number(body.discountPrice)
+  if (body.level !== undefined) {
+    if (!COURSE_LEVELS.includes(body.level as string)) return errorResponse(422, 'Level must be Beginner, Intermediate or Advanced.')
+    patch.level = body.level
+  }
+  if (body.language !== undefined && typeof body.language === 'string' && body.language.trim()) patch.language = body.language.trim()
+  if (body.duration !== undefined) patch.duration = Number(body.duration)
+  if (body.hasCertificate !== undefined && typeof body.hasCertificate === 'boolean') patch.has_certificate = body.hasCertificate
+  if (body.isFeatured !== undefined && typeof body.isFeatured === 'boolean') patch.is_featured = body.isFeatured
+  if (body.status !== undefined) {
+    if (!COURSE_STATUSES.includes(body.status as string)) return errorResponse(422, 'Invalid course status.')
+    patch.status = body.status
+  }
+
+  if (Object.keys(patch).length === 0) return errorResponse(422, 'No fields to update.')
+
+  const { data, error } = await supabase.from('courses').update(patch)
+    .eq('id', id)
+    .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)')
+    .single()
+  if (error) {
+    if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A course with this slug already exists.')
+    return errorResponse(500, 'Failed to update course: ' + error.message)
+  }
+
+  return json({ course: mapCourse(data as CourseRow) })
+}
+
+export async function handleAdminDeleteCourse(req: Request): Promise<Response> {
+  const guard = await requireAdmin(req)
+  if (guard instanceof Response) return guard
+
+  const url = new URL(req.url)
+  const id = url.pathname.split('/').pop() ?? ''
+  if (!id) return errorResponse(422, 'Course id is required.')
+
+  const { data: existing } = await supabase.from('courses').select('id').eq('id', id).single()
+  if (!existing) return errorResponse(404, 'Course not found.')
+
+  const { error } = await supabase.from('courses').delete().eq('id', id)
+  if (error) {
+    if (/foreign key constraint/i.test(error.message)) return errorResponse(409, 'This course has paid orders and cannot be deleted.')
+    return errorResponse(500, 'Failed to delete course: ' + error.message)
+  }
+
+  return new Response(null, { status: 204, headers: corsHeaders })
+}
+
+interface SectionRow {
+  id: string
+  course_id: string
+  title: string
+  position: number
+}
+
+interface LessonRow {
+  id: string
+  section_id: string
+  title: string
+  type: string
+  duration: number
+  content: string
+  video_url: string | null
+  resource_url: string | null
+  position: number
+}
+
+interface ObjectiveRow {
+  id: string
+  course_id: string
+  text: string
+  position: number
+}
+
+interface RequirementRow {
+  id: string
+  course_id: string
+  text: string
+  position: number
+}
+
+interface FaqRow {
+  id: string
+  course_id: string
+  question: string
+  answer: string
+}
+
+interface AssessmentRow {
+  id: string
+  course_id: string
+  title: string
+  description: string
+  time_limit: number
+  passing_score: number
+  retake_limit: number
+}
+
+export interface QuestionRow {
+  id: string
+  assessment_id: string
+  type: string
+  question: string
+  options: string[] | null
+  answer: string | null
+  explanation: string | null
+  position: number
+}
+
+// Persist canonical object URLs in drafts; sign only this course's files for enrolled readers.
+async function signMedia(courseId: string, lessons: LessonRow[]) {
+  const prefix = `${SUPABASE_URL}/storage/v1/object/public/course-media/`
+  const paths = new Set<string>()
+  for (const lesson of lessons) {
+    for (const field of [lesson.content, lesson.video_url, lesson.resource_url]) {
+      for (const part of field?.split(prefix).slice(1) ?? []) {
+        const path = part.match(/^[\w-]+\/[\w-]+\/[\w.-]+/)?.[0]
+        if (path?.startsWith(`${courseId}/`)) paths.add(path)
+      }
+    }
+  }
+  if (!paths.size) return
+  const { data, error } = await supabase.storage.from('course-media').createSignedUrls([...paths], 3600)
+  if (error) throw error
+  for (const { path, signedUrl } of data) {
+    if (!path || !signedUrl) continue
+    for (const lesson of lessons) {
+      lesson.content = lesson.content.replaceAll(prefix + path, () => signedUrl)
+      if (lesson.video_url === prefix + path) lesson.video_url = signedUrl
+      if (lesson.resource_url === prefix + path) lesson.resource_url = signedUrl
+    }
+  }
+}
+
+async function loadCourseContent(id: string, audience: 'author' | 'student' | 'public') {
+  const { data: course } = await supabase.from('courses')
+    .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)').eq('id', id).single()
+  if (!course || (audience !== 'author' && course.status !== 'published')) return null
+
+  const [sections, objectives, requirements, faqs, assessments] = await Promise.all([
+    supabase.from('course_sections').select('*').eq('course_id', id).order('position'),
+    supabase.from('course_objectives').select('*').eq('course_id', id).order('position'),
+    supabase.from('course_requirements').select('*').eq('course_id', id).order('position'),
+    supabase.from('course_faqs').select('*').eq('course_id', id),
+    audience === 'author' ? supabase.from('assessments').select('*').eq('course_id', id) : { data: [], error: null }
+  ])
+
+  if ([sections, objectives, requirements, faqs, assessments].some(r => r.error)) throw new Error('Incomplete course')
+  const sectionRows = (sections.data ?? []) as SectionRow[]
+  const lessonFields: string = audience === 'public' ? 'id,section_id,title,type,duration,position' : '*'
+  const lessonRows = sectionRows.length ? (await supabase.from('lessons')
+    .select(lessonFields)
+    .in('section_id', sectionRows.map(s => s.id)).order('position').throwOnError()
+    .overrideTypes<LessonRow[], { merge: false }>()).data : []
+  if (audience === 'student') await signMedia(id, lessonRows)
+  const assessmentRows = (assessments.data ?? []) as AssessmentRow[]
+  const questionRows = assessmentRows.length ? (await supabase.from('assessment_questions').select('*')
+    .in('assessment_id', assessmentRows.map(a => a.id)).order('position').throwOnError()).data as QuestionRow[] : []
+
+  return {
+    course: {
+      ...mapCourse(course as CourseRow),
+      objectives: (objectives.data ?? []).map((o: ObjectiveRow) => o.text),
+      requirements: (requirements.data ?? []).map((r: RequirementRow) => r.text),
+      sections: sectionRows.map((s) => ({
+        id: s.id,
+        title: s.title,
+        lessons: (lessonRows ?? []).filter((l) => l.section_id === s.id).map((l) => ({
+          id: l.id,
+          title: l.title,
+          type: l.type,
+          duration: l.duration,
+          content: l.content,
+          videoUrl: l.video_url ?? undefined,
+          resourceUrl: l.resource_url ?? undefined
+        }))
+      })),
+      faqs: (faqs.data ?? []).map((f: FaqRow) => ({ q: f.question, a: f.answer })),
+      assessments: assessmentRows.map((a) => ({
+        id: a.id,
+        title: a.title,
+        description: a.description,
+        timeLimit: a.time_limit,
+        passingScore: a.passing_score,
+        retakeLimit: a.retake_limit,
+        questions: (questionRows ?? []).filter((q) => q.assessment_id === a.id).map((q) => ({
+          id: q.id,
+          type: q.type,
+          question: q.question,
+          options: q.options ?? [],
+          answer: q.answer ?? '',
+          explanation: q.explanation ?? ''
+        }))
+      }))
+    }
+  }
+}
+
+export async function handleAdminGetCourseFull(req: Request): Promise<Response> {
+  const guard = await requireAdmin(req)
+  if (guard instanceof Response) return guard
+
+  const url = new URL(req.url)
+  const id = url.pathname.split('/').filter(Boolean).at(-2) ?? ''
+  if (!id) return errorResponse(422, 'Course id is required.')
+
+  const content = await loadCourseContent(id, 'author')
+  if (!content) return errorResponse(404, 'Course not found.')
+  return json(content)
+}
+
+export async function handleGetCourseFull(req: Request): Promise<Response> {
+  const url = new URL(req.url)
+  const id = url.pathname.split('/').filter(Boolean).at(-2) ?? ''
+  if (!id) return errorResponse(422, 'Course id is required.')
+
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+  const { data: enrollment } = await supabase.from('enrollments').select('id')
+    .eq('course_id', id).eq('user_id', guard.profile.id).maybeSingle()
+  if (!enrollment) return errorResponse(403, 'Enrollment required.')
+  const content = await loadCourseContent(id, 'student')
+  if (!content) return errorResponse(404, 'Course not found.')
+  return json(content)
+}
+
+export async function handleListCourses(req: Request): Promise<Response> {
+  const url = new URL(req.url)
+  const slug = url.searchParams.get('slug')
+  const category = url.searchParams.get('category') ?? 'all'
+  const search = (url.searchParams.get('search') ?? '').trim().toLowerCase()
+  const featured = url.searchParams.get('featured') === 'true'
+  const trending = url.searchParams.get('trending') === 'true'
+  const limitParam = parseInt(url.searchParams.get('limit') ?? '100', 10)
+  const limit = isNaN(limitParam) || limitParam < 1 ? 100 : Math.min(limitParam, 100)
+
+  if (slug) {
+    const cleanSlug = slug.trim()
+    // Use individual .eq() / .ilike() calls to avoid PostgREST .or() misparse of slugs with hyphens
+    let courseData: CourseRow | null = null
+    const { data: byExactSlug } = await supabase.from('courses').select('*').eq('slug', cleanSlug).maybeSingle()
+    if (byExactSlug) {
+      courseData = byExactSlug as CourseRow
+    } else {
+      const { data: byIlikeSlug } = await supabase.from('courses').select('*').ilike('slug', cleanSlug).maybeSingle()
+      if (byIlikeSlug) {
+        courseData = byIlikeSlug as CourseRow
+      } else {
+        const { data: byId } = await supabase.from('courses').select('*').eq('id', cleanSlug).maybeSingle()
+        if (byId) courseData = byId as CourseRow
+      }
+    }
+    if (courseData?.status !== 'published') return errorResponse(404, 'Course not found.')
+    const content = await loadCourseContent(courseData.id, 'public')
+    if (!content) return errorResponse(404, 'Course not found.')
+    const { data: reviews } = await supabase.from('reviews')
+      .select('id,userName:user_name,rating,text,date:created_at').eq('course_id', courseData.id)
+      .order('created_at', { ascending: false }).throwOnError()
+    return json({ course: { ...publicPreview(content.course), reviews } })
+  }
+
+  let query = supabase
+    .from('courses')
+    .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)')
+    .eq('status', 'published')
+  if (category !== 'all') {
+    const { data } = await supabase.from('categories').select('id').eq('slug', category).maybeSingle()
+    if (!data) return json({ courses: [] })
+    query = query.eq('category_id', data.id)
+  }
+  const instructor = url.searchParams.get('instructor')
+  if (instructor) query = query.eq('instructor_id', instructor)
+  const pathId = url.searchParams.get('path')
+  if (pathId) {
+    const { data } = await supabase.from('learning_path_courses').select('course_id').eq('path_id', pathId).throwOnError()
+    if (!data.length) return json({ courses: [] })
+    query = query.in('id', data.map(c => c.course_id))
+  }
+  if (search) {
+    const term = search.replace(/[^\p{L}\p{N}\s-]/gu, ' ').trim()
+    if (!term) return json({ courses: [] })
+    query = query.or(`title.ilike.%${term}%,subtitle.ilike.%${term}%,description.ilike.%${term}%`)
+  }
+  if (featured) query = query.eq('is_featured', true)
+  if (trending) query = query.eq('is_trending', true)
+
+  const { data, error } = await query.order('created_at', { ascending: false }).limit(limit)
+  if (error) return errorResponse(500, 'Failed to load courses: ' + error.message)
+  return json({ courses: (data ?? []).map((c) => mapCourse(c as CourseRow)) })
+}
+
+export async function handleMyCourses(req: Request): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+
+  const { data, error } = await supabase
+    .from('courses')
+    .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)')
+    .eq('instructor_id', guard.profile.id)
+    .order('created_at', { ascending: false })
+  if (error) return errorResponse(500, 'Failed to load courses: ' + error.message)
+  return json({ courses: (data ?? []).map((c) => mapCourse(c as CourseRow)) })
+}
+
+// Shared implementation used by both admin and instructor endpoints
+async function saveCourseContent(req: Request, guard: { profile: { id: string; role: string } }): Promise<Response> {
+  const url = new URL(req.url)
+  // Path may be /admin/courses/:id/content or /me/courses/:id/content
+  const id = url.pathname.split('/').filter(Boolean).at(-2) ?? ''
+  if (!id) return errorResponse(422, 'Course id is required.')
+
+  const { data: existing } = await supabase.from('courses').select('id, instructor_id').eq('id', id).single()
+  if (!existing) return errorResponse(404, 'Course not found.')
+
+  // Admins can edit any course; instructors can only edit their own
+  if (guard.profile.role !== 'admin' && existing.instructor_id !== guard.profile.id) {
+    return errorResponse(403, 'You do not have permission to edit this course.')
+  }
+
+  const body = await readBody(req)
+
+  const patch: Record<string, unknown> = {}
+  if (body.title !== undefined) {
+    if (typeof body.title !== 'string' || !body.title.trim()) return errorResponse(422, 'Title must be a non-empty string.')
+    patch.title = body.title.trim()
+  }
+  if (body.subtitle !== undefined && typeof body.subtitle === 'string') patch.subtitle = body.subtitle
+  if (body.description !== undefined && typeof body.description === 'string') patch.description = body.description
+  if (body.longDescription !== undefined && typeof body.longDescription === 'string') patch.long_description = body.longDescription
+  if (body.categoryId !== undefined && typeof body.categoryId === 'string' && body.categoryId) patch.category_id = body.categoryId
+  if (body.level !== undefined) {
+    if (!COURSE_LEVELS.includes(body.level as string)) return errorResponse(422, 'Level must be Beginner, Intermediate or Advanced.')
+    patch.level = body.level
+  }
+  if (body.language !== undefined && typeof body.language === 'string' && body.language.trim()) patch.language = body.language.trim()
+  if (body.thumbnail !== undefined && typeof body.thumbnail === 'string') patch.thumbnail = body.thumbnail || null
+  if (body.price !== undefined) patch.price = Number(body.price)
+  if (body.discountPrice !== undefined) patch.discount_price = body.discountPrice === null || body.discountPrice === '' ? null : Number(body.discountPrice)
+  if (body.hasCertificate !== undefined && typeof body.hasCertificate === 'boolean') patch.has_certificate = body.hasCertificate
+  if (body.status !== undefined) {
+    if (!COURSE_STATUSES.includes(body.status as string)) return errorResponse(422, 'Invalid course status.')
+    patch.status = body.status
+  }
+
+  if (!['sections', 'assessments', 'objectives', 'requirements', 'faqs'].every(k => Array.isArray(body[k]))) {
+    return errorResponse(422, 'A complete course draft is required.')
+  }
+  const sections = body.sections as { lessons: { duration: number }[] }[]
+  if (sections.some(s => !Array.isArray(s?.lessons))) return errorResponse(422, 'Invalid section.')
+  patch.duration = sections.flatMap(s => s.lessons).reduce((sum, l) => sum + Number(l.duration), 0)
+  const { error } = await supabase.rpc('save_curriculum', {
+    p_id: id, p_actor: guard.profile.id, p_patch: patch, p_body: body
+  })
+  if (error?.code === '23503') return errorResponse(409, 'Check course references. Assessments with attempts cannot be deleted.')
+  if (error) return errorResponse(422, 'Could not save course. Check content and pricing.')
+  const content = await loadCourseContent(id, 'author')
+  return json(content)
+}
+
+export async function handleAdminSaveCourseContent(req: Request): Promise<Response> {
+  const guard = await requireAdmin(req)
+  if (guard instanceof Response) return guard
+  return saveCourseContent(req, guard)
+}
+
+export async function handleInstructorSaveCourseContent(req: Request): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+  if (guard.profile.role !== 'instructor' && guard.profile.role !== 'admin') {
+    return errorResponse(403, 'Instructor access required.')
+  }
+  return saveCourseContent(req, guard)
+}
+
+export async function handleInstructorCreateCourse(req: Request): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+  if (guard.profile.role !== 'instructor' && guard.profile.role !== 'admin') {
+    return errorResponse(403, 'Instructor access required.')
+  }
+
+  const body = await readBody(req)
+  const { title, categoryId } = body as { title?: string; categoryId?: string }
+
+  if (typeof title !== 'string' || !title.trim()) return errorResponse(422, 'Title is required.')
+  if (typeof categoryId !== 'string' || !categoryId) return errorResponse(422, 'A category is required.')
+
+  const level = (body.level as string) ?? 'Beginner'
+  if (!COURSE_LEVELS.includes(level)) return errorResponse(422, 'Level must be Beginner, Intermediate or Advanced.')
+  const status = (body.status as string) ?? 'draft'
+  if (!COURSE_STATUSES.includes(status)) return errorResponse(422, 'Invalid course status.')
+
+  const baseSlug = slugify(body.slug as string) || slugify(title)
+  if (!baseSlug) return errorResponse(422, 'A valid slug is required.')
+  let slug = baseSlug
+  const { count } = await supabase.from('courses').select('id', { count: 'exact', head: true }).eq('slug', slug)
+  if ((count ?? 0) > 0) slug = `${baseSlug}-${Date.now().toString(36)}`
+
+  const { data, error } = await supabase.from('courses').insert({
+    slug,
+    title: title.trim(),
+    subtitle: (body.subtitle as string) ?? '',
+    description: (body.description as string) ?? '',
+    long_description: (body.longDescription as string) ?? '',
+    category_id: categoryId,
+    instructor_id: guard.profile.id, // always the authenticated instructor
+    thumbnail: (body.thumbnail as string) ?? null,
+    price: Number(body.price ?? 0),
+    discount_price: body.discountPrice != null && body.discountPrice !== '' ? Number(body.discountPrice) : null,
+    level,
+    language: (body.language as string) ?? 'English',
+    duration: Number(body.duration ?? 0),
+    has_certificate: body.hasCertificate === true,
+    is_featured: false,
+    status
+  }).select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)').single()
+
+  if (error) {
+    if (/violates foreign key constraint/i.test(error.message)) return errorResponse(422, 'Category does not exist.')
+    if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A course with this slug already exists.')
+    return errorResponse(500, 'Failed to create course: ' + error.message)
+  }
+
+  return json({ course: mapCourse(data as CourseRow) }, 201)
+}
+export async function handleInstructorGetCourseFull(req: Request): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+
+  const url = new URL(req.url)
+  const id = url.pathname.split('/').filter(Boolean).at(-2) ?? ''
+  if (!id) return errorResponse(422, 'Course id is required.')
+
+  const { data: course } = await supabase.from('courses').select('id, instructor_id').eq('id', id).single()
+  if (!course) return errorResponse(404, 'Course not found.')
+
+  if (guard.profile.role !== 'admin' && course.instructor_id !== guard.profile.id) {
+    return errorResponse(403, 'You do not have permission to view this course.')
+  }
+
+  const content = await loadCourseContent(id, 'author')
+  if (!content) return errorResponse(404, 'Course not found.')
+  return json(content)
+}

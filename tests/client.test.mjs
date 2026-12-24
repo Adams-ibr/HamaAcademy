@@ -1,0 +1,33 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { apiFetch } from '../src/lib/api/client.ts'
+
+test('catalogue requests share work until expiry or a successful write', async t => {
+  let now = 1000
+  t.mock.method(Date, 'now', () => now)
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => Response.json(++calls))
+  const read = () => apiFetch('/api/auth/courses?featured=true')
+  assert.deepEqual(await Promise.all([read(), read()]), [1, 1])
+  assert.equal(await read(), 1)
+  assert.equal(await apiFetch('/api/auth/courses?trending=true'), 2)
+  now += 30001
+  assert.equal(await read(), 3)
+  await apiFetch('/api/auth/admin/courses', { method: 'POST', token: 'teacher' })
+  assert.equal(await read(), 5)
+})
+
+test('private reads bypass the cache and failed public requests can retry', async t => {
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++calls === 1) return Response.json({ error: 'offline' }, { status: 503 })
+    return Response.json(calls)
+  })
+  const path = '/api/auth/categories'
+  await assert.rejects(apiFetch(path), /offline/)
+  assert.equal(await apiFetch(path), 2)
+  assert.equal(await apiFetch(path, { token: 'user' }), 3)
+  assert.equal(await apiFetch(path), 2)
+  assert.equal(await apiFetch('/api/auth/me/messages'), 4)
+  assert.equal(await apiFetch('/api/auth/me/messages'), 5)
+})

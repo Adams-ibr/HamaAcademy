@@ -14,7 +14,7 @@ All endpoints return JSON. Errors return an appropriate HTTP status with an `{ "
 Authorization: Bearer <token>
 ```
 
-The token is a JWT returned by `register` / `login` and persisted by the client.
+The Edge Function returns an opaque session token at login. Password changes and resets invalidate all existing sessions.
 
 ## User object
 
@@ -42,7 +42,7 @@ The client merges defaults for missing optional fields, so only the required fie
 ## Endpoints
 
 ### POST /api/auth/register
-Creates an account and returns a session.
+Creates an account and sends a confirmation link. Verify the email before logging in.
 
 Request:
 ```json
@@ -52,10 +52,14 @@ Request:
 
 Response `201`:
 ```json
-{ "user": { ...User }, "token": "jwt-token" }
+{ "user": { ...User }, "pendingConfirmation": true }
 ```
 
 Errors: `409` if the email is already registered, `422` on invalid input.
+
+### POST /api/auth/resend-confirmation
+Send `{ "email": "jane@example.com", "password": "secret123" }` for an unconfirmed account.
+If registration returned `503` after creating the account, retry delivery here. Allow one minute between sends.
 
 ### POST /api/auth/login
 Request:
@@ -64,7 +68,7 @@ Request:
 ```
 Response `200`:
 ```json
-{ "user": { ...User }, "token": "jwt-token" }
+{ "user": { ...User }, "token": "session-token" }
 ```
 Errors: `401` invalid credentials, `403` if the account is disabled/unverified (with an `error` message the client displays).
 

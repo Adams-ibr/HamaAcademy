@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { getStoredToken, studentApi, type AdminCourse } from '../lib/api/auth'
-import { Badge, Button, ProgressBar, Tabs } from '../components/ui'
+import { Badge, Button, Tabs } from '../components/ui'
+import { learningRequest } from '../lib/api/learning'
 
 export function InstructorCourses() {
   const { t } = useTranslation()
@@ -12,6 +13,21 @@ export function InstructorCourses() {
   const nav = useNavigate()
   const [tab, setTab] = useState('all')
   const [myCourses, setMyCourses] = useState<AdminCourse[]>([])
+  const [saving, setSaving] = useState(false)
+
+  const changeStatus = async (course: AdminCourse) => {
+    setSaving(true)
+    try {
+      const { courses } = await learningRequest<{ courses: AdminCourse[] }>('me/teaching/status', {
+        id: course.id, status: ['published','pending'].includes(course.status) ? 'draft' : 'pending'
+      })
+      setMyCourses(courses)
+    } catch (err) {
+      toast('Could not update course', err instanceof Error ? err.message : undefined, 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   useEffect(() => {
     const token = getStoredToken()
@@ -58,13 +74,9 @@ export function InstructorCourses() {
                   </div>
                   <Badge color={c.status === 'published' ? 'success' : c.status === 'pending' ? 'warning' : c.status === 'draft' ? 'line' : 'ink'}>{c.status}</Badge>
                 </div>
-                <div className="mt-2 flex items-center gap-2">
-                  <ProgressBar value={c.status === 'published' ? 100 : 60} className="flex-1" />
-                  <span className="text-xs text-muted">{c.status === 'published' ? t('instrCourses.live') : '60%'}</span>
-                </div>
                 <div className="mt-auto flex items-center gap-2 pt-3">
                   <Button variant="outline" className="flex-1 py-1.5 text-xs" onClick={() => nav(`/instructor/courses/${c.id}/edit`)}>{t('instrCourses.editCourse')}</Button>
-                  <Button variant="outline" className="flex-1 py-1.5 text-xs" onClick={() => toast(c.status === 'published' ? t('instrCourses.courseUnpublished') : t('instrCourses.submittedForReview'), c.title, 'info')}>
+                  <Button variant="outline" className="flex-1 py-1.5 text-xs" disabled={saving} onClick={() => changeStatus(c)}>
                     {c.status === 'published' ? t('instrCourses.unpublish') : c.status === 'pending' ? t('instrCourses.withdraw') : t('instrCourses.submitForReview')}
                   </Button>
                 </div>

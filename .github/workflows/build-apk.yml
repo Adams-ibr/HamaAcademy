@@ -2,94 +2,76 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      signed:
+        description: Sign with the production keystore
+        type: boolean
+        default: false
   push:
     branches: [main]
-    paths:
-      - 'android/**'
-      - 'src/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'capacitor.config.*'
-      - 'index.html'
-      - 'vercel.json'
+    paths: ['mobile-app/**', '.github/workflows/build-apk.yml']
+  pull_request:
+    paths: ['mobile-app/**', '.github/workflows/build-apk.yml']
 
 permissions:
   contents: read
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+defaults:
+  run:
+    working-directory: mobile-app
 
-      - name: Setup Node
-        uses: actions/setup-node@v5
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      EXPO_PUBLIC_API_URL: https://www.hamaacademy.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-
-      - name: Setup Java
-        uses: actions/setup-java@v5
+          cache-dependency-path: mobile-app/package-lock.json
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build web assets
-        run: npm run build
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run prebuild
+      - name: Assemble preview APK
+        if: ${{ !inputs.signed }}
+        run: ./android/gradlew -p android :app:assembleRelease --max-workers=2
         env:
-          VITE_API_URL: https://www.hamaacademy.com
-
-      - name: Sync web assets to Android
-        run: npx cap sync android
-
-      - name: Restore release keystore
-        run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
-            echo "keystore restored"
-          else
-            echo "No keystore secret found; generating an ephemeral one for this build."
-            keytool -genkeypair -v \
-              -keystore "$RUNNER_TEMP/release.keystore" \
-              -storepass hamaacademy2026 \
-              -alias hama \
-              -keypass hamaacademy2026 \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Hama Academy, OU=Mobile, O=HamaAcademy, L=Lagos, S=Lagos, C=NG"
-          fi
+          NODE_ENV: production
+      - name: Assemble signed APK
+        if: inputs.signed
         env:
+          NODE_ENV: production
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-        shell: bash
-
-      - name: Build release APK
-        run: ./gradlew assembleRelease
-        working-directory: android
-        env:
-          KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'hamaacademy2026' }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'hama' }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || 'hamaacademy2026' }}
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -eu
+          : "${KEYSTORE_B64:?}" "${KEYSTORE_PASSWORD:?}" "${KEY_ALIAS:?}" "${KEY_PASSWORD:?}"
+          export KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          echo "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+          unset KEYSTORE_B64
+          ./android/gradlew -p android :app:assembleRelease --max-workers=2
+      - name: Verify APK
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/aapt" dump badging "$apk" | grep "^package: name='com.hamaacademy.mobile'"
+          unzip -t "$apk" assets/index.android.bundle
+      - uses: actions/upload-artifact@v4
         with:
-          name: hama-academy-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          name: hama-academy-${{ inputs.signed && 'signed' || 'preview' }}
+          path: mobile-app/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-
-      - name: Upload generated keystore (keep for future updates)
-        if: env.KEYSTORE_WAS_GENERATED == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: hama-academy-release-keystore
-          path: ${{ runner.temp }}/release.keystore
-          retention-days: 7
-        env:
-          KEYSTORE_WAS_GENERATED: ${{ secrets.ANDROID_KEYSTORE_B64 == '' }}

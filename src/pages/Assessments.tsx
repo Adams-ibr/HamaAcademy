@@ -5,31 +5,11 @@ import {
   AlertCircle, Award, BookOpen, CheckCircle2, ChevronLeft, ChevronRight,
   Clock, FileText, Loader2, RotateCcw, Trophy, XCircle
 } from 'lucide-react'
+import { useApp } from '../lib/store'
 import { getStoredToken, studentApi } from '../lib/api/auth'
 import type { StudentAssessment, StudentAssessmentFull, AssessmentResult } from '../lib/api/auth'
 import { Badge, Button, EmptyState, ProgressBar } from '../components/ui'
 import { cn, formatDuration } from '../lib/utils'
-
-// ---------------------------------------------------------------------------
-// Assignments — still a placeholder (backend work needed separately)
-// ---------------------------------------------------------------------------
-export function Assignments() {
-  const { t } = useTranslation()
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-ink">{t('asgn.title')}</h1>
-        <p className="mt-1 text-sm text-muted">{t('asgn.subtitle')}</p>
-      </div>
-      <EmptyState
-        icon={<FileText className="h-8 w-8" />}
-        title={t('asgn.emptyTitle')}
-        message={t('asgn.emptyMessage')}
-        action={<Link to="/courses" className="btn-primary">{t('asgn.browseCourses')}</Link>}
-      />
-    </div>
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Assessments list
@@ -190,6 +170,11 @@ export function AssessmentPlayer() {
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<AssessmentResult | null>(null)
 
+  const { refreshCertificates } = useApp()
+  const pending = useRef(false)
+  const latestAnswers = useRef(answers)
+  latestAnswers.current = answers
+
   // Timer
   const [secondsLeft, setSecondsLeft] = useState(0)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -201,34 +186,33 @@ export function AssessmentPlayer() {
   // Auto-submit when time runs out
   const handleSubmit = useCallback(async (currentAnswers: Record<string, string | string[]>) => {
     const token = getStoredToken()
-    if (!id || !token) return
+    if (!id || !token || pending.current) return
+    pending.current = true
     stopTimer()
     setSubmitting(true)
     try {
       const res = await studentApi.submitAssessment(token, id, currentAnswers)
+      if (res.result.certificateIssued) await refreshCertificates()
+      setAssessment(prev => prev && { ...prev, attemptCount: prev.attemptCount + 1 })
       setResult(res.result)
       setPhase('result')
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to submit.')
     } finally {
+      pending.current = false
       setSubmitting(false)
     }
-  }, [id, stopTimer])
+  }, [id, stopTimer, refreshCertificates])
 
   useEffect(() => {
-    if (phase === 'playing' && assessment && secondsLeft > 0) {
-      timerRef.current = setInterval(() => {
-        setSecondsLeft((s) => {
-          if (s <= 1) {
-            handleSubmit(answers)
-            return 0
-          }
-          return s - 1
-        })
-      }, 1000)
+    if (phase !== 'playing' || submitting || error) return
+    if (secondsLeft === 0) {
+      void handleSubmit(latestAnswers.current)
+      return
     }
+    timerRef.current = setInterval(() => setSecondsLeft(s => Math.max(0, s - 1)), 1000)
     return stopTimer
-  }, [phase, assessment, stopTimer]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, submitting, secondsLeft, handleSubmit, stopTimer, error])
 
   useEffect(() => {
     const token = getStoredToken()

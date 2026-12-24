@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff, LogIn } from 'lucide-react'
 import { AuthShell } from '../components/AuthShell'
+import { authApi } from '../lib/api/auth'
 import { useApp } from '../lib/store'
 import { Button, Input } from '../components/ui'
 import { homePath } from '../lib/utils'
@@ -35,7 +36,18 @@ export default function Login() {
     nav(target)
   }
 
-  const demo = (em: string, pw: string) => { setEmail(em); setPassword(pw); setError('') }
+  const resend = async () => {
+    setError('')
+    setLoading(true)
+    try {
+      const result = await authApi.resendConfirmation(email.trim(), password)
+      toast(result.message)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('auth.login.invalid'))
+    } finally {
+      setLoading(false)
+    }
+  }
 
   return (
     <AuthShell
@@ -67,22 +79,9 @@ export default function Login() {
         </Button>
       </form>
 
-      <div className="my-6 flex items-center gap-3 text-xs text-muted">
-        <div className="h-px flex-1 bg-line" /> {t('auth.or')} <div className="h-px flex-1 bg-line" />
-      </div>
-      <Button type="button" variant="outline" className="w-full" onClick={() => toast(t('auth.login.google'), t('auth.login.googleInfo'), 'info')}>
-        <svg className="h-4 w-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15A11 11 0 0 0 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
-        {t('auth.login.google')}
+      <Button type="button" variant="outline" className="mt-4 w-full" disabled={loading || !email || !password} onClick={resend}>
+        Resend confirmation email
       </Button>
-
-      <div className="mt-8 rounded-card border border-line bg-surface p-4">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{t('auth.login.demoTitle')}</p>
-        <div className="space-y-1.5 text-sm">
-          <button onClick={() => demo('student@hamaacademy.com', 'student123')} className="block w-full rounded px-2 py-1 text-left text-muted hover:bg-line/40 hover:text-ink">{t('auth.login.demoStudent')} — student@hamaacademy.com / student123</button>
-          <button onClick={() => demo('admin@hamaacademy.com', 'admin123')} className="block w-full rounded px-2 py-1 text-left text-muted hover:bg-line/40 hover:text-ink">{t('auth.login.demoAdmin')} — admin@hamaacademy.com / admin123</button>
-          <button onClick={() => demo('amara.okafor@hamaacademy.com', 'student123')} className="block w-full rounded px-2 py-1 text-left text-muted hover:bg-line/40 hover:text-ink">{t('auth.login.demoInstructor')} — amara.okafor@hamaacademy.com / student123</button>
-        </div>
-      </div>
     </AuthShell>
   )
 }

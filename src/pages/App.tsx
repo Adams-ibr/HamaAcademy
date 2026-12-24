@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { MotionConfig } from 'framer-motion'
 import { AppProvider, useApp } from '../lib/store'
@@ -6,39 +6,79 @@ import { homePath } from '../lib/utils'
 import { Navbar } from '../components/Navbar'
 import { Footer } from '../components/Footer'
 import { ToastHost } from '../components/toast'
-import { PortalLayout } from '../layouts/PortalLayout'
 import type { NavItem } from '../layouts/PortalLayout'
 import Landing from './Landing'
-import Courses from './Courses'
-import CourseDetails from './CourseDetails'
-import Login from './Login'
-import Register from './Register'
-import ForgotPassword, { ResetPassword } from './Auth'
-import VerifyEmail from './VerifyEmail'
-import StudentDashboard from './StudentDashboard'
-import MyLearning, { Wishlist, Certificates, Orders } from './Student'
-import { CertificateDetail, VerifyCertificate } from './Certificates'
-import { Assignments, Assessments, AssessmentPlayer } from './Assessments'
-import LearningPlayer from './LearningPlayer'
-import CourseStudy from './CourseStudy'
-import Calendar from './Calendar'
-import Messages from './Messages'
-import NotificationsPage from './Notifications'
-import ProfilePage from './Profile'
-import SettingsPage from './Settings'
-import Community from './Community'
-import Checkout from './Checkout'
-import Search from './Search'
-import { About, Blog, BlogPost, InstructorProfile, Instructors, Pricing, Support } from './Marketing'
-import { InstructorDashboard, InstructorStudents, InstructorAnalytics, InstructorEarnings } from './Instructor'
-import { InstructorCourses } from './InstructorCourses'
-import CourseStudio from './CourseStudio'
-import { AdminDashboard, AdminEnrollments } from './Admin'
-import AdminUsers from './AdminUsers'
-import AdminInstructors from './AdminInstructors'
-import AdminCourses from './AdminCourses'
-import AdminCategories from './AdminCategories'
-import { AdminCertificates, AdminOrders, AdminPayments, AdminAnnouncements, AdminReports, AdminAnalytics, AdminSettings } from './Admin2'
+
+const PortalLayout = lazy(() => import('../layouts/PortalLayout').then(m => ({ default: m.PortalLayout })))
+const Courses = lazy(() => import('./Courses'))
+const CourseDetails = lazy(() => import('./CourseDetails'))
+const Login = lazy(() => import('./Login'))
+const Register = lazy(() => import('./Register'))
+const ForgotPassword = lazy(() => import('./Auth'))
+const ResetPassword = lazy(() => import('./Auth').then(m => ({ default: m.ResetPassword })))
+const VerifyEmail = lazy(() => import('./VerifyEmail'))
+const StudentDashboard = lazy(() => import('./StudentDashboard'))
+const MyLearning = lazy(() => import('./Student'))
+const Wishlist = lazy(() => import('./Student').then(m => ({ default: m.Wishlist })))
+const Certificates = lazy(() => import('./Student').then(m => ({ default: m.Certificates })))
+const Orders = lazy(() => import('./Student').then(m => ({ default: m.Orders })))
+const CertificateDetail = lazy(() => import('./Certificates').then(m => ({ default: m.CertificateDetail })))
+const VerifyCertificate = lazy(() => import('./Certificates').then(m => ({ default: m.VerifyCertificate })))
+const Assessments = lazy(() => import('./Assessments').then(m => ({ default: m.Assessments })))
+const AssessmentPlayer = lazy(() => import('./Assessments').then(m => ({ default: m.AssessmentPlayer })))
+const Assignments = lazy(() => import('./Assignments'))
+const LearningPlayer = lazy(() => import('./LearningPlayer'))
+const CourseStudy = lazy(() => import('./CourseStudy'))
+const Calendar = lazy(() => import('./Calendar'))
+const Messages = lazy(() => import('./Messages'))
+const NotificationsPage = lazy(() => import('./Notifications'))
+const ProfilePage = lazy(() => import('./Profile'))
+const SettingsPage = lazy(() => import('./Settings'))
+const Community = lazy(() => import('./Community'))
+const Checkout = lazy(() => import('./Checkout'))
+const Search = lazy(() => import('./Search'))
+const About = lazy(() => import('./Marketing').then(m => ({ default: m.About })))
+const Blog = lazy(() => import('./Marketing').then(m => ({ default: m.Blog })))
+const BlogPost = lazy(() => import('./Marketing').then(m => ({ default: m.BlogPost })))
+const InstructorProfile = lazy(() => import('./Marketing').then(m => ({ default: m.InstructorProfile })))
+const Instructors = lazy(() => import('./Marketing').then(m => ({ default: m.Instructors })))
+const Pricing = lazy(() => import('./Marketing').then(m => ({ default: m.Pricing })))
+const Support = lazy(() => import('./Marketing').then(m => ({ default: m.Support })))
+const InstructorDashboard = lazy(() => import('./Instructor').then(m => ({ default: m.InstructorDashboard })))
+const InstructorStudents = lazy(() => import('./Instructor').then(m => ({ default: m.InstructorStudents })))
+const InstructorAnalytics = lazy(() => import('./Instructor').then(m => ({ default: m.InstructorAnalytics })))
+const InstructorEarnings = lazy(() => import('./Instructor').then(m => ({ default: m.InstructorEarnings })))
+const InstructorCourses = lazy(() => import('./InstructorCourses').then(m => ({ default: m.InstructorCourses })))
+const CourseStudio = lazy(() => import('./CourseStudio'))
+const AdminDashboard = lazy(() => import('./Admin').then(m => ({ default: m.AdminDashboard })))
+const AdminEnrollments = lazy(() => import('./Admin').then(m => ({ default: m.AdminEnrollments })))
+const AdminUsers = lazy(() => import('./AdminUsers'))
+const AdminInstructors = lazy(() => import('./AdminInstructors'))
+const AdminCourses = lazy(() => import('./AdminCourses'))
+const AdminCategories = lazy(() => import('./AdminCategories'))
+const AdminCertificates = lazy(() => import('./Admin2').then(m => ({ default: m.AdminCertificates })))
+const AdminOrders = lazy(() => import('./Admin2').then(m => ({ default: m.AdminOrders })))
+const AdminPayments = lazy(() => import('./Admin2').then(m => ({ default: m.AdminPayments })))
+const AdminAnnouncements = lazy(() => import('./Admin2').then(m => ({ default: m.AdminAnnouncements })))
+const AdminReports = lazy(() => import('./Admin2').then(m => ({ default: m.AdminReports })))
+const AdminAnalytics = lazy(() => import('./Admin2').then(m => ({ default: m.AdminAnalytics })))
+const AdminSettings = lazy(() => import('./Admin2').then(m => ({ default: m.AdminSettings })))
+
+class RouteBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <main className="container-page py-20 text-center" role="alert">
+      <p>Unable to load this page.</p>
+      <button className="btn-primary mt-4" onClick={() => window.location.reload()}>Reload page</button>
+    </main>
+  }
+}
 
 function AuthLoader() {
   return (
@@ -51,7 +91,7 @@ function AuthLoader() {
 function RequireAuth() {
   const { currentUser, authStatus } = useApp()
   if (authStatus === 'loading') return <AuthLoader />
-  if (!currentUser) return <Navigate to={`/login?next=${encodeURIComponent(window.location.pathname)}`} replace />
+  if (!currentUser) return <Navigate to={`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`} replace />
   return <Outlet />
 }
 
@@ -147,6 +187,8 @@ const INSTRUCTOR_NAV: NavItem[] = [
   { label: 'My Courses', to: '/instructor/courses', icon: I(NAV_ICONS.book) },
   { label: 'Create Course', to: '/instructor/courses/new', icon: I(NAV_ICONS.plus) },
   { label: 'Students', to: '/instructor/students', icon: I(NAV_ICONS.users) },
+  { label: 'Assignments', to: '/instructor/assignments', icon: I(NAV_ICONS.assign) },
+  { label: 'Community', to: '/community', icon: I(NAV_ICONS.users) },
   { label: 'Analytics', to: '/instructor/analytics', icon: I(NAV_ICONS.chart) },
   { label: 'Earnings', to: '/instructor/earnings', icon: I(NAV_ICONS.wallet) },
   { label: 'Messages', to: '/messages', icon: I(NAV_ICONS.msg) }
@@ -173,6 +215,8 @@ export default function App() {
     <AppProvider>
       <MotionConfig reducedMotion="user">
         <ScrollToTop />
+        <RouteBoundary>
+        <Suspense fallback={<AuthLoader />}>
         <Routes>
           <Route element={<PublicLayout />}>
           <Route path="/" element={<Landing />} />
@@ -187,8 +231,14 @@ export default function App() {
           <Route path="/blog/:slug" element={<BlogPost />} />
           <Route path="/support" element={<Support />} />
           <Route path="/verify-certificate" element={<VerifyCertificate />} />
+          <Route path="/mobile-checkout" element={
+            <section className="container-page space-y-5 py-20 text-center">
+              <h1 className="font-display text-2xl font-bold">Return to Hama Academy</h1>
+              <p>Open your cart in the app to verify the payment and update your courses.</p>
+              <a href="hamaacademy://checkout" className="btn-primary">Open app</a>
+            </section>
+          } />
           <Route path="/verify-certificate/:id" element={<VerifyCertificate />} />
-          <Route path="/community" element={<Community />} />
           <Route path="/search" element={<Search />} />
         </Route>
 
@@ -207,6 +257,7 @@ export default function App() {
         <Route element={<RequireAuth />}>
           <Route element={<PortalLayout nav={STUDENT_NAV} role="student" />}>
             <Route path="/dashboard" element={<StudentDashboard />} />
+            <Route path="/community" element={<Community />} />
             <Route path="/my-learning" element={<MyLearning />} />
             <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/certificates" element={<Certificates />} />
@@ -232,6 +283,7 @@ export default function App() {
             <Route path="/instructor/courses/new" element={<CourseStudio />} />
             <Route path="/instructor/courses/:id/edit" element={<CourseStudio />} />
             <Route path="/instructor/students" element={<InstructorStudents />} />
+            <Route path="/instructor/assignments" element={<Assignments teaching />} />
             <Route path="/instructor/analytics" element={<InstructorAnalytics />} />
             <Route path="/instructor/earnings" element={<InstructorEarnings />} />
           </Route>
@@ -257,6 +309,8 @@ export default function App() {
 
         <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
+        </RouteBoundary>
         <ToastHost />
       </MotionConfig>
     </AppProvider>

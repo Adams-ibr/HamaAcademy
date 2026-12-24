@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { User, AuthUser, Enrollment, Notification, Conversation, Message, Submission, Order, Certificate } from './types'
+import { learningRequest, type Lists, type Mail, type SavedCourse } from './api/learning'
+import type { AuthUser, Enrollment, Notification, Order, Certificate } from './types'
 import { uid } from './utils'
 import { ApiError } from './api/client'
 import { authApi, getStoredToken, storeToken, clearStoredToken, studentApi } from './api/auth'
@@ -26,15 +27,14 @@ export interface CartCourse {
 interface AppState {
   authStatus: 'loading' | 'authenticated' | 'unauthenticated'
   currentUser: AuthUser | null
-  users: User[]
+  savedCourses: SavedCourse[]
   enrollments: Enrollment[]
   wishlist: string[]
   cart: string[]
   cartCourses: Record<string, CartCourse>
   notifications: Notification[]
-  conversations: Conversation[]
-  messages: Message[]
-  submissions: Submission[]
+  unreadMsg: number
+  setUnreadMsg: (count: number) => void
   orders: Order[]
   certificates: Certificate[]
   toasts: Toast[]
@@ -44,18 +44,15 @@ interface AppState {
   forgotPassword: (email: string) => Promise<{ ok: boolean; error?: string }>
   resetPassword: (token: string, password: string) => Promise<{ ok: boolean; error?: string }>
   verifyEmail: (token: string) => Promise<{ ok: boolean; error?: string }>
-  enroll: (courseId: string) => void
-  completeLesson: (courseId: string, lessonId: string) => void
+  enroll: (courseId: string) => Promise<boolean>
+  completeLesson: (courseId: string, lessonId: string) => Promise<boolean>
   setCurrentLesson: (courseId: string, lessonId: string) => void
-  toggleWishlist: (courseId: string) => void
-  addToCart: (courseId: string, course?: CartCourse) => void
-  removeFromCart: (courseId: string) => void
-  clearCart: () => void
-  checkout: (method: string) => Promise<'completed' | 'redirected'>
+  toggleWishlist: (courseId: string) => Promise<boolean>
+  addToCart: (courseId: string) => Promise<boolean>
+  removeFromCart: (courseId: string) => Promise<boolean>
+  checkout: () => Promise<'completed' | 'redirected'>
   verifyCheckout: (reference: string) => Promise<{ ok: boolean; error?: string; enrollments?: StudentEnrollment[]; order?: StudentOrder }>
   markNotificationsRead: () => void
-  sendMessage: (conversationId: string, toId: string, text: string) => void
-  submitAssignment: (assignmentId: string, text: string, link?: string) => void
   toast: (title: string, message?: string, kind?: Toast['kind']) => void
   dismissToast: (id: string) => void
   updateProfile: (patch: Partial<AuthUser>) => Promise<{ ok: boolean; error?: string }>
@@ -65,29 +62,11 @@ interface AppState {
   changeEmail: (newEmail: string, password: string) => Promise<{ ok: boolean; error?: string }>
   uploadAvatar: (dataUrl: string) => Promise<{ ok: boolean; error?: string; avatar?: string }>
   revokeSessions: () => Promise<{ ok: boolean; error?: string }>
-  issueCertificate: (courseId: string) => void
+  refreshCertificates: () => Promise<void>
   resetAll: () => void
 }
 
 const Ctx = createContext<AppState | null>(null)
-
-function load<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(`dha:${key}`)
-    if (raw) return JSON.parse(raw) as T
-  } catch {
-    /* ignore */
-  }
-  return fallback
-}
-
-function save(key: string, value: unknown) {
-  try {
-    localStorage.setItem(`dha:${key}`, JSON.stringify(value))
-  } catch {
-    /* ignore */
-  }
-}
 
 function getErrorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message
@@ -136,33 +115,20 @@ function toOrder(o: { id: string; userId: string; total: number; status: string;
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [users, setUsers] = useState<User[]>([])
+  const [savedCourses, setSavedCourses] = useState<SavedCourse[]>([])
+  const wishlist = savedCourses.map(c => c.id)
+  const [unreadMsg, setUnreadMsg] = useState(0)
+  const listQueue = useRef(Promise.resolve())
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
   const [authStatus, setAuthStatus] = useState<'loading' | 'authenticated' | 'unauthenticated'>('loading')
   const [enrollments, setEnrollments] = useState<Enrollment[]>([])
-  const [wishlist, setWishlist] = useState<string[]>(() => load('wishlist', []))
-  const [cart, setCart] = useState<string[]>(() => load('cart', []))
-  const [cartCourses, setCartCourses] = useState<Record<string, CartCourse>>(() => load('cartCourses', {}))
+  const [cart, setCart] = useState<string[]>([])
+  const [cartCourses, setCartCourses] = useState<Record<string, CartCourse>>({})
   const [notifications, setNotifications] = useState<Notification[]>([])
-  const [conversations, setConversations] = useState<Conversation[]>([])
-  const [messages, setMessages] = useState<Message[]>([])
-  const [submissions, setSubmissions] = useState<Submission[]>([])
   const [orders, setOrders] = useState<Order[]>([])
   const [certificates, setCertificates] = useState<Certificate[]>([])
   const [toasts, setToasts] = useState<Toast[]>([])
   const timers = useRef<Record<string, number>>({})
-
-  useEffect(() => save('users', users), [users])
-  useEffect(() => save('enrollments', enrollments), [enrollments])
-  useEffect(() => save('wishlist', wishlist), [wishlist])
-  useEffect(() => save('cart', cart), [cart])
-  useEffect(() => save('cartCourses', cartCourses), [cartCourses])
-  useEffect(() => save('notifications', notifications), [notifications])
-  useEffect(() => save('conversations', conversations), [conversations])
-  useEffect(() => save('messages', messages), [messages])
-  useEffect(() => save('submissions', submissions), [submissions])
-  useEffect(() => save('orders', orders), [orders])
-  useEffect(() => save('certificates', certificates), [certificates])
 
   const dismissToast = useCallback((id: string) => {
     setToasts((t) => t.filter((x) => x.id !== id))
@@ -187,6 +153,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         studentApi.listCertificates(token),
         studentApi.listNotifications(token)
       ])
+      if (getStoredToken() !== token) return
       setEnrollments(enRes.enrollments.map(toEnrollment))
       setOrders(ordersRes.orders.map(toOrder))
       setCertificates(certsRes.certificates.map((c) => ({
@@ -228,9 +195,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setAuthStatus('authenticated')
         hydrateStudentData(token)
       })
-      .catch(() => {
+      .catch((error) => {
         if (cancelled) return
-        clearStoredToken()
+        if (error instanceof ApiError && error.status === 401) clearStoredToken()
         setCurrentUser(null)
         setAuthStatus('unauthenticated')
       })
@@ -264,6 +231,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     const token = getStoredToken()
     clearStoredToken()
+    setCertificates([])
+    setEnrollments([])
+    setOrders([])
+    setNotifications([])
     setCurrentUser(null)
     setAuthStatus('unauthenticated')
     if (token) {
@@ -302,58 +273,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const enroll = useCallback(async (courseId: string) => {
-    const userId = currentUser?.id
+  const refreshCertificates = useCallback(async () => {
     const token = getStoredToken()
-    if (!userId) return
-    if (token) {
-      try {
-        const { enrollment } = await studentApi.enroll(token, { courseId })
-        setEnrollments((e) => e.some((x) => x.userId === userId && x.courseId === courseId) ? e : [...e, toEnrollment(enrollment)])
-        return
-      } catch {
-        /* fall through to local */
-      }
+    if (!token) return
+    try {
+      const { certificates } = await studentApi.listCertificates(token)
+      if (getStoredToken() === token) setCertificates(certificates)
+    } catch (error) {
+      toast('Could not refresh certificates', getErrorMessage(error), 'error')
     }
-    setEnrollments((e) => {
-      if (e.some((x) => x.userId === userId && x.courseId === courseId)) return e
-      const en: Enrollment = {
-        id: uid('en'), userId, courseId, enrolledAt: new Date().toISOString(),
-        progress: 0, status: 'active', completedLessons: [], pricePaid: 0
-      }
-      return [...e, en]
-    })
-  }, [currentUser])
+  }, [toast])
+
+  const enroll = useCallback(async (courseId: string) => {
+    const token = getStoredToken()
+    if (!token || !currentUser) return false
+    try {
+      const { enrollment } = await studentApi.enroll(token, { courseId })
+      if (getStoredToken() !== token) return false
+      setEnrollments(rows => [...rows.filter(row => row.courseId !== courseId), toEnrollment(enrollment)])
+      setCart(ids => ids.filter(id => id !== courseId))
+      return true
+    } catch (error) {
+      toast('Enrollment failed', getErrorMessage(error), 'error')
+      return false
+    }
+  }, [currentUser, toast])
 
   const completeLesson = useCallback(async (courseId: string, lessonId: string) => {
-    const userId = currentUser?.id
     const token = getStoredToken()
-    if (!userId) return
-    setEnrollments((e) => e.map((en) => {
-      if (en.userId !== userId || en.courseId !== courseId) return en
-      if (en.completedLessons.includes(lessonId)) return en
-      const completedLessons = [...en.completedLessons, lessonId]
-      const progress = Math.min(100, Math.round((completedLessons.length / 12) * 100) + Math.round((completedLessons.length * 100) / 120))
-      return { ...en, completedLessons, progress, status: progress >= 100 ? 'completed' : en.status }
-    }))
-    if (token) {
-      try {
-        const current = enrollments.find((x) => x.userId === userId && x.courseId === courseId)
-        const completedLessons = [...(current?.completedLessons ?? []), lessonId]
-        const { enrollment } = await studentApi.updateEnrollment(token, courseId, { completedLessons })
-        setEnrollments((e) => e.map((en) => en.courseId === courseId && en.userId === userId ? toEnrollment(enrollment) : en))
-        if (enrollment.status === 'completed') {
-          const certsRes = await studentApi.listCertificates(token)
-          setCertificates(certsRes.certificates.map((c) => ({
-            id: c.id, userId: c.userId, courseId: c.courseId, instructorId: c.instructorId,
-            issuedAt: c.issuedAt, completionDate: c.completionDate, verificationCode: c.verificationCode
-          })))
-        }
-      } catch {
-        /* keep local state */
-      }
+    if (!token || !currentUser) return false
+    try {
+      const { enrollment } = await studentApi.updateEnrollment(token, courseId, { completedLessons: [lessonId] })
+      if (getStoredToken() !== token) return false
+      setEnrollments(rows => rows.map(row => row.id === enrollment.id ? toEnrollment(enrollment) : row))
+      if (enrollment.certificateIssued) await refreshCertificates()
+      return true
+    } catch (error) {
+      toast('Progress was not saved', getErrorMessage(error), 'error')
+      return false
     }
-  }, [currentUser, enrollments])
+  }, [currentUser, refreshCertificates, toast])
 
   const setCurrentLesson = useCallback(async (courseId: string, lessonId: string) => {
     const userId = currentUser?.id
@@ -371,130 +330,90 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [currentUser])
 
-  const toggleWishlist = useCallback((courseId: string) => {
-    setWishlist((w) => w.includes(courseId) ? w.filter((c) => c !== courseId) : [...w, courseId])
-  }, [])
-
-  const addToCart = useCallback((courseId: string, course?: CartCourse) => {
-    setCart((c) => (c.includes(courseId) ? c : [...c, courseId]))
-    if (course) {
-      setCartCourses((m) => ({ ...m, [courseId]: course }))
-      // Also write to localStorage immediately so the value is available
-      // after synchronous navigation before the useEffect fires
-      try {
-        const existing = load<Record<string, CartCourse>>('cartCourses', {})
-        save('cartCourses', { ...existing, [courseId]: course })
-        const existingCart = load<string[]>('cart', [])
-        if (!existingCart.includes(courseId)) save('cart', [...existingCart, courseId])
-      } catch { /* ignore */ }
-    }
-  }, [])
-
-  const removeFromCart = useCallback((courseId: string) => {
-    setCart((c) => c.filter((x) => x !== courseId))
-    setCartCourses((m) => { const next = { ...m }; delete next[courseId]; return next })
-  }, [])
-
-  const clearCart = useCallback(() => {
-    setCart([])
-    setCartCourses({})
-  }, [])
-
-  const checkout = useCallback(async (method: string): Promise<'completed' | 'redirected'> => {
-    if (!currentUser) return 'completed'
+  // Serialize writes so a slower response cannot restore an already removed course.
+  const syncLists = useCallback((body?: { list: 'wishlist' | 'cart'; courseId: string; add: boolean }) => {
     const token = getStoredToken()
-    const courseIds = [...cart]
-    if (token && courseIds.length > 0) {
-      try {
-        const result = await studentApi.checkout(token, {
-          courseIds,
-          paymentMethod: method,
-          callbackUrl: `${window.location.origin}/checkout`
-        })
-        if (result.authorizationUrl) {
-          window.location.assign(result.authorizationUrl)
-          return 'redirected'
-        }
-        const { enrollments: newEnrollments, order } = result
-        setEnrollments((e) => {
-          const next = [...e]
-          newEnrollments.forEach((en) => {
-            if (!next.some((x) => x.userId === currentUser.id && x.courseId === en.courseId)) next.push(toEnrollment(en))
-          })
-          return next
-        })
-        setOrders((o) => [...o, toOrder({ ...order, userId: currentUser.id, items: order.items, createdAt: order.createdAt })])
-        setCart([])
-        setCartCourses({})
-        return 'completed'
-      } catch {
-        /* fall through to local */
-      }
+    if (!token) {
+      toast('Sign in to save courses', undefined, 'info')
+      return Promise.resolve(false)
     }
-    setEnrollments((e) => {
-      const next = [...e]
-      cart.forEach((courseId) => {
-        if (!next.some((x) => x.userId === currentUser.id && x.courseId === courseId)) {
-          next.push({ id: uid('en'), userId: currentUser.id, courseId, enrolledAt: new Date().toISOString(), progress: 0, status: 'active', completedLessons: [], pricePaid: 0 })
-        }
-      })
-      return next
+    const job = listQueue.current.then(async () => {
+      if (getStoredToken() !== token) return false
+      try {
+        const lists = await learningRequest<Lists>('me/lists', body)
+        if (getStoredToken() !== token) return false
+        setSavedCourses(lists.wishlist)
+        setCart(lists.cart.map(c => c.id))
+        setCartCourses(Object.fromEntries(lists.cart.map(c => [c.id, c])))
+        return true
+      } catch (error) {
+        toast('Could not sync saved courses', getErrorMessage(error), 'error')
+        return false
+      }
     })
-    setOrders((o) => [...o, {
-      id: `ORD-${Math.floor(10000 + Math.random() * 89999)}`, userId: currentUser.id,
-      items: cart.map((id) => ({ courseId: id, title: id, price: 0 })), total: 0, status: 'completed',
-      date: new Date().toISOString(), paymentMethod: method
-    }])
+    listQueue.current = job.then(() => {})
+    return job
+  }, [toast])
+
+  useEffect(() => {
     setCart([])
     setCartCourses({})
+    setSavedCourses([])
+    setUnreadMsg(0)
+    if (!currentUser?.id) return
+    let cancelled = false
+    void syncLists()
+    learningRequest<Mail>('me/messages').then(({ contacts }) => {
+      if (!cancelled) setUnreadMsg(contacts.reduce((sum,c) => sum + c.unread, 0))
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [currentUser?.id, syncLists])
+
+  const toggleWishlist = (courseId: string) => syncLists({ list: 'wishlist', courseId, add: !wishlist.includes(courseId) })
+  const addToCart = (courseId: string) => syncLists({ list: 'cart', courseId, add: true })
+  const removeFromCart = (courseId: string) => syncLists({ list: 'cart', courseId, add: false })
+
+  const applyOrder = useCallback((token: string, order: StudentOrder, rows: StudentEnrollment[]) => {
+    if (getStoredToken() !== token || order.status !== 'completed' || !rows.length ||
+        !order.items?.length || !order.items.every(item => rows.some(row => row.courseId === item.courseId))) {
+      throw new Error('Order completion could not be confirmed.')
+    }
+    const purchased = new Set(rows.map(row => row.courseId))
+    setEnrollments(prev => [...prev.filter(row => !purchased.has(row.courseId)), ...rows.map(toEnrollment)])
+    setOrders(prev => [toOrder(order), ...prev.filter(row => row.id !== order.id)])
+    setCart(prev => prev.filter(id => !purchased.has(id)))
+    setCartCourses(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => !purchased.has(id))))
+  }, [])
+
+  const checkout = useCallback(async (): Promise<'completed' | 'redirected'> => {
+    const token = getStoredToken()
+    if (!currentUser || !token || !cart.length) throw new Error('Sign in and select courses to check out.')
+    const result = await studentApi.checkout(token, { courseIds: cart })
+    if ('authorizationUrl' in result) {
+      window.location.assign(result.authorizationUrl)
+      return 'redirected'
+    }
+    applyOrder(token, result.order, result.enrollments)
     return 'completed'
-  }, [cart, currentUser])
+  }, [cart, currentUser, applyOrder])
 
   const verifyCheckout = useCallback(async (reference: string) => {
     const token = getStoredToken()
     if (!currentUser || !token) return { ok: false, error: 'Not authenticated.' }
     try {
-      const { order, enrollments: newEnrollments } = await studentApi.verifyCheckout(token, reference)
-      setEnrollments((e) => {
-        const next = [...e]
-        newEnrollments.forEach((en) => {
-          if (!next.some((x) => x.userId === currentUser.id && x.courseId === en.courseId)) next.push(toEnrollment(en))
-        })
-        return next
-      })
-      setOrders((o) => o.some((x) => x.id === order.id) ? o : [...o, toOrder({ ...order, userId: currentUser.id, items: order.items, createdAt: order.createdAt })])
-      setCart([])
-      setCartCourses({})
-      return { ok: true, enrollments: newEnrollments, order }
+      const result = await studentApi.verifyCheckout(token, reference)
+      applyOrder(token, result.order, result.enrollments)
+      return { ok: true, ...result }
     } catch (err) {
       return { ok: false, error: getErrorMessage(err) }
     }
-  }, [currentUser])
+  }, [currentUser, applyOrder])
 
   const markNotificationsRead = useCallback(() => {
     setNotifications((n) => n.map((x) => ({ ...x, read: true })))
     const token = getStoredToken()
     if (token) studentApi.markNotificationsRead(token).catch(() => {})
   }, [])
-
-  const sendMessage = useCallback((conversationId: string, toId: string, text: string) => {
-    if (!currentUser) return
-    const id = conversationId || uid('cv')
-    if (!conversationId) {
-      setConversations((c) => [...c, { id, participants: [currentUser.id, toId], lastMessageAt: new Date().toISOString() }])
-    } else {
-      setConversations((c) => c.map((x) => x.id === id ? { ...x, lastMessageAt: new Date().toISOString() } : x))
-    }
-    setMessages((m) => [...m, { id: uid('ms'), conversationId: id, fromId: currentUser.id, toId, text, read: false, createdAt: new Date().toISOString() }])
-  }, [currentUser])
-
-  const submitAssignment = useCallback((assignmentId: string, text: string, link?: string) => {
-    if (!currentUser) return
-    setSubmissions((s) => [...s, {
-      id: uid('sub'), assignmentId, userId: currentUser.id, text, link,
-      submittedAt: new Date().toISOString(), returned: false
-    }])
-  }, [currentUser])
 
   const updateProfile = useCallback(async (patch: Partial<AuthUser>) => {
     const token = getStoredToken()
@@ -513,11 +432,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!currentUser || !token) return { ok: false, error: 'You must be logged in.' }
     try {
       await authApi.changePassword(token, { currentPassword, newPassword })
+      await logout()
       return { ok: true }
     } catch (err) {
       return { ok: false, error: getErrorMessage(err) }
     }
-  }, [currentUser])
+  }, [currentUser, logout])
 
   const deleteAccount = useCallback(async () => {
     const token = getStoredToken()
@@ -579,34 +499,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [currentUser])
 
-  const issueCertificate = useCallback((courseId: string) => {
-    if (!currentUser) return
-    setCertificates((c) => {
-      if (c.some((x) => x.userId === currentUser.id && x.courseId === courseId)) return c
-      return [...c, {
-        id: `CERT-DHA-${new Date().getFullYear()}-${String(c.length + 1).padStart(4, '0')}`,
-        userId: currentUser.id, courseId, instructorId: '', issuedAt: new Date().toISOString(),
-        completionDate: new Date().toISOString(), verificationCode: `DHA${Math.random().toString(36).slice(2, 10).toUpperCase()}`
-      }]
-    })
-    setEnrollments((e) => e.map((x) =>
-      x.userId === currentUser.id && x.courseId === courseId ? { ...x, certificateIssued: true, certificateId: `CERT-${x.courseId}` } : x
-    ))
-  }, [currentUser])
-
   const resetAll = useCallback(() => {
     localStorage.clear()
     window.location.reload()
   }, [])
 
   const value: AppState = {
-    authStatus, currentUser, users, enrollments, wishlist, cart, cartCourses, notifications, conversations, messages,
-    submissions, orders, certificates, toasts,
+    authStatus, currentUser, savedCourses, enrollments, wishlist, cart, cartCourses, notifications,
+    unreadMsg, setUnreadMsg, orders, certificates, toasts,
     login, register, logout, forgotPassword, resetPassword, verifyEmail, enroll, completeLesson,
-    setCurrentLesson, toggleWishlist, addToCart, removeFromCart, clearCart, checkout, verifyCheckout, markNotificationsRead,
-    sendMessage, submitAssignment, toast, dismissToast, updateProfile, changePassword, deleteAccount,
+    setCurrentLesson, toggleWishlist, addToCart, removeFromCart, checkout, verifyCheckout, markNotificationsRead,
+    toast, dismissToast, updateProfile, changePassword, deleteAccount,
     updatePreferences, changeEmail, uploadAvatar, revokeSessions,
-    issueCertificate, resetAll
+    refreshCertificates, resetAll
   }
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

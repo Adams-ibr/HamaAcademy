@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '../lib/utils'
+import { Link } from 'react-router-dom'
+import { type Assignment, useLearning } from '../lib/api/learning'
 
 export default function Calendar() {
   const { t, i18n } = useTranslation()
@@ -11,9 +13,12 @@ export default function Calendar() {
   const daysInMonth = new Date(year, m + 1, 0).getDate()
   const firstDay = new Date(year, m, 1).getDay()
   const today = new Date()
-  const deadlines: { day: number; title: string; courseId: string }[] = []
+  const { data, error } = useLearning<Assignment[]>('me/assignments')
+  const upcoming = (data ?? []).filter(a => a.deadline && a.status === 'open' && !a.submissions.length)
+    .map(a => ({ ...a, date: new Date(a.deadline!) }))
+  const deadlines = upcoming.filter(a => a.date.getMonth() === m && a.date.getFullYear() === year)
   const monthName = month.toLocaleDateString(i18n.language, { month: 'long', year: 'numeric' })
-  const dayNames = Array.from({ length: 7 }).map((_, i) => new Date(2024, 0, i + 1).toLocaleDateString(i18n.language, { weekday: 'short' }))
+  const dayNames = Array.from({ length: 7 }).map((_, i) => new Date(2024, 0, i + 7).toLocaleDateString(i18n.language, { weekday: 'short' }))
 
   return (
     <div className="space-y-6">
@@ -38,12 +43,12 @@ export default function Calendar() {
           {Array.from({ length: daysInMonth }).map((_, i) => {
             const day = i + 1
             const isToday = today.getFullYear() === year && today.getMonth() === m && today.getDate() === day
-            const items = deadlines.filter((d) => d.day === day)
+            const items = deadlines.filter((d) => d.date.getDate() === day)
             return (
               <div key={day} className={cn('min-h-20 rounded-card border p-1.5', isToday ? 'border-brand-500 bg-brand-50' : 'border-line bg-surface')}>
                 <span className={cn('text-xs font-medium', isToday ? 'text-brand-700' : 'text-muted')}>{day}</span>
-                {items.slice(0, 2).map((it, j) => (
-                  <div key={j} className="mt-1 truncate rounded bg-brand-500/10 px-1 py-0.5 text-[10px] font-medium text-brand-700">{it.title.split('—')[0].slice(0, 22)}</div>
+                {items.map(it => (
+                  <Link to={`/assignments#${it.id}`} key={it.id} className="mt-1 block truncate rounded bg-brand-500/10 px-1 py-0.5 text-[10px] font-medium text-brand-700">{it.title}</Link>
                 ))}
               </div>
             )
@@ -53,7 +58,9 @@ export default function Calendar() {
 
       <div>
         <h2 className="mb-3 text-lg font-semibold text-ink">{t('cal.upcomingDeadlines')}</h2>
-        <div className="card p-8 text-center text-sm text-muted">{t('cal.noDeadlines')}</div>
+        {error && <p role="alert">{error}</p>}
+        {data && !upcoming.some(a => a.date >= today) && <div className="card p-8 text-center text-sm text-muted">{t('cal.noDeadlines')}</div>}
+        {upcoming.filter(a => a.date >= today).map(a => <Link key={a.id} to={`/assignments#${a.id}`} className="card mb-2 block p-4">{a.title} · {a.course} · {a.date.toLocaleString()}</Link>)}
       </div>
     </div>
   )

@@ -1,0 +1,153 @@
+import { requireAdmin, requireUser } from './identity.ts'
+import { errorResponse, json, supabase } from './runtime.ts'
+
+// ---------------------------------------------------------------------------
+// Announcements
+// ---------------------------------------------------------------------------
+
+export async function handleAdminListAnnouncements(req: Request): Promise<Response> {
+  const guard = await requireAdmin(req)
+  if (guard instanceof Response) return guard
+
+  const { data, error } = await supabase
+    .from('announcements')
+    .select('*, profiles!announcements_author_id_fkey(id, name), courses(id, title)')
+    .order('created_at', { ascending: false })
+    .limit(50)
+  if (error) return errorResponse(500, 'Failed to load announcements: ' + error.message)
+
+  const announcements = (data ?? []).map((a) => ({
+    id: a.id,
+    authorId: a.author_id,
+    authorName: a.profiles?.name ?? 'Admin',
+    courseId: a.course_id ?? undefined,
+    courseTitle: a.courses?.title ?? undefined,
+    title: a.title,
+    body: a.body,
+    createdAt: a.created_at
+  }))
+  return json({ announcements })
+}
+
+export async function handleAdminCreateAnnouncement(req: Request): Promise<Response> {
+  const guard = await requireAdmin(req)
+  if (guard instanceof Response) return guard
+
+  let body: { title?: string; message?: string; courseId?: string | null }
+  try {
+    body = await req.json()
+  } catch {
+    return errorResponse(400, 'Invalid JSON body.')
+  }
+  const title = (body.title ?? '').trim()
+  const message = (body.message ?? '').trim()
+  if (!title) return errorResponse(422, 'Announcement title is required.')
+
+  const { data: announcement, error: insertError } = await supabase
+    .from('announcements')
+    .insert({
+      author_id: guard.profile.id,
+      course_id: body.courseId || null,
+      title,
+      body: message
+    })
+    .select('*')
+    .single()
+  if (insertError || !announcement) {
+    return errorResponse(500, 'Failed to create announcement: ' + (insertError?.message ?? 'unknown error'))
+  }
+
+  const { data: users } = await supabase.from('profiles').select('id')
+  const userIds = (users ?? []).map((u: { id: string }) => u.id)
+  if (userIds.length > 0) {
+    const rows = userIds.map((uid: string) => ({
+      user_id: uid,
+      type: 'announcement',
+      title,
+      message,
+      link: '/notifications'
+    }))
+    for (let i = 0; i < rows.length; i += 500) {
+      await supabase.from('notifications').insert(rows.slice(i, i + 500))
+    }
+  }
+
+  return json({ announcement: { id: announcement.id, title, body: message, createdAt: announcement.created_at } })
+}
+
+export async function handleAdminDeleteAnnouncement(req: Request): Promise<Response> {
+  const guard = await requireAdmin(req)
+  if (guard instanceof Response) return guard
+
+  const url = new URL(req.url)
+  const id = url.pathname.split('/').filter(Boolean).at(-1) ?? ''
+  if (!id) return errorResponse(422, 'Announcement id is required.')
+
+  const { error } = await supabase.from('announcements').delete().eq('id', id)
+  if (error) return errorResponse(500, 'Failed to delete announcement: ' + error.message)
+  return json({ ok: true })
+}
+
+export async function handleMyAnnouncements(req: Request): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+
+  const { data, error } = await supabase
+    .from('announcements')
+    .select('*, profiles!announcements_author_id_fkey(id, name), courses(id, title)')
+    .is('course_id', null)
+    .order('created_at', { ascending: false })
+    .limit(20)
+  if (error) return errorResponse(500, 'Failed to load announcements: ' + error.message)
+
+  const announcements = (data ?? []).map((a) => ({
+    id: a.id,
+    authorName: a.profiles?.name ?? 'HamaAcademy',
+    title: a.title,
+    body: a.body,
+    createdAt: a.created_at
+  }))
+  return json({ announcements })
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+export async function handleMyNotifications(req: Request): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+
+  const { data, error } = await supabase
+    .from('notifications')
+    .select('*')
+    .eq('user_id', guard.profile.id)
+    .order('created_at', { ascending: false })
+    .limit(50)
+  if (error) return errorResponse(500, 'Failed to load notifications: ' + error.message)
+
+  const notifications = (data ?? []).map((n) => ({
+    id: n.id,
+    userId: n.user_id,
+    type: n.type,
+    title: n.title,
+    message: n.message,
+    read: n.is_read,
+    link: n.link ?? undefined,
+    createdAt: n.created_at
+  }))
+  return json({ notifications })
+}
+
+export async function handleMarkNotificationsRead(req: Request): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+
+  const { error } = await supabase
+    .from('notifications')
+    .update({ is_read: true })
+    .eq('user_id', guard.profile.id)
+    .eq('is_read', false)
+  if (error) return errorResponse(500, 'Failed to update notifications: ' + error.message)
+  return json({ ok: true })
+}

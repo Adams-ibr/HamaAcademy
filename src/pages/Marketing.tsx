@@ -5,8 +5,9 @@ import {
   LifeBuoy, Mail, MessageSquare, Search, ShieldCheck, Sparkles, Star, Users
 } from 'lucide-react'
 import { useState } from 'react'
-import { BLOG_POSTS, CATEGORIES, COURSES, FAQS, INSTRUCTORS, LEARNING_PATHS, PLANS } from '../lib/data'
-import { useApp } from '../lib/store'
+import { FAQS } from '../lib/faqs'
+import { useLearning, type Editorial } from '../lib/api/learning'
+import type { PublicInstructor, AdminCourseListResult } from '../lib/api/auth'
 import { useTranslation } from 'react-i18next'
 import { CourseCard, InstructorCard } from '../components/cards'
 import { Accordion, Avatar, Badge, Button, Rating } from '../components/ui'
@@ -14,6 +15,8 @@ import { cn, formatPrice } from '../lib/utils'
 import { Reveal } from '../lib/motion'
 
 export function Pricing() {
+  const { data, error } = useLearning<Editorial>('editorial')
+  const PLANS = data?.plans ?? []
   const nav = useNavigate()
   const { t } = useTranslation()
   return (
@@ -29,6 +32,7 @@ export function Pricing() {
       </section>
       <section className="container-page py-16">
         <div className="grid gap-5 lg:grid-cols-3">
+          {!PLANS.length && <p>{error || (data ? 'No plans available.' : 'Loading…')}</p>}
           {PLANS.map((p, i) => (
             <Reveal key={p.id} delay={Math.min(i * 0.08, 0.24)}>
               <div className={cn('card relative flex h-full flex-col p-7 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift', p.highlight && 'border-brand-500 ring-1 ring-brand-500')}>
@@ -58,6 +62,9 @@ export function Pricing() {
 }
 
 export function About() {
+  const nav = useNavigate()
+  const { data } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
+  const INSTRUCTORS = data?.instructors ?? []
   const { t } = useTranslation()
   return (
     <div>
@@ -105,23 +112,16 @@ export function About() {
           </div>
         </div>
       </section>
-      <section className="container-page py-16">
-        <div className="grid gap-5 lg:grid-cols-4">
-          {[['2019', t('mktg.founded')], ['500+', t('mktg.expertInstructors')], ['1,200+', t('mktg.coursesPaths')], ['50K+', t('mktg.learnersWorldwide')]].map(([v, l], i) => (
-            <Reveal key={l as string} delay={Math.min(i * 0.08, 0.24)}>
-              <div className="card p-6 text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">
-                <p className="font-display text-3xl font-bold text-brand-700">{v}</p>
-                <p className="mt-1 text-sm text-muted">{l}</p>
-              </div>
-            </Reveal>
-          ))}
-        </div>
+      <section className="container-page py-8 text-center">
+        <Button variant="outline" onClick={() => nav('/instructors')}>{t('mktg.allInstructors')}</Button>
       </section>
     </div>
   )
 }
 
 export function Instructors() {
+  const { data, error } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
+  const INSTRUCTORS = data?.instructors ?? []
   const { t } = useTranslation()
   return (
     <div>
@@ -136,6 +136,7 @@ export function Instructors() {
       </section>
       <section className="container-page py-14">
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {!INSTRUCTORS.length && <p>{error || (data ? 'No instructors available.' : 'Loading…')}</p>}
           {INSTRUCTORS.map((i, idx) => (
             <Reveal key={i.id} delay={Math.min(idx * 0.06, 0.3)}>
               <InstructorCard instructor={i} />
@@ -151,7 +152,10 @@ export function InstructorProfile() {
   const { id } = useParams()
   const nav = useNavigate()
   const { t } = useTranslation()
-  const instructor = INSTRUCTORS.find((i) => i.id === id)
+  const { data, error } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
+  const catalogue = useLearning<AdminCourseListResult>(`courses?instructor=${encodeURIComponent(id ?? '')}`)
+  if (!data) return <p className="container-page py-12">{error || 'Loading…'}</p>
+  const instructor = data.instructors.find((i) => i.id === id)
   if (!instructor) {
     return (
       <div className="container-page py-20 text-center">
@@ -160,7 +164,7 @@ export function InstructorProfile() {
       </div>
     )
   }
-  const courses = COURSES.filter((c) => c.instructorId === instructor.id)
+  const courses = catalogue.data?.courses ?? []
   return (
     <div>
       <section className="border-b border-line bg-surface">
@@ -179,7 +183,7 @@ export function InstructorProfile() {
                 </div>
               </div>
               <div className="flex shrink-0 gap-2">
-                <Button onClick={() => nav('/messages')}><MessageSquare className="h-4 w-4" /> {t('mktg.message')}</Button>
+                <Button onClick={() => nav(`/messages?peer=${instructor.id}`)}><MessageSquare className="h-4 w-4" /> {t('mktg.message')}</Button>
               </div>
             </div>
           </Reveal>
@@ -216,6 +220,8 @@ export function InstructorProfile() {
 }
 
 export function Blog() {
+  const { data, error } = useLearning<Editorial>('editorial')
+  const BLOG_POSTS = data?.posts ?? []
   const nav = useNavigate()
   const { t } = useTranslation()
   const [cat, setCat] = useState('all')
@@ -239,6 +245,7 @@ export function Blog() {
           ))}
         </div>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-2">
+          {!list.length && <p>{error || (data ? 'No posts available.' : 'Loading…')}</p>}
           {list.map((p, i) => (
             <Reveal key={p.id} delay={Math.min(i * 0.06, 0.24)}>
               <button onClick={() => nav(`/blog/${p.slug}`)} className="card group flex h-full w-full flex-col overflow-hidden text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">
@@ -268,9 +275,11 @@ export function Blog() {
 
 export function BlogPost() {
   const { slug } = useParams()
-  const post = BLOG_POSTS.find((p) => p.slug === slug)
+  const { data, error } = useLearning<Editorial>('editorial')
+  const post = data?.posts.find((p) => p.slug === slug)
   const nav = useNavigate()
   const { t } = useTranslation()
+  if (!data) return <p className="container-page py-12">{error || 'Loading…'}</p>
   if (!post) {
     return (
       <div className="container-page py-20 text-center">
@@ -309,7 +318,10 @@ export function BlogPost() {
 }
 
 export function Support() {
-  const { toast } = useApp()
+  const nav = useNavigate()
+  const [query, setQuery] = useState('')
+  const { data } = useLearning<{ settings: { supportEmail: string } }>('settings')
+  const address = data?.settings.supportEmail || 'info@hamaacademy.com'
   const { t } = useTranslation()
   const [form, setForm] = useState({ name: '', email: '', topic: t('mktg.courseHelp'), message: '' })
   return (
@@ -321,7 +333,7 @@ export function Support() {
             <h1 className="font-display text-4xl font-bold text-ink">{t('mktg.howCanWeHelp')}</h1>
             <div className="relative mx-auto mt-6 max-w-lg">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input placeholder={t('mktg.searchHelp')} className="input-base py-3 pl-10" />
+              <input id="help-search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('mktg.searchHelp')} className="input-base py-3 pl-10" />
             </div>
           </Reveal>
         </div>
@@ -332,7 +344,7 @@ export function Support() {
             <h2 className="mb-5 text-xl font-semibold text-ink">{t('mktg.faq')}</h2>
           </Reveal>
           <div className="card px-6">
-            {FAQS.map((f, i) => (
+            {FAQS.filter(f => `${f.q} ${f.a}`.toLowerCase().includes(query.toLowerCase())).map((f, i) => (
               <Accordion key={i} title={f.q} defaultOpen={i === 0}>
                 <p className="text-sm text-muted">{f.a}</p>
               </Accordion>
@@ -341,7 +353,10 @@ export function Support() {
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             {[[t('mktg.contactSupport'), <Mail key="m" className="h-5 w-5" />], [t('mktg.communityHelp'), <MessageSquare key="c" className="h-5 w-5" />], [t('mktg.knowledgeBase'), <HelpCircle key="k" className="h-5 w-5" />], [t('mktg.verifyCertificate'), <ShieldCheck key="v" className="h-5 w-5" />]].map(([label, icon], i) => (
               <Reveal key={label as string} delay={Math.min(i * 0.06, 0.18)}>
-                <button onClick={() => toast(t('mktg.openingSupport'), label as string, 'info')} className="card flex w-full items-center gap-3 p-5 text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">
+                <button onClick={() => {
+                  if (i === 1 || i === 3) nav(i === 1 ? '/community' : '/verify-certificate')
+                  else document.getElementById(i === 0 ? 'contact-name' : 'help-search')?.focus()
+                }} className="card flex w-full items-center gap-3 p-5 text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">
                   <div className="rounded-card bg-brand-50 p-2.5 text-brand-700">{icon as React.ReactNode}</div>
                   <div>
                     <p className="font-semibold text-ink">{label}</p>
@@ -354,16 +369,20 @@ export function Support() {
         </div>
         <div>
           <div className="card p-6 lg:sticky lg:top-24">
-            <h2 className="mb-1 font-semibold text-ink">{t('mktg.submitTicket')}</h2>
-            <p className="mb-4 text-sm text-muted">{t('mktg.respondByEmail')}</p>
-            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); toast(t('mktg.ticketSubmitted'), `Reference #${Math.floor(Math.random() * 90000) + 10000}`, 'info'); setForm({ name: '', email: '', topic: t('mktg.courseHelp'), message: '' }) }}>
-              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required placeholder={t('mktg.yourName')} className="input-base" />
+            <h2 className="mb-1 font-semibold text-ink">{t('mktg.contactSupport')}</h2>
+            <p className="mb-4 text-sm text-muted">{address}</p>
+            <form className="space-y-3" onSubmit={(e) => {
+              e.preventDefault()
+              const body = `${form.message}\n\n${form.name}\n${form.email}`
+              window.location.href = `mailto:${address}?subject=${encodeURIComponent(form.topic)}&body=${encodeURIComponent(body)}`
+            }}>
+              <input id="contact-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required placeholder={t('mktg.yourName')} className="input-base" />
               <input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required type="email" placeholder={t('mktg.emailAddress')} className="input-base" />
               <select value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} className="input-base">
                 <option>{t('mktg.courseHelp')}</option><option>{t('mktg.billing')}</option><option>{t('mktg.certificates')}</option><option>{t('mktg.technicalIssue')}</option><option>{t('mktg.other')}</option>
               </select>
               <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} required rows={4} placeholder={t('mktg.howCanWeHelpShort')} className="input-base" />
-              <Button type="submit" className="w-full">{t('mktg.submitTicketBtn')}</Button>
+              <Button type="submit" className="w-full">Open email app</Button>
             </form>
           </div>
         </div>

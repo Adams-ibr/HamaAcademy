@@ -3,10 +3,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Award, CheckCircle2, Clock, PlayCircle } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { publicApi } from '../lib/api/auth'
 import { Badge, ProgressBar, Rating, Tabs } from '../components/ui'
 import { formatPrice, printCertificate } from '../lib/utils'
-import type { AdminCourse } from '../lib/api/auth'
 
 export default function MyLearning() {
   const { currentUser, enrollments } = useApp()
@@ -75,14 +73,9 @@ export default function MyLearning() {
 }
 
 export function Wishlist() {
-  const { currentUser, wishlist, removeFromCart, cart, addToCart, toast, enrollments } = useApp()
+  const { currentUser, savedCourses: courses, removeFromCart, cart, addToCart, toggleWishlist, toast, enrollments } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
-  const [all, setAll] = useState<AdminCourse[]>([])
-  useEffect(() => {
-    publicApi.listCourses().then((r) => setAll(r.courses)).catch(() => {})
-  }, [])
-  const courses = all.filter((c) => wishlist.includes(c.id))
 
   return (
     <div className="space-y-6">
@@ -113,15 +106,16 @@ export function Wishlist() {
                   <p className="mt-auto text-sm font-bold text-ink">{formatPrice(course.discountPrice ?? course.price)}</p>
                   <div className="mt-2 flex gap-2">
                     <button
-                      onClick={() => {
-                        if (inCart) { removeFromCart(course.id); toast(t('wish.removedFromCart'), course.title) }
-                        else { addToCart(course.id); toast(t('wish.addedToCart'), course.title, 'info') }
+                      onClick={async () => {
+                        if (enrolled) return nav(`/learning/${course.id}`)
+                        const ok = inCart ? await removeFromCart(course.id) : await addToCart(course.id)
+                        if (ok) toast(t(inCart ? 'wish.removedFromCart' : 'wish.addedToCart'), course.title)
                       }}
                       className="btn-primary flex-1"
                     >
-                      {inCart ? t('wish.inCart') : t('wish.addToCart')}
+                      {enrolled ? t('course.continueLearning') : inCart ? t('wish.inCart') : t('wish.addToCart')}
                     </button>
-                    <button onClick={() => { removeFromCart(course.id); toast(t('wish.removedFromWishlist'), course.title) }} className="btn-outline px-3" aria-label={t('wish.removedFromWishlist')}>✕</button>
+                    <button onClick={async () => { if (await toggleWishlist(course.id)) toast(t('wish.removedFromWishlist'), course.title) }} className="btn-outline px-3" aria-label={t('wish.removedFromWishlist')}>✕</button>
                   </div>
                 </div>
               </div>

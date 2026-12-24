@@ -1,24 +1,35 @@
-import i18n from 'i18next'
+import i18n, { type BackendModule } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { DEFAULT_LANGUAGE } from './languages'
-import en from './resources/en'
 import ha from './resources/ha'
-import yo from './resources/yo'
-import ig from './resources/ig'
-import pcm from './resources/pcm'
+
+const loaders: Record<string, () => Promise<{ default: object }>> = {
+  en: () => import('./resources/en'),
+  ig: () => import('./resources/ig'),
+  pcm: () => import('./resources/pcm'),
+  yo: () => import('./resources/yo')
+}
+
+const translations: BackendModule = {
+  type: 'backend',
+  init() {},
+  read(language, _namespace, done) {
+    if (!loaders[language]) return done(null, {})
+    loaders[language]()
+      .then(module => done(null, module.default))
+      .catch(error => done(error, false))
+  }
+}
 
 void i18n
   .use(LanguageDetector)
+  .use(translations)
   .use(initReactI18next)
   .init({
-    resources: {
-      en: { translation: en },
-      ha: { translation: ha },
-      yo: { translation: yo },
-      ig: { translation: ig },
-      pcm: { translation: pcm }
-    },
+    resources: { ha: { translation: ha } },
+    partialBundledLanguages: true,
+    load: 'languageOnly',
     fallbackLng: DEFAULT_LANGUAGE,
     supportedLngs: ['en', 'ha', 'yo', 'ig', 'pcm'],
     nonExplicitSupportedLngs: true,

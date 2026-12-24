@@ -1,7 +1,7 @@
 -- =============================================================================
 -- HamaAcademy — Supabase PostgreSQL schema
 -- Derived from the frontend data model (src/lib/types.ts)
--- Run in the Supabase SQL editor, or via: supabase db push
+-- Fresh installs only: run this baseline, then apply supabase/migrations in order.
 -- =============================================================================
 
 create extension if not exists "pgcrypto";

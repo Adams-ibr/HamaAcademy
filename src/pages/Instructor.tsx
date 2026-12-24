@@ -1,34 +1,48 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Download, MessageSquare, Star, TrendingUp, Users, Wallet } from 'lucide-react'
+import { BookOpen, Download, Star, TrendingUp, Users, Wallet } from 'lucide-react'
 import { ResponsiveContainer, Tooltip, XAxis, YAxis, Line, LineChart, CartesianGrid } from 'recharts'
+import { useLearning, type TeachingReport } from '../lib/api/learning'
 import { useApp } from '../lib/store'
-import { getStoredToken, studentApi, type AdminCourse } from '../lib/api/auth'
-import { Avatar, Badge, Button, EmptyState, ProgressBar, Rating, StatCard, Tabs } from '../components/ui'
+import type { AdminCourse } from '../lib/api/auth'
+import { Button, ProgressBar, Rating, StatCard } from '../components/ui'
 import { formatPrice } from '../lib/utils'
 
 function useInstructor() {
   const { currentUser } = useApp()
-  const [myCourses, setMyCourses] = useState<AdminCourse[]>([])
-  useEffect(() => {
-    const token = getStoredToken()
-    if (!token) return
-    studentApi.listMyCourses(token).then((r) => setMyCourses(r?.courses ?? [])).catch(() => {})
-  }, [])
+  const catalogue = useLearning<{ courses: AdminCourse[] }>('me/courses')
+  const courses = catalogue.data?.courses ?? []
+  const { data, error: reportError } = useLearning<TeachingReport>('me/teaching/report')
+  const error = catalogue.error || reportError
+  const students = data?.students ?? []
+  const sales = data?.sales ?? []
+  const myCourses = courses.map(course => ({
+    ...course, studentCount: students.filter(s => s.courseId === course.id).length
+  }))
+  const months = [...new Set(sales.map(s => s.month))].sort().map(month => ({
+    month, earnings: sales.filter(s => s.month === month).reduce((sum,s) => sum + s.earnings, 0)
+  }))
+  const total = sales.reduce((sum,s) => sum + s.earnings, 0)
   const instructor = currentUser && currentUser.role === 'instructor' ? currentUser : null
-  return { instructor, myCourses }
+  return { instructor, myCourses, students, sales, total, months, error, loading: !data || !catalogue.data }
 }
 
 export function InstructorDashboard() {
-  const { instructor, myCourses = [] } = useInstructor()
+  const { instructor, myCourses, students, total: revenue, error, loading } = useInstructor()
   const { t } = useTranslation()
   const nav = useNavigate()
   const safeCourses = myCourses ?? []
-  const totalStudents = safeCourses.reduce((a, c) => a + (c.studentCount ?? 0), 0)
-  const revenue = safeCourses.reduce((a, c) => a + (c.studentCount ?? 0) * ((c.price ?? 0) * 0.7), 0)
+  const totalStudents = new Set(students.map(s => s.studentId)).size
+  const growth = new Map<string, number>()
+  for (const student of students) {
+    const month = student.enrolledAt.slice(0,7)
+    growth.set(month, (growth.get(month) ?? 0) + 1)
+  }
   const avgRating = safeCourses.length ? safeCourses.reduce((a, c) => a + (c.rating ?? 0), 0) / safeCourses.length : 0
 
+  if (error) return <p role="alert" className="text-danger">{error}</p>
+  if (loading) return <p>Loading…</p>
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -42,7 +56,7 @@ export function InstructorDashboard() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t('instrDash.totalStudents')} value={totalStudents.toLocaleString()} sub={t('instrDash.acrossCourses')} icon={<Users className="h-5 w-5" />} />
         <StatCard label={t('instrDash.courses')} value={safeCourses.length} sub={t('instrDash.published', { count: safeCourses.filter((c) => c.status === 'published').length })} icon={<BookOpen className="h-5 w-5" />} />
-        <StatCard label={t('instrDash.revenue')} value={formatPrice(Math.round(revenue))} sub={t('instrDash.allTime')} icon={<Wallet className="h-5 w-5" />} />
+        <StatCard label={t('instrDash.revenue')} value={formatPrice(revenue)} sub={t('instrDash.allTime')} icon={<Wallet className="h-5 w-5" />} />
         <StatCard label={t('instrDash.avgRating')} value={avgRating.toFixed(1)} sub={t('instrDash.acrossCourses')} icon={<Star className="h-5 w-5" />} />
       </div>
 
@@ -53,7 +67,7 @@ export function InstructorDashboard() {
             <p className="py-16 text-center text-sm text-muted">{t('instrDash.noData')}</p>
           ) : (
             <ResponsiveContainer width="100%" height={260}>
-              <LineChart data={myCourses.map((c) => ({ month: c.title, enrollments: c.studentCount }))} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+              <LineChart data={[...growth].reverse().map(([month,enrollments]) => ({ month,enrollments }))} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
@@ -83,22 +97,35 @@ export function InstructorDashboard() {
 
       <div>
         <h2 className="mb-4 text-lg font-semibold text-ink">{t('instrDash.recentEnrollments')}</h2>
-        <div className="card p-10 text-center text-sm text-muted">{t('instrDash.noEnrollments')}</div>
+        {!students.length && <p className="card p-6 text-muted">{t('instrDash.noEnrollments')}</p>}
+        {students.slice(0,5).map(s => <Link key={s.id} className="card mb-2 flex justify-between p-4" to="/instructor/students">
+          <span>{s.name} · {s.title}</span><span>{new Date(s.enrolledAt).toLocaleDateString()}</span>
+        </Link>)}
       </div>
     </div>
   )
 }
 
 export function InstructorStudents() {
-  const { myCourses } = useInstructor()
+  const { myCourses, students, error, loading } = useInstructor()
   const { t } = useTranslation()
   const [courseId, setCourseId] = useState('all')
   const [search, setSearch] = useState('')
+  const list = students.filter(s => (courseId === 'all' || courseId === s.courseId) &&
+    `${s.name} ${s.title}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const exportCsv = () => {
+    const escape = (value: string) => `"${value.replace(/^[=+@\-]/, "'$&").replace(/"/g, '""')}"`
+    const rows = [['Student','Course','Progress','Status'], ...list.map(s => [s.name,s.title,`${s.progress}%`,s.status])]
+    const csv = rows.map(row => row.map(escape).join(',')).join('\r\n')
+    const link = document.createElement('a')
+    link.download = 'enrollments.csv'
+    link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    link.click()
+    URL.revokeObjectURL(link.href)
+  }
 
-  const list: never[] = []
-  void courseId
-  void search
-
+  if (error) return <p role="alert" className="text-danger">{error}</p>
+  if (loading) return <p>Loading…</p>
   return (
     <div className="space-y-6">
       <div>
@@ -111,7 +138,7 @@ export function InstructorStudents() {
           <option value="all">{t('instrDash.allCourses')}</option>
           {myCourses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
-        <Button variant="outline" className="sm:ml-auto"><Download className="h-4 w-4" /> {t('instrDash.exportCsv')}</Button>
+        <Button variant="outline" className="sm:ml-auto" disabled={!list.length} onClick={exportCsv}><Download className="h-4 w-4" /> {t('instrDash.exportCsv')}</Button>
       </div>
       {list.length === 0 ? (
         <div className="card p-12 text-center text-sm text-muted">{t('instrDash.noStudents')}</div>
@@ -128,7 +155,13 @@ export function InstructorStudents() {
                   <th className="px-5 py-3 text-right font-semibold">{t('instrDash.action')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line" />
+              <tbody className="divide-y divide-line">
+                {list.map(s => <tr key={s.id}>
+                  <td className="px-5 py-3">{s.name}</td><td className="px-5 py-3">{s.title}</td>
+                  <td className="px-5 py-3">{s.progress}%</td><td className="px-5 py-3">{s.status}</td>
+                  <td className="px-5 py-3 text-right"><Link className="text-brand-700 underline" to={`/messages?peer=${s.studentId}`}>Message</Link></td>
+                </tr>)}
+              </tbody>
             </table>
           </div>
         </div>
@@ -138,15 +171,19 @@ export function InstructorStudents() {
 }
 
 export function InstructorAnalytics() {
-  const { myCourses } = useInstructor()
+  const { myCourses, months, error, loading } = useInstructor()
   const { t } = useTranslation()
+  if (error) return <p role="alert" className="text-danger">{error}</p>
+  if (loading) return <p>Loading…</p>
   return (
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-ink">{t('instrDash.analytics')}</h1>
-      <Tabs tabs={[{ id: 'overview', label: t('instrDash.overview') }, { id: 'engagement', label: t('instrDash.engagement') }, { id: 'revenue', label: t('instrDash.revenue') }]} active="overview" onChange={() => {}} />
       <div className="card p-5">
         <h2 className="mb-4 font-semibold text-ink">{t('instrDash.revenueByMonth')}</h2>
-        <p className="py-16 text-center text-sm text-muted">{t('instrDash.noData')}</p>
+        {!months.length && <p>{t('instrDash.noData')}</p>}
+        {months.map(row => <div className="flex justify-between border-t border-line py-3" key={row.month}>
+          <span>{row.month}</span><strong>{formatPrice(row.earnings)}</strong>
+        </div>)}
       </div>
       <div className="card p-5">
         <h2 className="mb-4 font-semibold text-ink">{t('instrDash.courseRatings')}</h2>
@@ -164,19 +201,26 @@ export function InstructorAnalytics() {
 }
 
 export function InstructorEarnings() {
-  const { myCourses } = useInstructor()
+  const { myCourses, months, sales, total, error, loading } = useInstructor()
   const { t } = useTranslation()
-  const total = myCourses.reduce((a, c) => a + c.studentCount * c.price * 0.7, 0)
+  const thisMonth = months.find(m => m.month === new Date().toISOString().slice(0,7))?.earnings ?? 0
+  const rows = [...new Set([...myCourses.map(c => c.id), ...sales.map(s => s.courseId)])].map(id => {
+    const course = myCourses.find(c => c.id === id)
+    const orders = sales.filter(s => s.courseId === id)
+    return { id, title: course?.title ?? orders[0]?.title, thumbnail: course?.thumbnail, studentCount: course?.studentCount ?? 0,
+      gross: orders.reduce((sum,s) => sum + s.gross,0), earnings: orders.reduce((sum,s) => sum + s.earnings,0) }
+  })
+  if (error) return <p role="alert" className="text-danger">{error}</p>
+  if (loading) return <p>Loading…</p>
   return (
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-ink">{t('instrDash.earnings')}</h1>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label={t('instrDash.totalEarnings')} value={formatPrice(Math.round(total))} sub={t('instrDash.allTime')} icon={<Wallet className="h-5 w-5" />} />
-        <StatCard label={t('instrDash.thisMonth')} value={formatPrice(0)} icon={<TrendingUp className="h-5 w-5" />} />
-        <StatCard label={t('instrDash.nextPayout')} value={formatPrice(0)} icon={<Download className="h-5 w-5" />} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <StatCard label={t('instrDash.totalEarnings')} value={formatPrice(total)} sub={t('instrDash.allTime')} icon={<Wallet className="h-5 w-5" />} />
+        <StatCard label={t('instrDash.thisMonth')} value={formatPrice(thisMonth)} icon={<TrendingUp className="h-5 w-5" />} />
       </div>
       <div className="card overflow-hidden">
-        {myCourses.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="p-12 text-center text-sm text-muted">{t('instrDash.noData')}</div>
         ) : (
           <table className="w-full text-left text-sm">
@@ -189,7 +233,7 @@ export function InstructorEarnings() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {myCourses.map((c) => (
+              {rows.map((c) => (
                 <tr key={c.id} className="hover:bg-paper/60">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
@@ -198,8 +242,8 @@ export function InstructorEarnings() {
                     </div>
                   </td>
                   <td className="px-5 py-3 text-muted">{c.studentCount.toLocaleString()}</td>
-                  <td className="px-5 py-3 text-muted">{formatPrice(c.studentCount * c.price)}</td>
-                  <td className="px-5 py-3 font-semibold text-success">{formatPrice(c.studentCount * c.price * 0.7)}</td>
+                  <td className="px-5 py-3 text-muted">{formatPrice(c.gross)}</td>
+                  <td className="px-5 py-3 font-semibold text-success">{formatPrice(c.earnings)}</td>
                 </tr>
               ))}
             </tbody>

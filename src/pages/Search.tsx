@@ -1,27 +1,30 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Clock, Search as SearchIcon, TrendingUp, Users } from 'lucide-react'
-import { CATEGORIES, COURSES, INSTRUCTORS } from '../lib/data'
+import { Search as SearchIcon, TrendingUp, Users } from 'lucide-react'
+import type { AdminCategory, AdminCourseListResult, PublicInstructor } from '../lib/api/auth'
+import { useLearning } from '../lib/api/learning'
 import { CourseCard } from '../components/cards'
 import { Avatar, Badge } from '../components/ui'
-
-const POPULAR = ['Cybersecurity', 'Python', 'AWS', 'Machine Learning', 'React']
 
 export default function Search() {
   const nav = useNavigate()
   const { t } = useTranslation()
   const [q, setQ] = useState('')
-  const [recent, setRecent] = useState<string[]>(['Linux security', 'data analytics'])
-
-  const results = useMemo(() => {
-    if (!q.trim()) return { courses: [], instructors: [], categories: [] }
-    const s = q.toLowerCase()
-    const courses = COURSES.filter((c) => c.title.toLowerCase().includes(s) || c.subtitle.toLowerCase().includes(s) || c.description.toLowerCase().includes(s))
-    const instructors = INSTRUCTORS.filter((i) => i.name.toLowerCase().includes(s) || (i.skills ?? []).some((k) => k.toLowerCase().includes(s)))
-    const categories = CATEGORIES.filter((c) => c.name.toLowerCase().includes(s))
-    return { courses, instructors, categories }
+  const [term, setTerm] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(q.trim()), 250)
+    return () => clearTimeout(timer)
   }, [q])
+  const { data: categories, error: categoryError } = useLearning<{ categories: AdminCategory[] }>('categories')
+  const { data: instructors, error: instructorError } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
+  const { data: courses, error } = useLearning<AdminCourseListResult>(`courses?limit=6&search=${encodeURIComponent(term)}`)
+  const s = term.toLowerCase()
+  const results = {
+    courses: courses?.courses ?? [],
+    instructors: instructors?.instructors.filter(i => [i.name,i.title,...i.skills].join(' ').toLowerCase().includes(s)) ?? [],
+    categories: categories?.categories.filter(c => c.name.toLowerCase().includes(s)) ?? []
+  }
 
   return (
     <div className="container-page py-10">
@@ -36,23 +39,14 @@ export default function Search() {
         />
       </div>
 
+      {(error || categoryError || instructorError) && <p role="alert" className="text-danger">{error || categoryError || instructorError}</p>}
       {!q.trim() ? (
         <div className="mx-auto mt-8 max-w-2xl space-y-6">
           <div>
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted">{t('search.popular')}</h2>
             <div className="flex flex-wrap gap-2">
-              {POPULAR.map((p) => (
+              {categories?.categories.slice(0,8).map(c => c.name).map((p) => (
                 <button key={p} onClick={() => setQ(p)} className="chip hover:border-brand-300 hover:text-brand-700">{p}</button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted">{t('search.recent')}</h2>
-            <div className="space-y-1">
-              {recent.map((r) => (
-                <button key={r} onClick={() => setQ(r)} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-muted hover:bg-line/40 hover:text-ink">
-                  <Clock className="h-4 w-4" /> {r}
-                </button>
               ))}
             </div>
           </div>
@@ -98,7 +92,8 @@ export default function Search() {
               </div>
             </div>
           )}
-          {results.courses.length === 0 && results.instructors.length === 0 && results.categories.length === 0 && (
+          {(!courses || term !== q.trim()) && !error && <p>Searching…</p>}
+          {courses && instructors && categories && term === q.trim() && results.courses.length === 0 && results.instructors.length === 0 && results.categories.length === 0 && (
             <div className="card p-12 text-center">
               <p className="font-display text-lg font-semibold text-ink">{t('search.noResults', { query: q })}</p>
               <p className="mt-1 text-sm text-muted">{t('search.noResultsBody')}</p>

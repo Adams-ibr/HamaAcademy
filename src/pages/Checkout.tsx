@@ -90,11 +90,14 @@ export default function Checkout() {
     if (processing) return
     setProcessing(true)
     try {
-      const result = await checkout('paystack')
+      const result = await checkout()
       if (result === 'completed') {
         setDone(true)
         toast(t('checkout.paymentSuccessful'), t('checkout.welcomeAboard'))
       }
+    } catch (error) {
+      setFailed(true)
+      toast(t('checkout.paymentFailed'), error instanceof Error ? error.message : undefined, 'error')
     } finally {
       setProcessing(false)
     }
