@@ -58,14 +58,14 @@ Use `ALLOWED_ORIGINS` for additional trusted checkout return origins.
 ```bash
 # 1. One-time: log in + init/link the project
 supabase login
-supabase link --project-ref jfnhvzwksemvorxlzwwv
+supabase link --project-ref firbojtflhjdkhnjvgwd
 
 # 2. Set the frontend origin (used in reset-password email links)
 supabase secrets set FRONTEND_URL=https://www.hamaacademy.com
 
 # 3. Apply database changes before the function
-supabase db push
-supabase functions deploy auth
+supabase db push --remote=firbojtflhjdkhnjvgwd --skip-vault
+supabase functions deploy auth --remote=firbojtflhjdkhnjvgwd --use-api
 ```
 
 `supabase/config.toml` sets `verify_jwt = false` for this function so the public
@@ -80,7 +80,7 @@ after adding it. No `VITE_API_URL` change needed.
 ## Verify
 
 ```bash
-curl -X POST https://jfnhvzwksemvorxlzwwv.supabase.co/functions/v1/auth/register \
+curl -X POST https://firbojtflhjdkhnjvgwd.supabase.co/functions/v1/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"name":"Test","email":"test@example.com","password":"password123","role":"student"}'
 ```

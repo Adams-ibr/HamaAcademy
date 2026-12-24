@@ -1,7 +1,7 @@
 # Hama Academy mobile
 
 The Expo 54 app calls the same `/api/auth` Edge Function as the web app.
-Apply both LMS migrations and deploy that function before testing a new environment.
+Apply all LMS migrations and deploy that function before testing a new environment.
 `EXPO_PUBLIC_API_URL` is the HTTPS site origin, without `/api/auth`. It defaults
 to `https://www.hamaacademy.com`. Never put service keys in Expo public variables.
 

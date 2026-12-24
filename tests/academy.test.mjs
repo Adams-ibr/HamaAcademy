@@ -40,12 +40,20 @@ test('Academy migrations on a fresh database', async t => {
     create schema auth; create function auth.uid() returns uuid language sql as 'select null::uuid';
     create schema storage; create table storage.buckets(id text, public boolean);
     insert into storage.buckets values ('course-media', true);
-    alter default privileges grant all on tables to anon, authenticated, service_role;
+    alter default privileges grant all on tables to anon, authenticated;
   `)
-  for (const file of ['schema.sql', 'supabase/migrations/202612220001_phase_one.sql', 'supabase/migrations/202612220002_learning.sql']) {
+  for (const file of ['schema.sql', 'supabase/migrations/202612220001_phase_one.sql', 'supabase/migrations/202612220002_learning.sql', 'supabase/migrations/202612240001_edge_access.sql']) {
     await db.exec(await readFile(file, 'utf8'))
   }
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0]
+  await t.test('Edge Function reads the catalogue without automatic table grants', async () => {
+    await db.exec('set role service_role')
+    try {
+      const row = await one('select catalogue_totals() as totals, (select count(*)::int from categories) as categories')
+      assert.equal(row.totals.students, 0)
+      assert.equal(row.categories, 0)
+    } finally { await db.exec('reset role') }
+  })
   const { id: author } = await one("insert into profiles(name,email,role) values('Author','a@example.com','instructor') returning id")
   const { id: student } = await one("insert into profiles(name,email) values('Student','s@example.com') returning id")
   const { id: other } = await one("insert into profiles(name,email) values('Other','o@example.com') returning id")

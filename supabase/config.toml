@@ -1,4 +1,4 @@
-project_id = "jfnhvzwksemvorxlzwwv"
+project_id = "firbojtflhjdkhnjvgwd"
 
 [functions.auth]
 verify_jwt = false
