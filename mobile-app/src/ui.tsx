@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native'
+import { ActivityIndicator, Alert, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Client } from './api'
@@ -120,8 +120,8 @@ export function Empty({ title, text, children }: { title: string; text?: string;
 }
 
 /**
- * Keeps the app above the keyboard and clear of the system bars. An edge-to-edge Android window is not resized
- * for the keyboard, so the covered height is measured. Must fill the window: the keyboard reports window coordinates.
+ * Keeps the app above the keyboard and clear of the system bars. On Android plugins/window.cjs makes room for the
+ * keyboard. Elsewhere the covered height is measured. Must fill the window: the keyboard reports window coordinates.
  */
 export function Frame({ children }: { children: (keyboard: boolean) => React.ReactNode }) {
   const insets = useSafeAreaInsets()
@@ -132,7 +132,7 @@ export function Frame({ children }: { children: (keyboard: boolean) => React.Rea
     const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(undefined))
     return () => { shown.remove(); hidden.remove() }
   }, [])
-  const covered = keyboard === undefined || !height ? 0 : Math.max(0, height - keyboard)
+  const covered = Platform.OS === 'android' || keyboard === undefined || !height ? 0 : Math.max(0, height - keyboard)
   return <View onLayout={event => setHeight(event.nativeEvent.layout.height)} style={[s.page, {
     paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: Math.max(covered, insets.bottom)
   }]}>{children(keyboard !== undefined)}</View>

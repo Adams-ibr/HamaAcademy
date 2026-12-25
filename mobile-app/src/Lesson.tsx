@@ -170,7 +170,7 @@ function Media({ url, renew }: { url: string; renew: () => Promise<string | unde
     if (next && next !== source) setSource(next)
     else player.replace(source)
   }} />
-  return <VideoView player={player} nativeControls allowsFullscreen style={screen} />
+  return <VideoView player={player} nativeControls fullscreenOptions={{ enable: true }} style={screen} />
 }
 
 function Player({ url, renew, open }: { url?: string; renew: () => Promise<string | undefined>; open: (url: string) => void }) {
