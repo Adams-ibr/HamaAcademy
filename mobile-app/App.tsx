@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, BackHandler, Image, Linking, Pressable, Scrol
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as SecureStore from 'expo-secure-store'
+import { StatusBar } from 'expo-status-bar'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { client, RequestError, type Session, type User } from './src/api'
 import { canGoBack, navigate, start, tabs, tools, top, type Go, type NavAction, type Route } from './src/navigation'
@@ -21,7 +22,7 @@ const legacyKey = '@hama/mobile-token'
 const icons = ['home-outline', 'grid-outline', 'play-circle-outline', 'person-outline'] as const
 
 export default function App() {
-  return <SafeAreaProvider><Academy /></SafeAreaProvider>
+  return <SafeAreaProvider><StatusBar style="dark" /><Academy /></SafeAreaProvider>
 }
 
 function Academy() {
