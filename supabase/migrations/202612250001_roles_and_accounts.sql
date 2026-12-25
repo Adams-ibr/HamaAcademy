@@ -48,6 +48,12 @@ grant execute on function public.throttle_undo to service_role;
 -- Same as phase one minus the "published" condition: people already enrolled
 -- keep learning (and sitting exams, via record_attempt) after a course is
 -- unpublished. start_order still refuses new enrolments.
+-- 202612250003 installs a later version. Running this file again must not bring
+-- this one back, so it is skipped once that migration's column exists.
+do $guard$ begin
+if exists(select from information_schema.columns
+  where table_schema='public' and table_name='courses' and column_name='content_revision') then return; end if;
+execute $def$
 create or replace function public.record_progress(p_user uuid,p_course uuid,p_done text[],p_current uuid)
 returns public.enrollments language plpgsql set search_path = public, pg_temp as $$
 declare
@@ -79,7 +85,9 @@ begin
     certificate_id=e.certificate_id,certificate_issued=e.certificate_id is not null
     where id=e.id returning * into e;
   return e;
-end $$;
+end $$
+$def$;
+end $guard$;
 revoke execute on function public.record_progress from public, anon, authenticated;
 grant execute on function public.record_progress to service_role;
 

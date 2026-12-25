@@ -1,168 +1,97 @@
 /**
- * Seed script to populate database with course content from sample data
- * This script will add sections and lessons to courses in the database
- * 
- * Run with: npx tsx scripts/seed-courses.ts
+ * DESTRUCTIVE, DEVELOPMENT ONLY.
+ *
+ * Replaces the sections, lessons, objectives, requirements and FAQs of every
+ * sample course found in the database (matched by slug). Replaced lessons get new
+ * ids, so learners lose their lesson progress in those courses. Assessments are
+ * kept. Never run it against production.
+ *
+ * Needs the migrations and a service-role key. Run with:
+ *   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npx tsx scripts/seed-courses.ts --replace-content
  */
 
-import { createClient } from '@supabase/supabase-js'
 import { COURSES } from '../src/lib/data'
 
-// Load environment variables
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY
+const url = process.env.SUPABASE_URL
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY
 
-if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
-  console.error('❌ Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variables')
-  console.error('Please set them in your .env.local file')
+if (!process.argv.includes('--replace-content')) {
+  console.error('This script deletes existing lessons and learner progress. Pass --replace-content to run it on a development database.')
+  process.exit(1)
+}
+if (!url || !key) {
+  console.error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. The anon key cannot write courses.')
   process.exit(1)
 }
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)
-
-async function seedCourses() {
-  console.log('🌱 Starting course content seeding...\n')
-
-  let coursesSeeded = 0
-  let sectionsAdded = 0
-  let lessonsAdded = 0
-
-  for (const course of COURSES) {
-    console.log(`📚 Processing: ${course.title}`)
-
-    // Check if course exists in database by slug
-    const { data: dbCourse, error: courseError } = await supabase
-      .from('courses')
-      .select('id')
-      .eq('slug', course.slug)
-      .maybeSingle()
-
-    if (courseError) {
-      console.error(`  ⚠️  Error checking course: ${courseError.message}`)
-      continue
-    }
-
-    if (!dbCourse) {
-      console.log(`  ⏭️  Course not found in database, skipping`)
-      continue
-    }
-
-    const courseId = dbCourse.id
-
-    // Delete existing sections/lessons for this course to avoid duplicates
-    const { error: deleteError } = await supabase
-      .from('course_sections')
-      .delete()
-      .eq('course_id', courseId)
-
-    if (deleteError) {
-      console.error(`  ⚠️  Error deleting existing sections: ${deleteError.message}`)
-    }
-
-    // Add sections and lessons
-    if (course.sections && course.sections.length > 0) {
-      for (let sectionIndex = 0; sectionIndex < course.sections.length; sectionIndex++) {
-        const section = course.sections[sectionIndex]
-
-        // Insert section
-        const { data: newSection, error: sectionError } = await supabase
-          .from('course_sections')
-          .insert({
-            course_id: courseId,
-            title: section.title,
-            position: sectionIndex
-          })
-          .select('id')
-          .single()
-
-        if (sectionError) {
-          console.error(`  ⚠️  Error creating section "${section.title}": ${sectionError.message}`)
-          continue
-        }
-
-        sectionsAdded++
-        const sectionId = newSection.id
-
-        // Insert lessons
-        if (section.lessons && section.lessons.length > 0) {
-          for (let lessonIndex = 0; lessonIndex < section.lessons.length; lessonIndex++) {
-            const lesson = section.lessons[lessonIndex]
-
-            const { error: lessonError } = await supabase
-              .from('lessons')
-              .insert({
-                section_id: sectionId,
-                title: lesson.title,
-                type: lesson.type,
-                duration: lesson.duration || 0,
-                content: lesson.content || 'Sample content for this lesson.',
-                video_url: lesson.videoUrl || null,
-                resource_url: lesson.resourceUrl || null,
-                position: lessonIndex
-              })
-
-            if (lessonError) {
-              console.error(`    ⚠️  Error creating lesson "${lesson.title}": ${lessonError.message}`)
-            } else {
-              lessonsAdded++
-            }
-          }
-        }
-      }
-    }
-
-    // Add objectives
-    if (course.objectives && course.objectives.length > 0) {
-      for (let i = 0; i < course.objectives.length; i++) {
-        const obj = course.objectives[i]
-        await supabase.from('course_objectives').insert({
-          course_id: courseId,
-          text: obj.text,
-          position: i
-        })
-      }
-    }
-
-    // Add requirements
-    if (course.requirements && course.requirements.length > 0) {
-      for (let i = 0; i < course.requirements.length; i++) {
-        const req = course.requirements[i]
-        await supabase.from('course_requirements').insert({
-          course_id: courseId,
-          text: req.text,
-          position: i
-        })
-      }
-    }
-
-    // Add FAQs
-    if (course.faqs && course.faqs.length > 0) {
-      for (const faq of course.faqs) {
-        await supabase.from('course_faqs').insert({
-          course_id: courseId,
-          question: faq.q,
-          answer: faq.a
-        })
-      }
-    }
-
-    coursesSeeded++
-    console.log(`  ✅ Added ${course.sections?.length || 0} sections with lessons\n`)
-  }
-
-  console.log('✨ Seeding complete!')
-  console.log(`📊 Summary:`)
-  console.log(`   - Courses processed: ${coursesSeeded}`)
-  console.log(`   - Sections added: ${sectionsAdded}`)
-  console.log(`   - Lessons added: ${lessonsAdded}`)
+async function rest(path: string, body?: unknown) {
+  const res = await fetch(`${url}/rest/v1/${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { apikey: key!, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined
+  })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`${path.split('?')[0]}: ${res.status} ${text}`)
+  return text ? JSON.parse(text) : null
 }
 
-seedCourses()
-  .then(() => {
-    console.log('\n✅ Done!')
-    process.exit(0)
-  })
-  .catch((error) => {
-    console.error('\n❌ Error:', error)
-    process.exit(1)
-  })
+interface StoredAssessment {
+  id: string
+  title: string
+  description: string
+  time_limit: number
+  passing_score: number
+  retake_limit: number
+  assessment_questions: Record<string, unknown>[]
+}
+
+let failed = 0
+for (const course of COURSES) {
+  try {
+    const [existing] = await rest('courses?select=id,instructor_id,assessments(*,assessment_questions(*))' +
+      `&slug=eq.${encodeURIComponent(course.slug)}&assessments.order=position&assessments.assessment_questions.order=position`)
+    if (!existing) {
+      console.log(`Skipped ${course.slug}: not in the database`)
+      continue
+    }
+    // One transaction. The save deletes whatever is missing from the draft, so
+    // send the stored assessments back.
+    await rest('rpc/save_curriculum', {
+      p_id: existing.id,
+      p_actor: existing.instructor_id,
+      p_patch: {},
+      p_body: {
+        sections: course.sections.map((section) => ({
+          id: crypto.randomUUID(),
+          title: section.title,
+          lessons: section.lessons.map((lesson) => ({
+            id: crypto.randomUUID(),
+            title: lesson.title,
+            type: lesson.type,
+            duration: lesson.duration || 0,
+            content: lesson.content || 'Sample content for this lesson.',
+            videoUrl: lesson.videoUrl,
+            resourceUrl: lesson.resourceUrl
+          }))
+        })),
+        objectives: course.objectives.map((o) => o.text),
+        requirements: course.requirements.map((r) => r.text),
+        faqs: course.faqs,
+        assessments: (existing.assessments as StoredAssessment[]).map((a) => ({
+          id: a.id,
+          title: a.title,
+          description: a.description,
+          timeLimit: a.time_limit,
+          passingScore: a.passing_score,
+          retakeLimit: a.retake_limit,
+          questions: a.assessment_questions.map((q) => ({ ...q, options: q.options ?? [] }))
+        }))
+      }
+    })
+    console.log(`Seeded ${course.slug}: ${course.sections.length} sections`)
+  } catch (error) {
+    failed++
+    console.error(`Failed ${course.slug}:`, error instanceof Error ? error.message : error)
+  }
+}
+if (failed) process.exit(1)

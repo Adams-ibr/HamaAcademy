@@ -40,7 +40,7 @@ export function AdminDashboard() {
         users: users?.total ?? 0,
         students: students?.total ?? 0,
         instructors: instructors?.total ?? 0,
-        revenue: pay?.grossRevenue ?? 0,
+        revenue: pay?.netRevenue ?? 0,
         courses: courses?.total ?? 0,
         certificates: certs?.certificates?.length ?? 0,
         orders: pay?.orderCount ?? 0,

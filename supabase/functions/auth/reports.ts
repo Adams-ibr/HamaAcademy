@@ -1,5 +1,7 @@
 import { requireAdmin } from './identity.ts'
-import { errorResponse, json, relation, supabase } from './runtime.ts'
+import { selectAll } from './paging.ts'
+import { revenueTotals } from './payment-rules.ts'
+import { errorResponse, json, relation } from './runtime.ts'
 import { loadSettings } from './settings.ts'
 
 // ---------------------------------------------------------------------------
@@ -29,12 +31,12 @@ export async function handleAdminReports(req: Request): Promise<Response> {
   if (guard instanceof Response) return guard
 
   const [profilesRes, coursesRes, ordersRes, certsRes, assessmentsRes, attemptsRes] = await Promise.all([
-    supabase.from('profiles').select('id, role, is_active, joined_at'),
-    supabase.from('courses').select('id, title, status, rating, review_count, student_count'),
-    supabase.from('orders').select('id, total, status, created_at'),
-    supabase.from('certificates').select('id, issued_at'),
-    supabase.from('assessments').select('id'),
-    supabase.from('assessment_attempts').select('score, passed, attempted_at')
+    selectAll<{ id: string; role: string; is_active: boolean; joined_at: string }>('profiles', 'id, role, is_active, joined_at'),
+    selectAll<{ id: string; title: string; status: string; rating: number; review_count: number; student_count: number }>('courses', 'id, title, status, rating, review_count, student_count'),
+    selectAll<{ id: string; total: number; status: string; created_at: string }>('orders', 'id, total, status, created_at'),
+    selectAll<{ id: string; issued_at: string }>('certificates', 'id, issued_at'),
+    selectAll<{ id: string }>('assessments', 'id'),
+    selectAll<{ id: string; score: number; passed: boolean; attempted_at: string }>('assessment_attempts', 'id, score, passed, attempted_at')
   ])
   if (profilesRes.error) return errorResponse(500, 'Failed to load reports: ' + profilesRes.error.message)
   if (coursesRes.error) return errorResponse(500, 'Failed to load reports: ' + coursesRes.error.message)
@@ -43,11 +45,11 @@ export async function handleAdminReports(req: Request): Promise<Response> {
   if (assessmentsRes.error) return errorResponse(500, 'Failed to load reports: ' + assessmentsRes.error.message)
   if (attemptsRes.error) return errorResponse(500, 'Failed to load reports: ' + attemptsRes.error.message)
 
-  const profiles = (profilesRes.data ?? []) as { id: string; role: string; is_active: boolean; joined_at: string }[]
-  const courses = (coursesRes.data ?? []) as { id: string; title: string; status: string; rating: number; review_count: number; student_count: number }[]
-  const orders = (ordersRes.data ?? []) as { id: string; total: number; status: string; created_at: string }[]
-  const certificates = (certsRes.data ?? []) as { id: string; issued_at: string }[]
-  const attempts = (attemptsRes.data ?? []) as { score: number; passed: boolean; attempted_at: string }[]
+  const profiles = profilesRes.data
+  const courses = coursesRes.data
+  const orders = ordersRes.data
+  const certificates = certsRes.data
+  const attempts = attemptsRes.data
 
   const now = new Date()
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
@@ -73,16 +75,8 @@ export async function handleAdminReports(req: Request): Promise<Response> {
     id: c.id, title: c.title, studentCount: c.student_count, rating: Number(c.rating)
   }))
 
-  let gross = 0
-  let refunds = 0
-  let completed = 0
-  let refunded = 0
-  for (const o of orders) {
-    const t = Number(o.total) || 0
-    if (o.status === 'completed') { gross += t; completed++ }
-    else if (o.status === 'refunded') { refunds += t; refunded++ }
-  }
-  const avgOrderValue = completed ? Math.round((gross / completed) * 100) / 100 : 0
+  const { gross, net, refunds, completed, refunded } = revenueTotals(orders)
+  const avgOrderValue = completed ? Math.round((net / completed) * 100) / 100 : 0
 
   const certBuckets = monthlyBuckets(6)
   const certThisMonth = certificates.filter((c) => new Date(c.issued_at) >= monthStart).length
@@ -103,9 +97,9 @@ export async function handleAdminReports(req: Request): Promise<Response> {
       monthly: userBuckets.map((b) => ({ m: b.m, count: b.count ?? 0 }))
     },
     courses: { total: courses.length, published, pending, drafts, archived, avgRating: Math.round(avgRating * 10) / 10, totalReviews, top: topCourses },
-    revenue: { gross, net: gross - refunds, refunds, payouts: Math.round((gross - refunds) * instructorShare / 100), orderCount: orders.length, completed, refunded, avgOrderValue },
+    revenue: { gross, net, refunds, payouts: Math.round(net * instructorShare / 100), orderCount: orders.length, completed, refunded, avgOrderValue },
     certificates: { total: certificates.length, thisMonth: certThisMonth, monthly: certBuckets.map((b) => ({ m: b.m, count: b.count ?? 0 })) },
-    assessments: { totalAssessments: (assessmentsRes.data ?? []).length, attempts: attempts.length, passed: passedAttempts, passRate }
+    assessments: { totalAssessments: assessmentsRes.data.length, attempts: attempts.length, passed: passedAttempts, passRate }
   })
 }
 
@@ -118,11 +112,14 @@ export async function handleAdminAnalytics(req: Request): Promise<Response> {
   if (guard instanceof Response) return guard
 
   const [usersRes, enrRes, ordersRes, coursesRes, certsRes] = await Promise.all([
-    supabase.from('profiles').select('id, joined_at'),
-    supabase.from('enrollments').select('id, status, enrolled_at'),
-    supabase.from('orders').select('id, total, status, created_at'),
-    supabase.from('courses').select('id, status, category_id, student_count, categories!courses_category_id_fkey(id, name)'),
-    supabase.from('certificates').select('id, issued_at')
+    selectAll<{ id: string; joined_at: string }>('profiles', 'id, joined_at'),
+    selectAll<{ id: string; status: string; enrolled_at: string }>('enrollments', 'id, status, enrolled_at'),
+    selectAll<{ id: string; total: number; status: string; created_at: string }>('orders', 'id, total, status, created_at'),
+    selectAll<{
+      id: string; status: string; category_id: string; student_count: number
+      categories: { id: string; name: string } | { id: string; name: string }[] | null
+    }>('courses', 'id, status, category_id, student_count, categories!courses_category_id_fkey(id, name)'),
+    selectAll<{ id: string; issued_at: string }>('certificates', 'id, issued_at')
   ])
   if (usersRes.error) return errorResponse(500, 'Failed to load analytics: ' + usersRes.error.message)
   if (enrRes.error) return errorResponse(500, 'Failed to load analytics: ' + enrRes.error.message)
@@ -130,10 +127,10 @@ export async function handleAdminAnalytics(req: Request): Promise<Response> {
   if (coursesRes.error) return errorResponse(500, 'Failed to load analytics: ' + coursesRes.error.message)
   if (certsRes.error) return errorResponse(500, 'Failed to load analytics: ' + certsRes.error.message)
 
-  const users = (usersRes.data ?? []) as { id: string; joined_at: string }[]
-  const enrollments = (enrRes.data ?? []) as { id: string; status: string; enrolled_at: string }[]
-  const orders = (ordersRes.data ?? []) as { id: string; total: number; status: string; created_at: string }[]
-  const courses = (coursesRes.data ?? []).map(c => ({ ...c, categories: relation(c.categories) }))
+  const users = usersRes.data
+  const enrollments = enrRes.data
+  const orders = ordersRes.data
+  const courses = coursesRes.data.map((c) => ({ ...c, categories: relation(c.categories) }))
 
   const userBuckets = monthlyBuckets(6)
   for (const u of users) {
@@ -150,20 +147,16 @@ export async function handleAdminAnalytics(req: Request): Promise<Response> {
   }
 
   const revBuckets = monthlyBuckets(6)
-  let gross = 0
-  let refunds = 0
+  const { gross, net, refunds } = revenueTotals(orders)
   for (const o of orders) {
-    const t = Number(o.total) || 0
-    if (o.status === 'completed') {
-      gross += t
-      const i = bucketIndex(new Date(o.created_at), revBuckets)
-      if (i >= 0) revBuckets[i].revenue = (revBuckets[i].revenue ?? 0) + t
-    } else if (o.status === 'refunded') refunds += t
+    if (o.status !== 'completed') continue
+    const i = bucketIndex(new Date(o.created_at), revBuckets)
+    if (i >= 0) revBuckets[i].revenue = (revBuckets[i].revenue ?? 0) + (Number(o.total) || 0)
   }
 
   const certBuckets = monthlyBuckets(6)
-  for (const c of certsRes.data ?? []) {
-    const i = bucketIndex(new Date((c as { issued_at: string }).issued_at), certBuckets)
+  for (const c of certsRes.data) {
+    const i = bucketIndex(new Date(c.issued_at), certBuckets)
     if (i >= 0) certBuckets[i].count = (certBuckets[i].count ?? 0) + 1
   }
 
@@ -183,8 +176,8 @@ export async function handleAdminAnalytics(req: Request): Promise<Response> {
   return json({
     users: { total: users.length, monthly: userBuckets.map((b) => ({ m: b.m, count: b.count ?? 0 })) },
     enrollments: { total: enrollments.length, active, completed, monthly: enrBuckets.map((b) => ({ m: b.m, count: b.count ?? 0 })) },
-    revenue: { gross, net: gross - refunds, refunds, monthly: revBuckets.map((b) => ({ m: b.m, revenue: Math.round(b.revenue ?? 0) })) },
+    revenue: { gross, net, refunds, monthly: revBuckets.map((b) => ({ m: b.m, revenue: Math.round(b.revenue ?? 0) })) },
     courses: { total: courses.length, published: courses.filter((c) => c.status === 'published').length, byCategory },
-    certificates: { total: (certsRes.data ?? []).length, monthly: certBuckets.map((b) => ({ m: b.m, count: b.count ?? 0 })) }
+    certificates: { total: certsRes.data.length, monthly: certBuckets.map((b) => ({ m: b.m, count: b.count ?? 0 })) }
   })
 }

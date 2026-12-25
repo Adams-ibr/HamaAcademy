@@ -40,9 +40,12 @@ test('Academy migrations on a fresh database', async t => {
     create schema auth; create function auth.uid() returns uuid language sql as 'select null::uuid';
     create schema storage; create table storage.buckets(id text, public boolean);
     insert into storage.buckets values ('course-media', true);
+    alter table storage.buckets add primary key(id), add name text, add file_size_limit bigint, add allowed_mime_types text[];
     alter default privileges grant all on tables to anon, authenticated;
   `)
-  for (const file of ['schema.sql', 'supabase/migrations/202612220001_phase_one.sql', 'supabase/migrations/202612220002_learning.sql', 'supabase/migrations/202612240001_edge_access.sql', 'supabase/migrations/202612250001_roles_and_accounts.sql']) {
+  for (const file of ['schema.sql', 'supabase/migrations/202612220001_phase_one.sql', 'supabase/migrations/202612220002_learning.sql', 'supabase/migrations/202612240001_edge_access.sql',
+    'supabase/migrations/202612250001_roles_and_accounts.sql', 'supabase/migrations/202612250002_order_integrity.sql', 'supabase/migrations/202612250003_curriculum_revision.sql',
+    'supabase/migrations/202612250004_avatars_bucket.sql', 'supabase/migrations/202612250005_catalog_counters.sql']) {
     await db.exec(await readFile(file, 'utf8'))
   }
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0]
@@ -160,7 +163,9 @@ test('Academy migrations on a fresh database', async t => {
     assert.equal((await one('select count(*)::int as n from certificates')).n,1)
     draft.sections[0].lessons.push({ ...lesson, id: crypto.randomUUID() })
     await save(draft)
-    assert.equal((await one('select progress from enrollments')).progress,50)
+    // This learner had completed the course, so the new lesson does not reopen it.
+    const { progress: kept, status } = await one('select progress,status from enrollments')
+    assert.deepEqual([kept,status],[100,'completed'])
   })
   await t.test('draft courses cannot be purchased; free orders grant enrollment immediately', async () => {
     const start = () => one('select * from start_order($1,array[$2::uuid],null)',[author,course])
