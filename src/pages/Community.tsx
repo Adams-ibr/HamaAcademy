@@ -37,7 +37,7 @@ export default function Community() {
       </select>
       <input className="input-base" name="title" placeholder="Question title" required />
       <textarea className="input-base" name="body" placeholder="Describe your question" required />
-      <Button type="submit" disabled={saving}>{t('community.ask')}</Button>
+      <Button variant="primary" type="submit" disabled={saving}>{t('community.ask')}</Button>
     </form>}
     {topics?.length === 0 && <p className="text-muted">{t('community.emptyTitle')}</p>}
     {topics?.map(d => <article key={d.id} className="card space-y-3 break-words p-5">
@@ -50,7 +50,7 @@ export default function Community() {
       </div>)}
       <form className="flex gap-2" onSubmit={post(d.id)}>
         <input className="input-base flex-1" required name="body" placeholder="Your reply" />
-        <Button type="submit" disabled={saving}>Reply</Button>
+        <Button variant="primary" type="submit" disabled={saving}>Reply</Button>
       </form>
     </article>)}
   </div>

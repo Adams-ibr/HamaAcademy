@@ -52,7 +52,7 @@ export default function Messages() {
           if (text.trim() && await request({ peer, text })) setText('')
         }}>
           <input value={text} maxLength={5000} disabled={saving} onChange={e => setText(e.target.value)} placeholder={t('msg.typeMessage')} className="input-base flex-1" />
-          <Button type="submit" aria-label="Send" disabled={saving || !text.trim()}><Send className="h-4 w-4" /></Button>
+          <Button variant="primary" type="submit" aria-label="Send" disabled={saving || !text.trim()}><Send className="h-4 w-4" /></Button>
         </form>
       </div> : <p className="p-12 text-center text-muted">{data ? t('msg.selectConversation') : error || 'Loading…'}</p>}
     </div>

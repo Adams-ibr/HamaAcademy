@@ -51,7 +51,7 @@ export function InstructorCourses() {
           <h1 className="font-display text-2xl font-bold text-ink">{t('instrCourses.myCourses')}</h1>
           <p className="mt-1 text-sm text-muted">{t('instrCourses.myCoursesDesc')}</p>
         </div>
-        <Button onClick={() => nav('/instructor/courses/new')}><Plus className="h-4 w-4" /> {t('instrCourses.newCourse')}</Button>
+        <Button variant="primary" onClick={() => nav('/instructor/courses/new')}><Plus className="h-4 w-4" /> {t('instrCourses.newCourse')}</Button>
       </div>
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />

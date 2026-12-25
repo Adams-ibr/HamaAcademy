@@ -20,7 +20,7 @@ export function CertificateDetail() {
     return (
       <div className="container-page py-20 text-center">
         <h1 className="font-display text-2xl font-bold text-ink">{t('cert.notFound')}</h1>
-        <Button className="mt-4" onClick={() => nav('/certificates')}>{t('cert.myCertificates')}</Button>
+        <Button variant="primary" className="mt-4" onClick={() => nav('/certificates')}>{t('cert.myCertificates')}</Button>
       </div>
     )
   }
@@ -34,7 +34,7 @@ export function CertificateDetail() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => { navigator.clipboard?.writeText(window.location.href); alert(t('cert.linkCopied')) }}><Link2 className="h-4 w-4" /> {t('cert.share')}</Button>
-          <Button
+          <Button variant="primary"
             onClick={() => printCertificate({
               title: course.title,
               studentName: currentUser?.name ?? t('cert.student'),
@@ -128,7 +128,7 @@ export function VerifyCertificate() {
           onSubmit={(e) => { e.preventDefault(); verify(input.trim()) }}
         >
           <input name="cid" value={input} onChange={(e) => setInput(e.target.value)} placeholder={t('cert.verifyPlaceholder')} className="input-base" />
-          <Button type="submit" disabled={loading || !input.trim()}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('cert.verify')}</Button>
+          <Button variant="primary" type="submit" disabled={loading || !input.trim()}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('cert.verify')}</Button>
         </form>
 
         {loading && (
