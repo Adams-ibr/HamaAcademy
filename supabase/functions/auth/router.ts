@@ -377,7 +377,11 @@ async function route(req: Request): Promise<Response> {
 }
 
 export async function handleRequest(req: Request): Promise<Response> {
-  const response = await route(req).catch(() => errorResponse(500, 'Could not complete this request.'))
+  const response = await route(req).catch((error) => {
+    // Path only: query strings can carry personal data.
+    console.error(`${req.method} ${new URL(req.url).pathname} failed:`, error)
+    return errorResponse(500, 'Could not complete this request.')
+  })
   requestCorsHeaders(req).forEach((value, key) => response.headers.set(key, value))
   response.headers.set('Cache-Control', 'private, no-store')
   return response
