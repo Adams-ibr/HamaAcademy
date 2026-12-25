@@ -94,6 +94,7 @@ export const en = {
   'level.advanced': 'Advanced',
   // Course details
   'course.lessons': 'Lessons: {count}',
+  'course.oldPrice': 'was {price}',
   'course.signIn': 'Sign in to enroll',
   'course.willLearn': 'What you will learn',
   'course.needs': 'What you need',

@@ -56,7 +56,7 @@ export function CourseDetail({ api, go, id, signedIn }: Navigation & { id: strin
     <Text accessibilityRole="header" style={s.hero}>{course.title}</Text>
     {!!course.subtitle && <Text style={s.text}>{course.subtitle}</Text>}
     <Text style={s.muted}>{facts.filter(Boolean).join(' · ')}</Text>
-    <Text style={s.price}>{money(price(course))}{course.price > price(course) && <Text style={[s.muted, { textDecorationLine: 'line-through' }]}>  {money(course.price)}</Text>}</Text>
+    <Text style={s.price} accessibilityLabel={course.price > price(course) ? `${money(price(course))}, ${t('course.oldPrice', { price: money(course.price) })}` : undefined}>{money(price(course))}{course.price > price(course) && <Text style={[s.muted, { textDecorationLine: 'line-through' }]}>  {money(course.price)}</Text>}</Text>
     {signedIn ? <Options api={api} course={course} go={go} /> : <Button label={t('course.signIn')} onPress={() => go('Sign in')} />}
     {!!course.description && <Text style={s.text}>{course.description}</Text>}
     <Points title={t('course.willLearn')} items={course.objectives} />
