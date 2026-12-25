@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
+import { courseLanguageCode } from '../src/lib/i18n/languages.ts'
 import { formatDuration, formatPrice, greetingKey, isWebLink, safeNext, timeAgoParts } from '../src/lib/utils.ts'
 
 const flat = (value, path = '') => typeof value === 'string'
@@ -17,16 +18,50 @@ test('every language has the same keys and placeholders', () => {
   }
 })
 
+// Values that fill the gap in keys built from a template. Every other gap must match at least one key.
+const TEMPLATE_VALUES = {
+  'admin.status_': ['draft', 'pending', 'approved', 'published', 'archived'],
+  'admin.role_': ['student', 'instructor', 'admin', 'support'],
+  'cards.level_': ['beginner', 'intermediate', 'advanced'],
+  'instrCourses.untitled': ['Section', 'Lesson', 'Assessment', 'Question'],
+  'instrCourses.lessonType': ['Video', 'Article', 'Pdf', 'Audio', 'Quiz', 'Assignment', 'Exam', 'Project'],
+  'instrCourses.qtype': ['Mc', 'Multi', 'Truefalse', 'Short', 'Essay', 'Fill'],
+  'common.': ['durationMinutes', 'durationHours', 'durationHoursMinutes', 'justNow', 'minutesAgo', 'hoursAgo', 'daysAgo', 'monthsAgo', 'yearsAgo', 'goodMorning', 'goodAfternoon', 'goodEvening']
+}
+
+function missingKeys(source) {
+  const exists = key => key in locales.en || `${key}_other` in locales.en
+  const sections = [...new Set(Object.keys(locales.en).map(key => key.split('.')[0]))].join('|')
+  // Any quoted "section.key" counts, so both sides of a ternary and keys kept in a list are covered.
+  const quoted = [...source.matchAll(new RegExp(`(['"\`])((?:${sections})(?:\\.\\w+)+)\\1`, 'g'))].map(m => m[2])
+  const called = [...source.matchAll(/\bt\(\s*(['"])([\w.]+)\1/g)].map(m => m[2])
+  const missing = [...quoted.filter(key => !key.endsWith('.com')), ...called].filter(key => !exists(key))
+  for (const [, before, rest] of source.matchAll(new RegExp(`\`((?:${sections})\\.[\\w.]*)\\$\\{([^\`]*)\``, 'g'))) {
+    const after = /\}([\w.]*)$/.exec(rest)?.[1] ?? ''
+    if (TEMPLATE_VALUES[before]) missing.push(...TEMPLATE_VALUES[before].map(value => before + value + after).filter(key => !exists(key)))
+    else if (!Object.keys(locales.en).some(key => key.startsWith(before) && key.endsWith(after) && key.length > before.length + after.length)) missing.push(`${before}*${after}`)
+  }
+  return missing
+}
+
 test('every key used on a page exists', () => {
   const missing = []
   for (const dir of ['src/pages', 'src/components', 'src/layouts', 'src/lib']) {
     for (const file of readdirSync(dir).filter(name => /\.tsx?$/.test(name) && name !== 'data.ts')) {
-      for (const [, key] of readFileSync(`${dir}/${file}`, 'utf8').matchAll(/\bt\(\s*['"]([\w.]+)['"]/g)) {
-        if (!(key in locales.en) && !(`${key}_other` in locales.en)) missing.push(`${file}: ${key}`)
-      }
+      missing.push(...missingKeys(readFileSync(`${dir}/${file}`, 'utf8')).map(key => `${file}: ${key}`))
     }
   }
   assert.deepEqual(missing, [])
+})
+
+test('the key check sees ternaries, lists and templates', () => {
+  assert.deepEqual(missingKeys("t(ok ? 'common.nope1' : 'common.nope2'); [{ label: 'nav.nope3' }]; t('zzz.nope4')"), ['common.nope1', 'common.nope2', 'nav.nope3', 'zzz.nope4'])
+  assert.deepEqual(missingKeys('t(`nope.${x}`); t(`auth.zzz${x}`); t(`nav.${role}Dashboard`); t(`admin.status_${s}`)'), ['auth.zzz*'])
+})
+
+test("a course's free-text language picks its locale", () => {
+  assert.deepEqual(['Yorùbá', 'yoruba', 'HAUSA', 'Nigerian Pidgin', 'Igbo', 'ig', 'Hausa and English', 'French', '', undefined].map(courseLanguageCode),
+    ['yo', 'yo', 'ha', 'pcm', 'ig', 'ig', 'ha', 'en', 'en', 'en'])
 })
 
 test('emailed links are described with the 24 hours the server gives them', () => {
