@@ -48,7 +48,10 @@ These accounts exist only in the mock.
 |---|---|
 | Registration | Open the confirmation link that the mock prints. |
 | Confirmation email not sent (503) | Register an address that starts with `noemail`. |
-| Payment | Buy "Python don Masu Farawa", then **Pay** or **Decline the card**. |
+| Payment | Buy "Python don Masu Farawa", then **Pay**, **Decline the card** or the bank transfer, which stays pending for 20 seconds. |
+| The server before its checkout and rate-limit changes | Start the mock with `MOCK_LEGACY=1`. |
+| Too many attempts (429) | Sign in more than ten times with one address. |
+| A course unpublished after enrolling | Open `http://localhost:8787/mock/unpublish?slug=tushen-zane-da-figma`. |
 | Quiz and certificate | "Tushen Zane da Figma": finish it and pass "Gwajin zane". |
 | Videos | "Robotics da Arduino": YouTube, Vimeo, an mp4 file and a broken link. |
 | HTML lessons | "Launi da rubutu" and "Darasin bidiyo a cikin rubutu". |

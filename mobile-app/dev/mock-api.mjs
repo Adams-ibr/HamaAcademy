@@ -6,15 +6,28 @@ import { sampleCourses, uuid } from './sample-courses.mjs'
 
 const port = Number(process.env.PORT ?? 8787)
 const delay = Number(process.env.MOCK_DELAY_MS ?? 0)
+// How the server answers before the checkout and rate-limit changes: a bare 400 for any unpaid order.
+const legacy = process.env.MOCK_LEGACY === '1'
+const transferTime = 20000
 let progressDown = false
 
 const users = [], enrollments = [], orders = [], attempts = [], certificates = [], saved = []
 const sessions = new Map()
 
 class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status }
+  constructor(status, message, details = {}) { super(message); this.status = status; this.details = details }
 }
-const fail = (status, message) => { throw new HttpError(status, message) }
+const fail = (status, message, details) => { throw new HttpError(status, message, details) }
+
+/** Ten tries per address in 15 minutes. Restart the mock to reset it. */
+const tries = new Map()
+function limit(action, email) {
+  if (legacy) return
+  const key = `${action}:${email.toLowerCase()}`
+  const recent = (tries.get(key) ?? []).filter(at => at > Date.now() - 900000)
+  if (recent.length >= 10) fail(429, 'Too many attempts.', { code: 'RATE_LIMITED', retryAfter: Math.ceil((recent[0] + 900000 - Date.now()) / 1000) })
+  tries.set(key, [...recent, Date.now()])
+}
 
 function addUser({ id = randomUUID(), name, email, password, role = 'student', confirmed = false }) {
   const user = { id, name, email: email.toLowerCase(), password, role, confirmed, token: '', sentAt: 0, joinedAt: new Date().toISOString() }
@@ -74,8 +87,9 @@ function recordProgress(user, courseId, done = [], current = null) {
     fail(422, 'Could not record progress. Check enrollment and lesson.')
   }
   row.completedLessons = known.filter(id => row.completedLessons.includes(id) || done.includes(id))
-  row.progress = Math.floor(100 * row.completedLessons.length / known.length)
-  row.status = row.progress === 100 ? 'completed' : 'active'
+  // A finished course stays finished when lessons are added to it.
+  if (row.status !== 'completed') row.progress = Math.floor(100 * row.completedLessons.length / known.length)
+  if (row.progress === 100) row.status = 'completed'
   row.currentLessonId = current ?? row.currentLessonId
   const passed = course.assessments.every(a => attempts.some(t => t.assessmentId === a.id && t.userId === user.id && t.passed))
   if (row.status === 'completed' && passed && !row.certificateIssued) {
@@ -91,11 +105,11 @@ function recordProgress(user, courseId, done = [], current = null) {
 /** start_order and fulfill_order */
 function startOrder(user, ids, reference) {
   const courses = ids.map(findCourse)
-  if (courses.some(c => !c || enrolled(user, c.id))) return null
+  if (courses.some(c => !c || c.unpublished || enrolled(user, c.id))) return null
   const total = courses.reduce((sum, c) => sum + price(c), 0)
   if (total > 0 && !reference) return null
   const order = { id: randomUUID(), userId: user.id, total, status: 'pending', paymentMethod: total ? 'paystack' : 'free', createdAt: new Date().toISOString(),
-    items: courses.map(c => ({ courseId: c.id, title: c.title, price: price(c) })), reference, charged: false }
+    items: courses.map(c => ({ courseId: c.id, title: c.title, price: price(c) })), reference, answer: '', at: 0 }
   orders.unshift(order)
   if (!total) fulfil(user, order)
   return order
@@ -132,6 +146,7 @@ const publicRoutes = {
     if (typeof name !== 'string' || !name.trim()) fail(422, 'Name is required.')
     if (!isEmail(email)) fail(422, 'A valid email is required.')
     if (typeof password !== 'string' || password.length < 8) fail(422, 'Password must be at least 8 characters.')
+    limit('register', email)
     if (users.some(u => u.email === email.toLowerCase())) fail(409, 'An account with this email already exists.')
     const user = addUser({ name: name.trim(), email, password })
     if (/^noemail/i.test(email)) fail(503, 'Account created. Use Resend confirmation on the login page to retry email delivery.')
@@ -140,14 +155,16 @@ const publicRoutes = {
   },
   'POST /resend-confirmation': ({ body: { email, password } }) => {
     if (!isEmail(email) || typeof password !== 'string') fail(422, 'Enter email and password.')
+    limit('resend', email)
     const user = users.find(u => u.email === email.toLowerCase())
     if (!user || user.confirmed || user.password !== password) fail(400, 'Check your credentials or sign in if already verified.')
-    if (Date.now() - user.sentAt < 60000) fail(429, 'Wait one minute before resending.')
-    sendLink(user)
+    if (Date.now() - user.sentAt >= 60000) sendLink(user)
+    else if (legacy) fail(429, 'Wait one minute before resending.')
     return [200, { message: 'Confirmation email sent.' }]
   },
   'POST /login': ({ body: { email, password } }) => {
     if (!isEmail(email) || typeof password !== 'string' || !password) fail(422, 'Email and password are required.')
+    limit('login', email)
     const user = users.find(u => u.email === email.toLowerCase()) ?? fail(401, 'Invalid email or password.')
     if (!user.confirmed) fail(403, 'Please confirm your email address before signing in.')
     if (user.password !== password) fail(401, 'Invalid email or password.')
@@ -163,12 +180,12 @@ const publicRoutes = {
   'GET /courses': ({ query }) => {
     const slug = query.get('slug')
     if (slug) {
-      const course = sampleCourses.find(c => c.slug === slug.trim().toLowerCase() || c.id === slug) ?? fail(404, 'Course not found.')
+      const course = sampleCourses.find(c => !c.unpublished && (c.slug === slug.trim().toLowerCase() || c.id === slug)) ?? fail(404, 'Course not found.')
       return [200, { course: content(course, false) }]
     }
     const search = (query.get('search') ?? '').trim().toLowerCase()
     const limit = Number(query.get('limit')) || 100
-    return [200, { courses: sampleCourses.filter(c => [c.title, c.subtitle, c.description].some(text => text.toLowerCase().includes(search))).slice(0, limit).map(mapCourse) }]
+    return [200, { courses: sampleCourses.filter(c => !c.unpublished && [c.title, c.subtitle, c.description].some(text => text.toLowerCase().includes(search))).slice(0, limit).map(mapCourse) }]
   }
 }
 
@@ -185,17 +202,24 @@ const myRoutes = {
   },
   'POST /checkout': ({ user, body: { courseIds, mobile }, origin }) => {
     if (!Array.isArray(courseIds) || !courseIds.length || !courseIds.every(id => typeof id === 'string')) fail(422, 'Select at least one course.')
+    const open = !legacy && orders.find(o => o.userId === user.id && o.status === 'pending' && o.answer !== 'decline' && o.items.some(i => courseIds.includes(i.courseId)))
+    if (open?.answer) fail(409, 'A payment for this course is in progress.', { code: 'payment_in_progress', reference: open.reference })
+    if (open && open.items.length === courseIds.length) return [200, { authorizationUrl: `${origin}/pay/${open.reference}`, reference: open.reference, resumed: true }]
     const reference = `HMA-${randomUUID().replaceAll('-', '').toUpperCase()}`
     const order = startOrder(user, courseIds, reference) ?? fail(409, 'Could not start checkout. Check enrollment, course availability and payment configuration.')
     if (order.status === 'completed') return [200, completedOrder(user, order)]
     order.callback = `${origin}/${mobile === true ? 'mobile-checkout' : 'checkout'}`
     return [201, { authorizationUrl: `${origin}/pay/${reference}`, reference }]
   },
-  'POST /checkout/verify': ({ user, body: { reference } }) => {
+  'POST /checkout/verify': ({ user, body: { reference }, origin }) => {
     if (typeof reference !== 'string' || !reference) fail(422, 'Payment reference required.')
     const order = orders.find(o => o.reference === reference && o.userId === user.id) ?? fail(404, 'Order not found.')
     if (order.status !== 'completed') {
-      if (!order.charged) fail(400, 'Payment does not match this order.')
+      const arrived = order.answer === 'success' || (order.answer === 'transfer' && Date.now() - order.at > transferTime)
+      if (!arrived && legacy) fail(400, 'Payment does not match this order.')
+      if (!arrived && order.answer === 'transfer') return [202, { status: 'pending', code: 'payment_pending', reference }]
+      if (!arrived && order.answer === 'decline') fail(409, 'The payment failed.', { code: 'payment_failed' })
+      if (!arrived) fail(409, 'The payment was not completed.', { code: 'payment_abandoned', authorizationUrl: `${origin}/pay/${reference}` })
       fulfil(user, order)
     }
     return [200, completedOrder(user, order)]
@@ -285,15 +309,16 @@ const html = (title, body) => `<!doctype html><meta charset="utf-8"><meta name="
 
 /** A pretend Paystack page, the page it returns to, the confirmation link and the progress switch. */
 function webPage(url) {
-  const [, reference, answer] = /^\/pay\/(HMA-[0-9A-F]+)(?:\/(success|decline))?$/.exec(url.pathname) ?? []
+  const [, reference, answer] = /^\/pay\/(HMA-[0-9A-F]+)(?:\/(success|decline|transfer))?$/.exec(url.pathname) ?? []
   const order = reference && orders.find(o => o.reference === reference)
   if (order && answer) {
-    order.charged = answer === 'success'
+    Object.assign(order, { answer, at: Date.now() })
     return [302, '', `${order.callback}?trxref=${reference}&reference=${reference}`]
   }
   if (order) return [200, html('Test payment', `<p>No real payment is made. Total: ₦${order.total.toLocaleString('en')}</p>
 <label>Card number<input inputmode="numeric" placeholder="Any value"></label>
-<a href="/pay/${reference}/success">Pay</a><a class="no" href="/pay/${reference}/decline">Decline the card</a>`)]
+<a href="/pay/${reference}/success">Pay</a><a class="no" href="/pay/${reference}/decline">Decline the card</a>
+<a href="/pay/${reference}/transfer">Bank transfer that arrives in 20 seconds</a>`)]
   if (/^\/(?:mobile-)?checkout$/.test(url.pathname)) return [200, html('Return to Hama Academy', '<a href="hamaacademy://checkout">Open app</a>')]
   if (url.pathname === '/verify-email') {
     const user = users.find(u => u.token && u.token === url.searchParams.get('token'))
@@ -304,6 +329,12 @@ function webPage(url) {
   if (url.pathname === '/mock/progress') {
     progressDown = url.searchParams.get('fail') === '1'
     return [200, html(`Saving progress ${progressDown ? 'fails' : 'works'}`, '')]
+  }
+  if (url.pathname === '/mock/unpublish') {
+    // Students who already have the course keep it.
+    const course = sampleCourses.find(c => c.slug === url.searchParams.get('slug'))
+    if (course) course.unpublished = true
+    return [course ? 200 : 404, html(course ? `${course.title} is unpublished` : 'No such course', '')]
   }
   return [404, html('Not found', '')]
 }
@@ -328,10 +359,10 @@ const server = createServer(async (req, res) => {
   } catch (error) {
     if (!(error instanceof HttpError)) console.error(error)
     status = error.status ?? 500
-    payload = { error: error.message }
+    payload = { error: error.message, ...error.details }
   }
   console.log(`${status} ${req.method} ${url.pathname}${url.search}`)
-  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.writeHead(status, { 'Content-Type': 'application/json', ...(status === 429 && payload.retryAfter ? { 'Retry-After': String(payload.retryAfter) } : {}) })
   res.end(payload ? JSON.stringify(payload) : undefined)
 })
 server.listen(port, () => console.log(`Mock Hama API on http://localhost:${port} (Android emulator: http://10.0.2.2:${port})`))
