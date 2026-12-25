@@ -67,8 +67,8 @@ export function AdminCertificates() {
                   </td>
                 </tr>
               ))}
-              {list.length === 0 && (
-                <tr><td colSpan={5} className="px-5 py-10 text-center text-sm text-muted">{t('admin2.empty')}</td></tr>
+              {!failed && list.length === 0 && (
+                <tr><td colSpan={5} className="px-5 py-10 text-center text-sm text-muted">{t(rows ? 'admin2.empty' : 'common.loading')}</td></tr>
               )}
             </tbody>
           </table>
@@ -210,7 +210,12 @@ export function AdminPayments() {
   const methods = Object.entries(data?.byMethod ?? {})
   const hasOrders = data != null
 
-  if (failed) return <LoadError onRetry={load} />
+  if (failed) return (
+    <div className="space-y-6">
+      <h1 className="font-display text-2xl font-bold text-ink">{t('admin2.payments')}</h1>
+      <LoadError onRetry={load} />
+    </div>
+  )
 
   return (
     <div className="space-y-6">
