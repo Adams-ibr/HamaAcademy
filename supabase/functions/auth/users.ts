@@ -19,12 +19,34 @@ async function notAnInstructor(id: string): Promise<Response> {
   return errorResponse(409, 'This account is not an instructor. Manage it under Users.')
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+/** The id in the form the database returns it, or null if it is not a UUID (which the database would refuse). */
+export function uuid(value: unknown): string | null {
+  return typeof value === 'string' && UUID.test(value) ? value.toLowerCase() : null
+}
+
+/** The id at this position of the request path, counted from the end. */
+export function pathId(req: Request, position = -1): string | null {
+  return uuid(new URL(req.url).pathname.split('/').filter(Boolean).at(position))
+}
+
+/** Whether deleting an account failed because it owns courses. */
+export function ownsCourses(error: { code?: string; message: string } | null): boolean {
+  return error?.code === '23503' && error.message.includes('courses_instructor_id_fkey')
+}
+
+/** The search text without control characters; empty means no search. */
+export function searchText(url: URL): string {
+  return (url.searchParams.get('search') ?? '').replace(/\p{Cc}/gu, '').trim().toLowerCase()
+}
+
 /**
  * An ilike pattern matching the text literally. PostgREST turns every * into %,
  * even when escaped, so * matches any one character.
  */
 export function likePattern(raw: string): string {
-  return raw.toWellFormed().replaceAll('\0', '').replace(/[\\%_]/g, '\\$&').replaceAll('*', '_')
+  return raw.toWellFormed().replace(/\p{Cc}/gu, '').replace(/[\\%_]/g, '\\$&').replaceAll('*', '_')
 }
 
 /**
@@ -41,7 +63,7 @@ export async function handleAdminListUsers(req: Request): Promise<Response> {
   if (guard instanceof Response) return guard
 
   const url = new URL(req.url)
-  const search = (url.searchParams.get('search') ?? '').trim().toLowerCase()
+  const search = searchText(url)
   const role = url.searchParams.get('role') ?? 'all'
   const status = url.searchParams.get('status') ?? 'all'
   const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
@@ -109,9 +131,8 @@ export async function handleAdminUpdateUser(req: Request): Promise<Response> {
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').pop() ?? ''
-  if (!id) return errorResponse(422, 'User id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'User not found.')
 
   const target = await getProfile(id)
   if (!target) return errorResponse(404, 'User not found.')
@@ -131,11 +152,10 @@ export async function handleAdminUpdateUser(req: Request): Promise<Response> {
   if (body.title !== undefined && typeof body.title === 'string') patch.title = body.title || null
   if (body.bio !== undefined && typeof body.bio === 'string') patch.bio = body.bio || null
 
-  // Compare the stored id: the one in the URL may differ in case and still match the row.
-  if (target.id === guard.profile.id && patch.is_active === false) {
+  if (id === guard.profile.id && patch.is_active === false) {
     return errorResponse(400, 'You cannot suspend your own account.')
   }
-  if (target.id === guard.profile.id && patch.role !== undefined && patch.role !== 'admin') {
+  if (id === guard.profile.id && patch.role !== undefined && patch.role !== 'admin') {
     return errorResponse(400, 'You cannot demote your own admin role.')
   }
 
@@ -153,18 +173,17 @@ export async function handleAdminDeleteUser(req: Request): Promise<Response> {
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').pop() ?? ''
-  if (!id) return errorResponse(422, 'User id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'User not found.')
 
   const target = await getProfile(id)
   if (!target) return errorResponse(404, 'User not found.')
 
-  if (target.id === guard.profile.id) return errorResponse(400, 'You cannot delete your own account.')
+  if (id === guard.profile.id) return errorResponse(400, 'You cannot delete your own account.')
 
   const { error } = await supabase.from('profiles').delete().eq('id', id)
   if (error?.code === 'PT409') return errorResponse(409, LAST_ADMIN)
-  if (error?.code === '23503' && error.message.includes('courses_instructor_id_fkey')) {
+  if (ownsCourses(error)) {
     return json({ error: 'This user owns courses. Reassign their courses first.', code: 'USER_OWNS_COURSES' }, 409)
   }
   if (error) return failure(500, 'USER_DELETE_FAILED', 'Failed to delete user.', error)
@@ -194,7 +213,7 @@ export async function handleAdminListInstructorsDetailed(req: Request): Promise<
   if (guard instanceof Response) return guard
 
   const url = new URL(req.url)
-  const search = (url.searchParams.get('search') ?? '').trim().toLowerCase()
+  const search = searchText(url)
   const status = url.searchParams.get('status') ?? 'all'
 
   let query = supabase
@@ -326,9 +345,8 @@ export async function handleAdminUpdateInstructor(req: Request): Promise<Respons
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').filter(Boolean).at(-1) ?? ''
-  if (!id) return errorResponse(422, 'Instructor id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'Instructor not found.')
 
   const body = await readBody(req)
   const patch: Record<string, unknown> = {}
@@ -362,13 +380,18 @@ export async function handleAdminDeleteInstructor(req: Request): Promise<Respons
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').filter(Boolean).at(-1) ?? ''
-  if (!id) return errorResponse(422, 'Instructor id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'Instructor not found.')
 
-  // Demote to student rather than deleting to preserve course history. The
-  // courses keep their owner and status; deactivating revokes every session
-  // (invalidate_credentials trigger).
+  const target = await getProfile(id)
+  if (target?.role !== 'instructor') return await notAnInstructor(id)
+  const { data: owned } = await supabase.from('courses').select('id').eq('instructor_id', id).limit(1).throwOnError()
+  if (owned.length) {
+    return json({ error: 'This instructor owns courses. Reassign their courses first.', code: 'USER_OWNS_COURSES' }, 409)
+  }
+
+  // Demote to student rather than deleting, to keep the account's history.
+  // Deactivating revokes every session (invalidate_credentials trigger).
   const { data, error } = await supabase
     .from('profiles')
     .update({ role: 'student', is_active: false })

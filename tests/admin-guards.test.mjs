@@ -17,6 +17,13 @@ test('the last admin able to sign in cannot be demoted, suspended or deleted', a
   await db.exec('set role service_role')
   const refused = { code: 'PT409' }
   await assert.rejects(all("update profiles set role='student' where role='admin'"), refused, 'both at once')
+  for (const level of ['repeatable read', 'serializable']) {
+    await db.exec(`begin isolation level ${level}`)
+    await assert.rejects(one('delete from profiles where id=$1', [second]), { code: '0A000' }, level)
+    await db.exec(`rollback; begin isolation level ${level}`)
+    await one("update profiles set name='Same role', role=role where id=$1", [second])
+    await db.exec('commit')
+  }
   await one("update profiles set role='student' where id=$1", [second])
   for (const change of ["update profiles set role='support' where id=$1", 'update profiles set is_active=false where id=$1', 'delete from profiles where id=$1']) {
     await assert.rejects(one(change, [first]), refused, change)

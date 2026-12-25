@@ -5,13 +5,18 @@ begin;
 
 -- The academy always keeps an admin who can sign in. The last one can be neither
 -- demoted, suspended nor deleted. Two admins acting on each other touch different
--- rows, so changes are serialized: the second waits here, and its check (a new
--- statement, hence a fresh snapshot) sees what the first one committed.
+-- rows, so changes are serialized: the second waits here and then checks again.
+-- That check sees what the first one committed only under READ COMMITTED (the
+-- default, and what the API uses), where each statement takes a new snapshot.
+-- Stricter levels keep the snapshot from before the wait, so they are refused.
 create or replace function public.keep_an_active_admin() returns trigger language plpgsql
 set search_path = public, pg_temp as $$
 begin
   if old.role='admin' and old.is_active and old.email_confirmed
     and (tg_op='DELETE' or not (new.role='admin' and new.is_active and new.email_confirmed)) then
+    if current_setting('transaction_isolation') in ('repeatable read','serializable') then
+      raise exception 'Removing an admin requires READ COMMITTED isolation' using errcode='0A000';
+    end if;
     perform pg_advisory_xact_lock(hashtextextended('active-admins',0));
     if not exists(select from profiles where id<>old.id and role='admin' and is_active and email_confirmed) then
       raise exception 'The last active admin must remain' using errcode='PT409';

@@ -1,12 +1,14 @@
 import { requireAdmin, requireUser } from './identity.ts'
 import { SUPABASE_URL, corsHeaders, errorResponse, failure, json, readBody, supabase } from './runtime.ts'
 import { authorCourseStatus, publicPreview } from './rules.ts'
-import { likePattern, searchFilter } from './users.ts'
+import { likePattern, pathId, searchFilter, searchText, uuid } from './users.ts'
 
-export async function handleCourseMediaUpload(req: Request, courseId: string): Promise<Response> {
+export async function handleCourseMediaUpload(req: Request, requestedId: string): Promise<Response> {
   const guard = await requireUser(req)
   if (guard instanceof Response) return guard
   if (!['admin', 'instructor'].includes(guard.profile.role)) return errorResponse(403, 'Only course authors can upload lesson media.')
+  const courseId = uuid(requestedId)
+  if (!courseId) return errorResponse(404, 'Course not found.')
   const { data: course } = await supabase.from('courses').select('id,instructor_id').eq('id', courseId).maybeSingle()
   if (!course) return errorResponse(404, 'Course not found.')
   if (guard.profile.role !== 'admin' && course.instructor_id !== guard.profile.id) return errorResponse(403, 'You cannot upload media to this course.')
@@ -137,7 +139,7 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
   if (guard instanceof Response) return guard
 
   const url = new URL(req.url)
-  const search = (url.searchParams.get('search') ?? '').trim().toLowerCase()
+  const search = searchText(url)
   const status = url.searchParams.get('status') ?? 'all'
   const category = url.searchParams.get('category') ?? 'all'
   const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
@@ -149,7 +151,7 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
     .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)', { count: 'exact' })
   if (search) query = query.or(searchFilter(['title', 'slug'], search))
   if (status !== 'all') query = query.eq('status', status)
-  if (category !== 'all') query = query.eq('category_id', category)
+  if (category !== 'all') query = query.eq('category_id', uuid(category) ?? NO_ID)
 
   const { data, count, error } = await query
     .order('created_at', { ascending: false })
@@ -163,13 +165,15 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
   return json({ courses, total: count ?? rows.length, page, perPage, hasMore: (count ?? 0) > offset + rows.length })
 }
 
+const NO_ID = '00000000-0000-0000-0000-000000000000' // matches no row
 const INVALID_OWNER = 'Choose an active instructor or admin as the course owner.'
 
 /** Whether an admin may give a course to this account: it must be able to sign in and edit it. */
-async function validOwner(id: string): Promise<boolean> {
+async function validOwner(owner: string): Promise<boolean> {
+  const id = uuid(owner)
+  if (!id) return false
   const { data, error } = await supabase.from('profiles').select('id').eq('id', id)
     .in('role', ['instructor', 'admin']).eq('is_active', true).eq('email_confirmed', true).maybeSingle()
-  if (error?.code === '22P02') return false // not a uuid
   if (error) throw error
   return !!data
 }
@@ -183,6 +187,7 @@ export async function handleAdminCreateCourse(req: Request): Promise<Response> {
 
   if (typeof title !== 'string' || !title.trim()) return errorResponse(422, 'Title is required.')
   if (typeof categoryId !== 'string' || !categoryId) return errorResponse(422, 'A category is required.')
+  if (!uuid(categoryId)) return errorResponse(422, 'Category does not exist.')
   if (typeof instructorId !== 'string' || !instructorId) return errorResponse(422, 'An instructor is required.')
   if (!await validOwner(instructorId)) return errorResponse(422, INVALID_OWNER)
 
@@ -229,9 +234,8 @@ export async function handleAdminUpdateCourse(req: Request): Promise<Response> {
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').pop() ?? ''
-  if (!id) return errorResponse(422, 'Course id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'Course not found.')
 
   const { data: existing } = await supabase.from('courses').select('id, instructor_id').eq('id', id).single()
   if (!existing) return errorResponse(404, 'Course not found.')
@@ -246,7 +250,10 @@ export async function handleAdminUpdateCourse(req: Request): Promise<Response> {
   if (body.subtitle !== undefined && typeof body.subtitle === 'string') patch.subtitle = body.subtitle
   if (body.description !== undefined && typeof body.description === 'string') patch.description = body.description
   if (body.longDescription !== undefined && typeof body.longDescription === 'string') patch.long_description = body.longDescription
-  if (body.categoryId !== undefined && typeof body.categoryId === 'string' && body.categoryId) patch.category_id = body.categoryId
+  if (typeof body.categoryId === 'string' && body.categoryId) {
+    if (!uuid(body.categoryId)) return errorResponse(422, 'Category does not exist.')
+    patch.category_id = body.categoryId
+  }
   if (typeof body.instructorId === 'string' && body.instructorId) {
     // Sending back the current owner is not a reassignment, even if that account is now suspended.
     if (body.instructorId.toLowerCase() !== existing.instructor_id && !await validOwner(body.instructorId)) {
@@ -288,9 +295,8 @@ export async function handleAdminDeleteCourse(req: Request): Promise<Response> {
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').pop() ?? ''
-  if (!id) return errorResponse(422, 'Course id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'Course not found.')
 
   const { data: existing } = await supabase.from('courses').select('id').eq('id', id).single()
   if (!existing) return errorResponse(404, 'Course not found.')
@@ -467,9 +473,8 @@ export async function handleAdminGetCourseFull(req: Request): Promise<Response> 
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').filter(Boolean).at(-2) ?? ''
-  if (!id) return errorResponse(422, 'Course id is required.')
+  const id = pathId(req, -2)
+  if (!id) return errorResponse(404, 'Course not found.')
 
   const content = await loadCourseContent(id, 'author')
   if (!content) return errorResponse(404, 'Course not found.')
@@ -477,9 +482,8 @@ export async function handleAdminGetCourseFull(req: Request): Promise<Response> 
 }
 
 export async function handleGetCourseFull(req: Request): Promise<Response> {
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').filter(Boolean).at(-2) ?? ''
-  if (!id) return errorResponse(422, 'Course id is required.')
+  const id = pathId(req, -2)
+  if (!id) return errorResponse(404, 'Course not found.')
 
   const guard = await requireUser(req)
   if (guard instanceof Response) return guard
@@ -499,7 +503,7 @@ export async function handleListCourses(req: Request): Promise<Response> {
   const url = new URL(req.url)
   const slug = url.searchParams.get('slug')
   const category = url.searchParams.get('category') ?? 'all'
-  const search = (url.searchParams.get('search') ?? '').trim().toLowerCase()
+  const search = searchText(url)
   const featured = url.searchParams.get('featured') === 'true'
   const trending = url.searchParams.get('trending') === 'true'
   const limitParam = parseInt(url.searchParams.get('limit') ?? '100', 10)
@@ -540,10 +544,10 @@ export async function handleListCourses(req: Request): Promise<Response> {
     query = query.eq('category_id', data.id)
   }
   const instructor = url.searchParams.get('instructor')
-  if (instructor) query = query.eq('instructor_id', instructor)
-  const pathId = url.searchParams.get('path')
-  if (pathId) {
-    const { data } = await supabase.from('learning_path_courses').select('course_id').eq('path_id', pathId).throwOnError()
+  if (instructor) query = query.eq('instructor_id', uuid(instructor) ?? NO_ID)
+  const learningPath = url.searchParams.get('path')
+  if (learningPath) {
+    const { data } = await supabase.from('learning_path_courses').select('course_id').eq('path_id', uuid(learningPath) ?? NO_ID).throwOnError()
     if (!data.length) return json({ courses: [] })
     query = query.in('id', data.map(c => c.course_id))
   }
@@ -575,10 +579,9 @@ export async function handleMyCourses(req: Request): Promise<Response> {
 
 // Shared implementation used by both admin and instructor endpoints
 async function saveCourseContent(req: Request, guard: { profile: { id: string; role: string } }): Promise<Response> {
-  const url = new URL(req.url)
   // Path may be /admin/courses/:id/content or /me/courses/:id/content
-  const id = url.pathname.split('/').filter(Boolean).at(-2) ?? ''
-  if (!id) return errorResponse(422, 'Course id is required.')
+  const id = pathId(req, -2)
+  if (!id) return errorResponse(404, 'Course not found.')
 
   const { data: existing } = await supabase.from('courses').select('id, instructor_id').eq('id', id).single()
   if (!existing) return errorResponse(404, 'Course not found.')
@@ -598,7 +601,10 @@ async function saveCourseContent(req: Request, guard: { profile: { id: string; r
   if (body.subtitle !== undefined && typeof body.subtitle === 'string') patch.subtitle = body.subtitle
   if (body.description !== undefined && typeof body.description === 'string') patch.description = body.description
   if (body.longDescription !== undefined && typeof body.longDescription === 'string') patch.long_description = body.longDescription
-  if (body.categoryId !== undefined && typeof body.categoryId === 'string' && body.categoryId) patch.category_id = body.categoryId
+  if (typeof body.categoryId === 'string' && body.categoryId) {
+    if (!uuid(body.categoryId)) return errorResponse(422, 'Category does not exist.')
+    patch.category_id = body.categoryId
+  }
   if (body.level !== undefined) {
     if (!COURSE_LEVELS.includes(body.level as string)) return errorResponse(422, 'Level must be Beginner, Intermediate or Advanced.')
     patch.level = body.level
@@ -656,8 +662,10 @@ export async function handleTeachingStatus(req: Request): Promise<Response> {
   const guard = await requireUser(req)
   if (guard instanceof Response) return guard
   if (!['instructor', 'admin'].includes(guard.profile.role)) return errorResponse(403, 'Instructor required.')
-  const { id, status } = await readBody(req)
-  if (typeof id !== 'string' || (status !== 'draft' && status !== 'pending')) return errorResponse(422, 'Invalid status.')
+  const { id: requestedId, status } = await readBody(req)
+  if (typeof requestedId !== 'string' || (status !== 'draft' && status !== 'pending')) return errorResponse(422, 'Invalid status.')
+  const id = uuid(requestedId)
+  if (!id) return errorResponse(404, 'Course not found.')
   const { data: course } = await supabase.from('courses').select('status').eq('id', id)
     .eq('instructor_id', guard.profile.id).maybeSingle().throwOnError()
   if (!course) return errorResponse(404, 'Course not found.')
@@ -682,6 +690,7 @@ export async function handleInstructorCreateCourse(req: Request): Promise<Respon
 
   if (typeof title !== 'string' || !title.trim()) return errorResponse(422, 'Title is required.')
   if (typeof categoryId !== 'string' || !categoryId) return errorResponse(422, 'A category is required.')
+  if (!uuid(categoryId)) return errorResponse(422, 'Category does not exist.')
 
   const level = (body.level as string) ?? 'Beginner'
   if (!COURSE_LEVELS.includes(level)) return errorResponse(422, 'Level must be Beginner, Intermediate or Advanced.')
@@ -725,9 +734,8 @@ export async function handleInstructorGetCourseFull(req: Request): Promise<Respo
   const guard = await requireUser(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').filter(Boolean).at(-2) ?? ''
-  if (!id) return errorResponse(422, 'Course id is required.')
+  const id = pathId(req, -2)
+  if (!id) return errorResponse(404, 'Course not found.')
 
   const { data: course } = await supabase.from('courses').select('id, instructor_id').eq('id', id).single()
   if (!course) return errorResponse(404, 'Course not found.')

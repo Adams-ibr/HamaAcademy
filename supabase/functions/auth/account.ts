@@ -17,6 +17,7 @@ import {
   verifyPassword
 } from './identity.ts'
 import { clearMailCooldown, emailLinkWithCooldown } from './email.ts'
+import { ownsCourses } from './users.ts'
 
 const LOGIN_WINDOW_S = 15 * 60
 const LOGIN_FAILURES = 10
@@ -211,6 +212,11 @@ export async function handleDeleteAccount(req: Request): Promise<Response> {
   const { error } = await supabase.from('profiles').delete().eq('id', user.id)
   // keep_an_active_admin trigger
   if (error?.code === 'PT409') return errorResponse(409, 'You are the last active admin. Make someone else an admin first.')
+  if (ownsCourses(error)) {
+    return json({
+      error: 'You still own courses. Contact an admin to reassign them, then delete your account.', code: 'USER_OWNS_COURSES'
+    }, 409)
+  }
   if (error) return failure(400, 'ACCOUNT_DELETE_FAILED', 'Could not delete your account. Contact support if this continues.', error)
 
   return new Response(null, { status: 204, headers: corsHeaders })

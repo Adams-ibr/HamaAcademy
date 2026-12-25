@@ -490,12 +490,14 @@ test('the instructor routes act only on instructors', async () => {
   await call('PATCH', `/admin/courses/${course}`, { status: 'published' }, admin)
   equal((await call('PATCH', path, {}, admin)).status, 422, 'nothing to update')
   equal((await call('PATCH', path, { title: 'Dr' }, admin)).body.instructor.title, 'Dr', 'edit')
+  const kept = await call('DELETE', path, undefined, admin)
+  equal([kept.status, kept.body.code, (await profile(leaving.email)).role, (await call('GET', '/me', undefined, leaving)).status],
+    [409, 'USER_OWNS_COURSES', 'instructor', 200], 'still owns a course')
+  equal((await call('PATCH', `/admin/courses/${course}`, { instructorId: teacher.id }, admin)).status, 200, 'reassign')
   const removed = await call('DELETE', path, undefined, admin)
   equal([removed.status, removed.body.profile.role, removed.body.profile.isActive], [200, 'student', false], 'removed')
   equal((await call('GET', '/me', undefined, leaving)).status, 401, 'signed out')
   equal((await rows('select is_revoked from user_sessions where user_id=$1', [leaving.id]))[0].is_revoked, true, 'session revoked')
-  equal((await rows('select instructor_id, status from courses where id=$1', [course]))[0],
-    { instructor_id: leaving.id, status: 'published' }, 'courses are left as they were')
   equal((await call('DELETE', path, undefined, admin)).status, 409, 'twice')
 })
 
@@ -656,4 +658,50 @@ test('course searches and slugs are taken literally', async () => {
   equal([await open(`${mark}%`), await open(`${mark}*`), await open(`${mark}_Open`)], [404, 404, 404], 'no wildcards')
   const listed = async (search: string) => (await call('GET', `/courses?search=${encodeURIComponent(search)}`)).body.courses.map((c: Row) => c.title)
   equal([await listed(`${mark} plain`), await listed('nobody,status.eq.published'), await listed('%')], [[titles[3]], [], []], 'public search')
+})
+
+test('an instructor who owns courses is told how to delete the account', async () => {
+  const owner = await person('instructor')
+  const { id } = await newCourse(owner.token)
+  const r = await call('DELETE', '/account', undefined, owner)
+  equal([r.status, r.body.code, /admin/.test(r.body.error), !!await profile(owner.email)], [409, 'USER_OWNS_COURSES', true, true], 'refused')
+  await call('PATCH', `/admin/courses/${id}`, { instructorId: teacher.id }, admin)
+  equal((await call('DELETE', '/account', undefined, owner)).status, 204, 'after reassignment')
+})
+
+test('malformed ids are not found, and ids work in any case', async () => {
+  const p = await person('instructor')
+  const { id } = await newCourse(teacher.token)
+  for (const bad of ['junk', `%20${p.id}`, '%00', `{${p.id}}`, `%7B${p.id}%7D`, p.id.replaceAll('-', ''), `${p.id}x`]) {
+    const statuses = []
+    for (const route of ['/admin/users', '/admin/instructors', '/admin/courses']) {
+      statuses.push((await call('PATCH', `${route}/${bad}`, { name: 'X', title: 'X' }, admin)).status, (await call('DELETE', `${route}/${bad}`, undefined, admin)).status)
+    }
+    for (const route of ['/admin/courses', '/me/courses', '/courses']) statuses.push((await call('GET', `${route}/${bad}/full`, undefined, admin)).status)
+    for (const route of ['/admin/courses', '/me/courses']) statuses.push((await call('PUT', `${route}/${bad}/content`, content(), admin)).status)
+    statuses.push((await call('POST', '/me/teaching/status', { id: decodeURIComponent(bad), status: 'draft' }, teacher)).status)
+    statuses.push((await call('POST', `/courses/media?courseId=${bad}`, undefined, teacher)).status)
+    equal(statuses, Array(13).fill(404), bad)
+  }
+  equal((await profile(p.email)).name, 'instructor', 'untouched')
+  for (const query of ['instructor=junk', 'path=junk']) equal(await call('GET', `/courses?${query}`), { status: 200, body: { courses: [] }, retry: 0 }, query)
+  const list = await call('GET', '/admin/courses?category=junk', undefined, admin)
+  equal([list.status, list.body.courses, list.body.total], [200, [], 0], 'category filter')
+  const course = { title: 'T', categoryId: 'junk', instructorId: teacher.id }
+  equal([(await call('POST', '/admin/courses', course, admin)).status, (await call('POST', '/me/courses', course, teacher)).status,
+    (await call('PATCH', `/admin/courses/${id}`, course, admin)).status], [422, 422, 422], 'category in a body')
+
+  equal((await call('PATCH', `/admin/users/${p.id.toUpperCase()}`, { name: 'A' }, admin)).body.user.name, 'A', 'user')
+  equal((await call('PATCH', `/admin/instructors/${p.id.toUpperCase()}`, { name: 'B' }, admin)).body.instructor.name, 'B', 'instructor')
+  equal((await call('GET', `/me/courses/${id.toUpperCase()}/full`, undefined, teacher)).body.course.id, id, 'course')
+})
+
+test('control characters are dropped from a search', async () => {
+  const name = `Nul ${crypto.randomUUID()}`
+  await person('instructor', { name })
+  for (const [route, list] of [['/admin/users?perPage=100', 'users'], ['/admin/instructors/detailed?', 'instructors'], ['/admin/courses?perPage=100', 'courses'], ['/courses?', 'courses']]) {
+    const find = async (search: string) => (await call('GET', `${route}&search=${encodeURIComponent(search)}`, undefined, admin)).body[list].map((r: Row) => r.id)
+    for (const blank of ['\0', '\x01\x02', ' \x7f ']) equal(await find(blank), await find(''), `${route} ${JSON.stringify(blank)}: no search`)
+    if (list !== 'courses') equal((await find(name.replace('Nul', 'N\0u\x01l'))).length, 1, `${route} inside`)
+  }
 })

@@ -21,11 +21,11 @@ function start(text) {
   return new Promise(resolve => child.on('close', code => resolve({ code, err })))
 }
 // Both changes are made before either commits. Returns how many admins are left.
-async function race(change) {
+async function race(change, begin = 'begin') {
   sql(`insert into profiles(id,name,email,role,email_confirmed)
     values('${a}','A','a@x.co','admin',true),('${b}','B','b@x.co','admin',true)
     on conflict(id) do update set role='admin',is_active=true;`)
-  const run = id => start(`begin; ${change(id)}; select pg_sleep(1.5); commit;`)
+  const run = id => start(`${begin}; ${change(id)}; select pg_sleep(1.5); commit;`)
   const results = await Promise.all([run(a), run(b)])
   return { results, left: Number(sql("select count(*) from profiles where role='admin' and is_active")) }
 }
@@ -56,6 +56,10 @@ try {
     assert.match(results.find(r => r.code !== 0).err, /PT409/, label)
     console.log(`ok - ${label}: exactly one of two succeeds`)
   }
+  const strict = await race(changes.demote, 'begin isolation level repeatable read')
+  assert.equal(strict.left, 2, 'repeatable read')
+  for (const r of strict.results) assert.match(r.err, /0A000/, 'repeatable read')
+  console.log('ok - repeatable read is refused')
 } finally {
   try { docker(['rm', '-f', name]) } catch { /* never started */ }
 }
