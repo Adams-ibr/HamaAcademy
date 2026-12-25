@@ -5,7 +5,7 @@ import { CourseLine } from './Catalogue'
 import { date, t } from './i18n'
 import { minutes } from './media'
 import type { Go } from './navigation'
-import { type Answers, type AnswerStore, attemptOver, DraftSync, endedResult, finishAttempt, secondsLeft } from './quiz'
+import { type Answers, type AnswerStore, attemptOver, DraftSync, endedResult, finishAttempt, secondsLeft, timeoutNote } from './quiz'
 import { Button, Empty, Failed, Field, openExternal, s, Status, useLeaveGuard, useResource } from './ui'
 
 export function Library({ api, go }: { api: Client; go: Go }) {
@@ -50,6 +50,8 @@ export function Certificates({ api, student }: { api: Client; student: string })
 type Assessment = {
   id: string; title: string; courseTitle: string; timeLimit: number; passingScore: number
   attemptCount: number; retakeLimit: number; bestScore: number | null; passed: boolean; awaitingReview?: boolean
+  /** The last attempt ran out before it was handed in. */
+  timedOut?: { score: number | null; scored: boolean } | null
   /** The attempt in progress. It is not part of attemptCount. */
   attempt?: { id: string; remainingSeconds: number | null; /** The draft on the server, when starting. */ answers?: Answers } | null
 }
@@ -67,14 +69,14 @@ export function Assessments({ api, go }: { api: Client; go: Go }) {
         t('quiz.attempts', { used: a.attemptCount, limit: a.retakeLimit })].join(' · ')}</Text>
       {a.bestScore != null && <Text style={s.text}>{t('quiz.best', { score: a.bestScore })}</Text>}
       {a.awaitingReview && <Text style={s.text}>{t('quiz.awaiting')}</Text>}
-      <Button label={t(a.passed ? 'quiz.passed' : a.attempt ? 'quiz.resume' : 'quiz.start')} disabled={a.passed || a.awaitingReview || a.attemptCount >= a.retakeLimit} onPress={() => go({ name: 'Quiz', id: a.id, attempt: a.attempt?.id })} />
+      <Button label={t(a.passed ? 'quiz.passed' : a.attempt ? 'quiz.resume' : 'quiz.start')} disabled={a.passed || a.awaitingReview || a.attemptCount >= a.retakeLimit} onPress={() => go({ name: 'Quiz', id: a.id })} />
     </View>)}
   </>
 }
 
 type Running = { id: string; questions: Question[]; /** By this phone's clock. */ deadline?: number }
 
-export function Attempt({ api, id, known, exit, store }: { api: Client; id: string; /** One that was running in the list. */ known?: string; exit: () => void; store?: AnswerStore }) {
+export function Attempt({ api, id, exit, store }: { api: Client; id: string; exit: () => void; store?: AnswerStore }) {
   const path = `me/assessments/${id}`
   const info = useResource<{ assessment: Assessment }>(api, path)
   const item = info.data?.assessment
@@ -123,13 +125,12 @@ export function Attempt({ api, id, known, exit, store }: { api: Client; id: stri
       else setError(over ? t(over) : (e as Error).message)
     } finally { setBusy(false) }
   }
-  // The clock is running, so go straight back to the questions. An attempt that ended meanwhile answers with its result.
+  // The clock is running, so go straight back to the questions.
   const resumed = useRef(false)
   useEffect(() => {
     if (!item || resumed.current) return
     resumed.current = true
-    const attempt = item.attempt?.id ?? known
-    if (attempt) void begin(attempt)
+    if (item.attempt) void begin(item.attempt.id)
   }, [item])
   /** With `auto` nobody pressed the button: the time is up, or another device ended the attempt. */
   const submit = async (auto = false) => {
@@ -175,6 +176,7 @@ export function Attempt({ api, id, known, exit, store }: { api: Client; id: stri
   useEffect(() => {
     if (running && remaining === 0 && !result) void latestSubmit.current(true)
   }, [running, remaining === 0, result])
+  const note = item && timeoutNote(item)
   const answered = Object.values(answers).some(value => value.length)
   useLeaveGuard(answered && !!running && !result && {
     title: t('quiz.leaveTitle'), message: t('quiz.leaveText'), leave: t('common.leave'), stay: t('quiz.stay')
@@ -182,8 +184,8 @@ export function Attempt({ api, id, known, exit, store }: { api: Client; id: stri
   if (result) return <ScrollView contentContainerStyle={s.body}>
     <Text accessibilityRole="header" style={s.hero}>{result.awaitingReview ? t('quiz.awaiting') : `${t(result.passed ? 'quiz.passed' : 'quiz.notPassed')} · ${result.score}%`}</Text>
     {result.fromDraft && <Text style={s.text}>{t('quiz.fromDraft')}</Text>}
-    <Text style={s.text}>{result.awaitingReview ? t('quiz.awaitingText') : t('quiz.correct', { correct: result.correct, total: result.total })}</Text>
-    {!result.awaitingReview && running?.questions.some(q => q.type === 'essay') && <Text style={s.text}>{t('quiz.essay')}</Text>}
+    <Text style={s.text}>{result.awaitingReview ? t('quiz.awaitingText') : result.total ? t('quiz.correct', { correct: result.correct, total: result.total }) : t('quiz.blank')}</Text>
+    {!result.awaitingReview && !!result.total && running?.questions.some(q => q.type === 'essay') && <Text style={s.text}>{t('quiz.essay')}</Text>}
     <Button label={t('quiz.back')} onPress={exit} />
   </ScrollView>
   if (!running) return <ScrollView contentContainerStyle={s.body}>
@@ -195,7 +197,8 @@ export function Attempt({ api, id, known, exit, store }: { api: Client; id: stri
         t('quiz.attempts', { used: item.attemptCount, limit: item.retakeLimit })].join(' · ')}</Text>
       {item.bestScore != null && <Text style={s.text}>{t('quiz.best', { score: item.bestScore })}</Text>}
       {item.timeLimit > 0 && !item.attempt && item.attemptCount < item.retakeLimit && <Text style={s.text}>{t('quiz.clockNote')}</Text>}
-      <Failed error={error} />
+      {error ? <Failed error={error} /> : !!note &&
+        <Text style={s.text}>{t(note)}{item.timedOut?.score != null && ` ${t('quiz.scored', { score: item.timedOut.score })}`}</Text>}
       {(item.attempt || item.attemptCount < item.retakeLimit) &&
         <Button label={t(busy ? 'common.wait' : item.attempt ? 'quiz.resume' : 'quiz.start')} disabled={busy} onPress={() => begin(item.attempt?.id)} />}
     </>}

@@ -242,6 +242,8 @@ export const en = {
   'quiz.passed': 'Passed',
   'quiz.notPassed': 'Not passed',
   'quiz.correct': '{correct} of {total} correct',
+  'quiz.blank': 'You did not write an answer, so there is nothing to review.',
+  'quiz.scored': 'You scored {score}%.',
   'quiz.back': 'Back to assessments',
   'quiz.true': 'True',
   'quiz.false': 'False',

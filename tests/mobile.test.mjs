@@ -9,7 +9,7 @@ import { date, dateTime, known, language, pickLanguage, setLanguage, subscribeLa
 import { en } from '../mobile-app/src/locales/en.ts'
 import { ha } from '../mobile-app/src/locales/ha.ts'
 import { ProgressStore } from '../mobile-app/src/progress.ts'
-import { AnswerStore, attemptOver, secondsLeft } from '../mobile-app/src/quiz.ts'
+import { AnswerStore, attemptOver, secondsLeft, timeoutNote } from '../mobile-app/src/quiz.ts'
 
 /** Runs one test in English. The app starts in Hausa. */
 const inEnglish = t => { setLanguage('en'); t.after(() => setLanguage('ha')) }
@@ -683,6 +683,13 @@ test('mobile gives up only an attempt that the server has closed', async t => {
   assert.deepEqual(seen, ['quiz.expired', 'quiz.over', 'quiz.over', undefined])
   assert.equal(attemptOver(new RequestError(0, { key: 'network.offline' })), undefined)
   assert.deepEqual([secondsLeft(61000, 0), secondsLeft(1, 0), secondsLeft(0, 5000)], [61, 1, 0])
+})
+
+test('mobile tells of an attempt that ran out, until the next one starts', () => {
+  assert.equal(timeoutNote({ timedOut: { score: 50, scored: true }, attempt: null }), 'quiz.fromDraft')
+  assert.equal(timeoutNote({ timedOut: { score: null, scored: false }, attempt: null }), 'quiz.expired')
+  assert.equal(timeoutNote({ timedOut: { score: 50, scored: true }, attempt: { id: 'next' } }), undefined)
+  assert.deepEqual([timeoutNote({ timedOut: null }), timeoutNote({})], [undefined, undefined])
 })
 
 test('mobile catalogue pages join without repeats and stop at the end', () => {

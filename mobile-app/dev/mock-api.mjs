@@ -161,11 +161,13 @@ const askQuestions = item => item.questions.map(q => ({
 }))
 const mapAssessment = ({ course, item, mine }) => ({ id: item.id, courseId: course.id, courseTitle: course.title, courseSlug: course.slug,
   title: item.title, description: item.description, timeLimit: item.timeLimit, passingScore: item.passingScore, retakeLimit: item.retakeLimit, ...standing(mine) })
+const timedOut = last => last && (last.status === 'expired' || last.result?.fromDraft) ?
+  { score: last.status === 'expired' || last.needsReview ? null : last.score, scored: last.status !== 'expired' } : null
 /** assessments.ts summary */
 function standing(mine) {
   const open = running(mine), done = mine.filter(t => t !== open)
   const best = done.filter(t => !t.needsReview).sort((a, b) => b.score - a.score)[0], passed = done.some(t => t.passed)
-  return { attemptCount: done.length, bestScore: best?.score ?? null, passed, awaitingReview: !passed && done.some(t => t.needsReview), lastAttemptAt: best?.at ?? null,
+  return { attemptCount: done.length, bestScore: best?.score ?? null, passed, awaitingReview: !passed && done.some(t => t.needsReview), lastAttemptAt: best?.at ?? null, timedOut: timedOut(done.at(-1)),
     attempt: open ? { id: open.id, startedAt: open.at, deadline: open.deadline && new Date(open.deadline).toISOString(),
       remainingSeconds: open.deadline && Math.max(0, Math.ceil((open.deadline - Date.now()) / 1000)) } : null }
 }

@@ -46,6 +46,13 @@ export function attemptOver(error: unknown) {
   if (code === 'attempt_expired') return 'quiz.expired' as const
   return ['attempts_used', 'attempt_not_started', 'attempt_submitted'].includes(code as string) ? 'quiz.over' as const : undefined
 }
+/**
+ * The wording for a last attempt whose time ran out before it was handed in. The learner may not have heard of it yet.
+ * Undefined while another one is running, and from a server that does not say.
+ */
+export function timeoutNote({ timedOut, attempt }: { timedOut?: { scored: boolean } | null; attempt?: object | null }) {
+  return !timedOut || attempt ? undefined : timedOut.scored ? 'quiz.fromDraft' as const : 'quiz.expired' as const
+}
 /** The stored result of an attempt that has ended, if it was scored. */
 export const endedResult = <Result>(error: unknown) => (error as { details?: { result?: Result } } | undefined)?.details?.result
 

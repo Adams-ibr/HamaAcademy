@@ -209,7 +209,7 @@ function Academy() {
     switch (to.name) {
       case 'Contents': return <Contents api={api} go={go} id={to.id} force={force} />
       case 'Lesson': return <LessonScreen api={api} go={go} id={to.id} lesson={to.lesson} force={force} />
-      case 'Quiz': return <Attempt api={api} id={to.id} known={to.attempt} exit={back} store={answers} />
+      case 'Quiz': return <Attempt api={api} id={to.id} exit={back} store={answers} />
       case 'Checkout': return <Checkout api={api} ids={to.ids} userId={session.user.id} go={go} back={back} paid={ids => dispatch({
         type: 'reset', tab: 'Learning', routes: ids.length === 1 ? [{ name: 'Contents', id: ids[0] }] : [],
         notice: t('pay.confirmed')

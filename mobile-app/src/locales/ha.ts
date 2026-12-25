@@ -245,6 +245,8 @@ export const ha: Record<Key, string> = {
   'quiz.passed': 'Ka ci nasara', // new
   'quiz.notPassed': 'Ba ka ci nasara ba', // new
   'quiz.correct': '{correct} daga {total} daidai', // new
+  'quiz.blank': 'Ba ka rubuta amsa ba, don haka babu abin da za a duba.', // new
+  'quiz.scored': 'Ka samu {score}%.', // new
   'quiz.back': 'Koma ga jarrabawa',
   'quiz.true': 'Gaskiya', // new
   'quiz.false': 'Ƙarya', // new
