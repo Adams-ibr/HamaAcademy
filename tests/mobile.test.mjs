@@ -213,6 +213,22 @@ test('mobile progress survives a failed save and is sent again', async () => {
   assert.equal(server.loads, 1)
 })
 
+test('mobile progress saved while the course loads is not undone', async () => {
+  const server = studyServer(['1', '2'])
+  let release
+  const study = new StudySession(async (path, body, method) => {
+    const answer = await server.api(path, body, method)
+    if (path === 'me/enrollments' && release === undefined) await new Promise(resolve => { release = resolve })
+    return answer
+  }, 'c')
+  const loading = study.load()
+  study.complete('1'); await study.save()
+  assert.equal(study.get().enrollment.progress, 50)
+  release(); await loading
+  assert.deepEqual(study.get().done, ['1'])
+  assert.equal(study.get().enrollment.progress, 50)
+})
+
 test('mobile progress refetches a changed course and drops lessons it no longer has', async () => {
   const server = studyServer(['1', '2'])
   const study = new StudySession(server.api, 'c')

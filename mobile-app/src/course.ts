@@ -59,13 +59,16 @@ export class StudySession {
   }
 
   private async fetch() {
+    const before = this.state.enrollment
     try {
       const [{ course }, { enrollments }] = await Promise.all([
         this.api<{ course: Full }>(`courses/${this.id}/full`),
         this.api<{ enrollments: Enrollment[] }>('me/enrollments')
       ])
       this.at = Date.now()
-      this.set({ course, enrollment: enrollments.find(e => e.courseId === this.id) ?? this.state.enrollment })
+      // An answer that a save has overtaken is older than what is shown.
+      const latest = this.state.enrollment === before ? enrollments.find(e => e.courseId === this.id) : undefined
+      this.set({ course, enrollment: latest ?? this.state.enrollment })
       return true
     } catch (e) {
       if (!this.state.course) this.set({ error: (e as Failure).message })
