@@ -25,6 +25,16 @@ export function attemptState(row: { status: string; deadline: string | null }): 
   return row.deadline && Date.parse(row.deadline) + OPEN_GRACE_MS < Date.now() ? 'expired' : 'open'
 }
 
+/** Runs a query on attempts again after closing those whose time is over, so that a saved draft gets its score. */
+export async function settled<T extends { status: string; deadline: string | null }, E>(
+  load: () => PromiseLike<{ data: T[] | null; error: E | null }>, user: string | null = null) {
+  const first = await load()
+  if (!first.data?.some((a) => a.status === 'open' && attemptState(a) === 'expired')) return first
+  const { error } = await supabase.rpc('settle_attempts', { p_user: user })
+  if (error) console.error('[ATTEMPTS_SETTLE_FAILED]', error.code, error.message)
+  return load()
+}
+
 /** What a learner's attempts at one assessment add up to. An attempt in progress is not counted as used. */
 function summary(rows: AttemptRow[]) {
   const open = rows.find((a) => attemptState(a) === 'open')
@@ -49,11 +59,11 @@ export async function handleAdminAssessmentAttempts(req: Request): Promise<Respo
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const { data, error } = await supabase
+  const { data, error } = await settled(() => supabase
     .from('assessment_attempts')
     .select('id, score, passed, attempted_at, status, deadline, needs_review, user_id, assessment_id, assessments!assessment_attempts_assessment_id_fkey(id, title, course_id, courses(id, title)), profiles!assessment_attempts_user_id_fkey(id, name)')
     .order('attempted_at', { ascending: false })
-    .limit(500)
+    .limit(500))
   if (error) return errorResponse(500, 'Failed to load assessment attempts: ' + error.message)
 
   const attempts = (data ?? []).filter((row) => attemptState(row) !== 'open').map((row) => {
@@ -100,11 +110,11 @@ export async function handleMyAssessments(req: Request): Promise<Response> {
 
   const assessmentIds = (assessments ?? []).map((a) => a.id)
   const { data: attempts, error: attemptsError } = assessmentIds.length > 0
-    ? await supabase
+    ? await settled(() => supabase
         .from('assessment_attempts')
         .select(ATTEMPT_COLUMNS)
         .eq('user_id', guard.profile.id)
-        .in('assessment_id', assessmentIds)
+        .in('assessment_id', assessmentIds), guard.profile.id)
     : { data: [], error: null }
   if (attemptsError) return errorResponse(500, 'Failed to load assessments: ' + attemptsError.message)
 
@@ -131,9 +141,13 @@ const startRequired = () => Deno.env.get('ASSESSMENT_START_REQUIRED') === 'true'
 const REFUSED: Record<string, string> = {
   attempts_used: 'You have used all your attempts for this assessment.',
   attempt_not_started: 'Start the assessment before you submit it.',
-  attempt_expired: 'The time for this attempt is over, so it was not scored.'
+  attempt_expired: 'The time for this attempt is over.',
+  attempt_submitted: 'This attempt has already been submitted.',
+  attempt_ended: 'This attempt has ended, so its answers can no longer be changed.',
+  attempt_running: 'This attempt is still running.'
 }
-const refused = (code: string) => json({ error: REFUSED[code], code }, 409)
+const refused = (code: string, result?: unknown) => json({ error: REFUSED[code], code, result }, 409)
+const MAX_DRAFT = 100_000 // characters
 
 /** The assessment in the request path, if the caller is enrolled in its course. */
 async function enrolledAssessment(req: Request, position: number) {
@@ -168,11 +182,11 @@ async function enrolledAssessment(req: Request, position: number) {
 
 /** The assessment as its learner sees it: without correct answers, which are revealed only after submitting. */
 async function learnerView({ id, user, assessment, questions }: Exclude<Awaited<ReturnType<typeof enrolledAssessment>>, Response>) {
-  const { data, error } = await supabase
+  const { data, error } = await settled(() => supabase
     .from('assessment_attempts')
     .select(ATTEMPT_COLUMNS)
     .eq('user_id', user)
-    .eq('assessment_id', id)
+    .eq('assessment_id', id), user)
   if (error) throw error
   const mine = summary(data as AttemptRow[])
   return {
@@ -202,19 +216,26 @@ export async function handleGetAssessment(req: Request): Promise<Response> {
   return found instanceof Response ? found : json({ assessment: await learnerView(found) })
 }
 
-/** Starts the clock, or returns the attempt that is already running. */
+/** Starts the clock, or returns the attempt that is already running. With `attemptId` it only goes on with that one. */
 export async function handleStartAssessment(req: Request): Promise<Response> {
   const found = await enrolledAssessment(req, -2)
   if (found instanceof Response) return found
   if (!found.questions.length) return errorResponse(422, 'This assessment has no questions yet.')
 
-  const { data, error } = await supabase.rpc('start_attempt', { p_user: found.user, p_assessment: found.id })
-  if (error?.details === 'attempts_used') return refused(error.details)
+  const { attemptId } = await readBody(req)
+  if (attemptId !== undefined && !uuid(attemptId)) return refused('attempt_not_started')
+  const { data, error } = await supabase.rpc('start_attempt', {
+    p_user: found.user, p_assessment: found.id, p_resume: uuid(attemptId)
+  })
+  if (error?.details && Object.hasOwn(REFUSED, error.details)) return refused(error.details)
   if (error) return failure(500, 'ASSESSMENT_START_FAILED', 'Could not start the assessment.', error)
+  if (data.over) {
+    return refused(data.over.status === 'expired' || data.over.from_draft ? 'attempt_expired' : 'attempt_submitted', resultView(found, data.over))
+  }
   const assessment = await learnerView(found)
   // The database's own clock, which is also the one that checks the deadline.
-  assessment.attempt = { id: data.id, startedAt: data.started_at, deadline: data.deadline, remainingSeconds: data.remaining }
-  return json({ assessment })
+  const attempt = { id: data.id, startedAt: data.started_at, deadline: data.deadline, remainingSeconds: data.remaining, answers: data.draft }
+  return json({ assessment: { ...assessment, attempt } })
 }
 
 type Answers = Record<string, string | string[]>
@@ -237,41 +258,93 @@ function grade(questions: QuestionRow[], answers: Answers, reveal: boolean) {
   }
 }
 
+/** Everything the learner answered, without anything that does not belong to the assessment. */
+function readAnswers(value: unknown, questions: QuestionRow[]): Answers {
+  if (typeof value !== 'object' || value === null) return {}
+  const given = value as Record<string, unknown>
+  return Object.fromEntries(questions.flatMap(({ id }) => {
+    const answer = Object.hasOwn(given, id) ? given[id] : undefined
+    return typeof answer === 'string' || (Array.isArray(answer) && answer.every((v) => typeof v === 'string')) ? [[id, answer]] : []
+  }))
+}
+
+/** With nothing but essays there is no score to give. One without any text is not handed in as work. */
+function mark(questions: QuestionRow[], answers: Answers) {
+  const { correct, total } = grade(questions, answers, false)
+  return {
+    p_score: total ? Math.round((correct / total) * 100) : 0,
+    p_review: !total && questions.some((q) => String(answers[q.id] ?? '').trim())
+  }
+}
+
+interface StoredAttempt {
+  id: string
+  status: string
+  attempted_at: string
+  passed: boolean
+  score: number
+  answers: Answers
+  needs_review: boolean
+  from_draft: boolean
+  certificate_id: string | null
+  can_retry: boolean
+}
+
+function resultView({ assessment, questions }: { assessment: { passing_score: number }; questions: QuestionRow[] }, attempt: StoredAttempt) {
+  if (attempt.status === 'expired') return undefined
+  return {
+    attemptId: attempt.id,
+    score: attempt.score,
+    passed: attempt.passed,
+    awaitingReview: attempt.needs_review,
+    fromDraft: attempt.from_draft,
+    ...grade(questions, attempt.answers, attempt.passed || !attempt.can_retry),
+    passingScore: assessment.passing_score ?? 70,
+    attemptedAt: attempt.attempted_at,
+    certificateIssued: !!attempt.certificate_id,
+    certificateId: attempt.certificate_id ?? undefined
+  }
+}
+
+/** Keeps the answers so far. They are scored if the time runs out before the attempt is submitted. */
+export async function handleSaveDraft(req: Request): Promise<Response> {
+  const found = await enrolledAssessment(req, -3)
+  if (found instanceof Response) return found
+  const body = await readBody(req)
+  const attemptId = uuid(body.attemptId)
+  if (!attemptId) return refused('attempt_not_started')
+  const answers = readAnswers(body.answers, found.questions)
+  if (JSON.stringify(answers).length > MAX_DRAFT) return json({ error: 'These answers are too long to save.', code: 'answers_too_large' }, 413)
+
+  const { error } = await supabase.rpc('save_draft', {
+    p_user: found.user, p_assessment: found.id, p_attempt: attemptId, p_answers: answers, ...mark(found.questions, answers)
+  })
+  if (error?.details === 'attempt_ended') return refused(error.details)
+  if (error) return failure(500, 'DRAFT_SAVE_FAILED', 'Could not save your answers.', error)
+  return json({ ok: true })
+}
+
 export async function handleSubmitAssessment(req: Request): Promise<Response> {
   const found = await enrolledAssessment(req, -2)
   if (found instanceof Response) return found
-  const { id, user, assessment, questions } = found
+  const { id, user, questions } = found
   if (!questions.length) return errorResponse(422, 'This assessment has no questions yet.')
 
   const body = await readBody(req)
-  const answers = (typeof body.answers === 'object' && body.answers !== null) ? body.answers as Answers : {}
   // Newer clients name the attempt that they started.
   const attemptId = body.attemptId === undefined ? null : uuid(body.attemptId)
-  if (body.attemptId !== undefined && !attemptId) return refused('attempt_not_started')
+  // A device that has nothing newer than the stored draft must not overwrite it.
+  const fromDraft = body.fromDraft === true
+  if (!attemptId && (fromDraft || body.attemptId !== undefined)) return refused('attempt_not_started')
 
-  const { correct, total } = grade(questions, answers, false)
-  // With nothing but essays there is no score to give. One without any text is not handed in as work.
-  const review = !total && questions.some((q) => String(answers[q.id] ?? '').trim())
+  const answers = readAnswers(body.answers, questions)
   const { data: attempt, error } = await supabase.rpc('record_attempt', {
-    p_user: user, p_assessment: id, p_answers: answers, p_score: total ? Math.round((correct / total) * 100) : 0,
-    p_attempt: attemptId, p_review: review, p_start_required: startRequired()
+    p_user: user, p_assessment: id, p_answers: answers, ...mark(questions, answers),
+    p_attempt: attemptId, p_start_required: startRequired(), p_from_draft: fromDraft
   })
   if (error?.details && Object.hasOwn(REFUSED, error.details)) return refused(error.details)
   if (error || !attempt) return errorResponse(409, 'Cannot save attempt. Check enrollment and retake limit.')
-  if (attempt.expired) return refused('attempt_expired')
-
   // What was stored counts: this may be the second time that the same attempt arrives.
-  return json({
-    result: {
-      attemptId: attempt.id,
-      score: attempt.score,
-      passed: attempt.passed,
-      awaitingReview: attempt.needs_review,
-      ...grade(questions, attempt.answers, attempt.passed || !attempt.can_retry),
-      passingScore: assessment.passing_score ?? 70,
-      attemptedAt: attempt.attempted_at,
-      certificateIssued: !!attempt.certificate_id,
-      certificateId: attempt.certificate_id ?? undefined
-    }
-  })
+  const result = resultView(found, attempt)
+  return result ? json({ result }) : refused('attempt_expired')
 }
