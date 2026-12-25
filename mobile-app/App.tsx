@@ -15,7 +15,7 @@ import { Checkout } from './src/Checkout'
 import { Contents, LessonScreen } from './src/Lesson'
 import { Login } from './src/Login'
 import { Library, Certificates, Assessments, Attempt } from './src/Study'
-import { Assignments, Discussions, Messages } from './src/Community'
+import { Assignments, Chat, Discussions, Messages } from './src/Community'
 import { Teaching, Updates } from './src/Portal'
 import { ProgressStore } from './src/progress'
 
@@ -220,7 +220,8 @@ function Academy() {
       case 'Assignments': case 'Calendar': return <Assignments api={api} calendar={to.name === 'Calendar'} />
       case 'Assessments': return <Assessments api={api} go={go} />
       case 'Community': return <Discussions api={api} />
-      case 'Messages': return <Messages api={api} userId={session.user.id} />
+      case 'Messages': return <Messages api={api} go={go} />
+      case 'Chat': return <Chat api={api} id={to.id} userId={session.user.id} />
       default: return <>
         <Text accessibilityRole="header" style={s.hero}>{session.user.name}</Text>
         <Text style={s.text}>{session.user.email} · {known('role', session.user.role)}</Text>
@@ -232,7 +233,7 @@ function Academy() {
     }
   }
   // These scroll inside themselves and need the whole height.
-  const tall = (name: string) => !!session && (name === 'Lesson' || name === 'Checkout')
+  const tall = (name: string) => !!session && ['Lesson', 'Checkout', 'Quiz', 'Chat'].includes(name)
   const root = nav.stack[0].route.name
   return <LeaveGuard.Provider value={guard}><Frame>{keyboard => <>
     <View style={[s.row, { paddingHorizontal: 6, height: 56 }]}>

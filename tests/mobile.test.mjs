@@ -204,6 +204,17 @@ function studyServer(lessons) {
   return server
 }
 
+test('mobile conversations open above the message list', () => {
+  const go = (nav, to) => navigate(nav, { type: 'go', to })
+  const list = go(start, 'Messages')
+  const chat = go(list, { name: 'Chat', id: 'aisha' })
+  assert.deepEqual(top(chat), { name: 'Chat', id: 'aisha' })
+  assert.deepEqual(top(navigate(chat, { type: 'back' })), { name: 'Messages' })
+  assert.equal(go(chat, { name: 'Chat', id: 'musa' }).stack.length, chat.stack.length + 1)
+  // The same person again is the same screen.
+  assert.equal(go(chat, { name: 'Chat', id: 'aisha' }).stack.length, chat.stack.length)
+})
+
 test('mobile progress survives a failed save and is sent again', async () => {
   const server = studyServer(['1', '2', '3'])
   const study = new StudySession(server.api, 'c')

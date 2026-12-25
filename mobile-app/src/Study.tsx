@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Share, Text, View } from 'react-native'
+import { ScrollView, Share, Text, View } from 'react-native'
 import { Client, Course, Enrollment, origin } from './api'
 import { CourseLine } from './Catalogue'
 import { date, t } from './i18n'
 import { minutes } from './media'
 import type { Go } from './navigation'
-import { Button, Empty, Field, openExternal, s, Status, useLeaveGuard, useResource } from './ui'
+import { Button, Empty, Failed, Field, openExternal, s, Status, useLeaveGuard, useResource } from './ui'
 
 export function Library({ api, go }: { api: Client; go: Go }) {
   const mine = useResource<{ enrollments: Enrollment[] }>(api, 'me/enrollments')
@@ -102,33 +102,41 @@ export function Attempt({ api, id, exit }: { api: Client; id: string; exit: () =
   useLeaveGuard(answered && !result && {
     title: t('quiz.leaveTitle'), message: t('quiz.leaveText'), leave: t('common.leave'), stay: t('quiz.stay')
   })
-  if (result) return <>
-    <Text style={s.hero}>{t(result.passed ? 'quiz.passed' : 'quiz.notPassed')} · {result.score}%</Text>
+  if (result) return <ScrollView contentContainerStyle={s.body}>
+    <Text accessibilityRole="header" style={s.hero}>{t(result.passed ? 'quiz.passed' : 'quiz.notPassed')} · {result.score}%</Text>
     <Text style={s.text}>{t('quiz.correct', { correct: result.correct, total: result.total })}</Text>
+    {item?.questions.some(q => q.type === 'essay') && <Text style={s.text}>{t('quiz.essay')}</Text>}
     <Button label={t('quiz.back')} onPress={exit} />
-  </>
+  </ScrollView>
   const locked = busy || remaining === 0
   return <>
-    {!!item && <Text style={s.title}>{item.title}{remaining === undefined ? '' : ` · ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}</Text>}
-    <Status resource={questions} />
-    {item?.questions.map(q => {
-      const answer = answers[q.id]
-      const set = (value: string | string[]) => setAnswers(prev => ({ ...prev, [q.id]: value }))
-      return <View key={q.id} style={s.card}>
-        <Text style={s.title}>{q.question}</Text>
-        {['mc','multi','truefalse'].includes(q.type) ? q.options.map((option, i) => {
-          const index = String(i)
-          const values = Array.isArray(answer) ? answer : []
-          const checked = answer === index || values.includes(index)
-          // The server always sends these two in English.
-          const label = q.type === 'truefalse' ? t(i ? 'quiz.false' : 'quiz.true') : option
-          return <Button key={i} label={label} selected={checked} secondary={!checked} disabled={locked} onPress={() =>
-            set(q.type !== 'multi' ? index : checked ? values.filter(v => v !== index) : [...values, index])} />
-        }) : <Field editable={!locked} label={t('common.yourAnswer')} placeholder={t('common.typeAnswer')} multiline value={String(answer ?? '')} onChangeText={set} />}
-      </View>
-    })}
-    {!!error && <Text style={s.error}>{error}</Text>}
-    {!!item && <Button label={t('quiz.submit')} disabled={busy} onPress={submit} />}
-    <Button label={t('quiz.leave')} secondary disabled={busy} onPress={exit} />
+    {/* Above the questions, so that the time left, and why nothing was sent, stay in view. */}
+    {!!item && <View style={[s.row, { paddingHorizontal: 18, paddingBottom: 8 }]}>
+      <Text accessibilityRole="header" style={[s.title, { flex: 1 }]}>{item.title}</Text>
+      {remaining !== undefined && <Text accessibilityRole="timer" style={[s.title, remaining <= 60 && { color: '#A23F38' }]}>{`${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}</Text>}
+    </View>}
+    {!!error && <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}><Failed error={error} /></View>}
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+      <Status resource={questions} />
+      {item?.questions.map(q => {
+        const answer = answers[q.id]
+        const set = (value: string | string[]) => setAnswers(prev => ({ ...prev, [q.id]: value }))
+        return <View key={q.id} style={s.card}>
+          <Text style={s.title}>{q.question}</Text>
+          {['mc','multi','truefalse'].includes(q.type) ? q.options.map((option, i) => {
+            const index = String(i)
+            const values = Array.isArray(answer) ? answer : []
+            const checked = answer === index || values.includes(index)
+            // The server always sends these two in English.
+            const label = q.type === 'truefalse' ? t(i ? 'quiz.false' : 'quiz.true') : option
+            return <Button key={i} label={label} selected={checked} secondary={!checked} disabled={locked} onPress={() =>
+              set(q.type !== 'multi' ? index : checked ? values.filter(v => v !== index) : [...values, index])} />
+          }) : <Field editable={!locked} label={t('common.yourAnswer')} placeholder={t('common.typeAnswer')} multiline
+            hint={q.type === 'essay' ? t('quiz.essay') : undefined} value={String(answer ?? '')} onChangeText={set} />}
+        </View>
+      })}
+      {!!item && <Button label={t('quiz.submit')} disabled={busy} onPress={submit} />}
+      <Button label={t('quiz.leave')} secondary disabled={busy} onPress={exit} />
+    </ScrollView>
   </>
 }

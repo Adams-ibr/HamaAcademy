@@ -15,7 +15,8 @@ export function useResource<T>(api: Client, path: string) {
   const [busy, setBusy] = useState(false)
   const sequence = useRef(0)
   const loading = useRef(false)
-  const load = useCallback(async (body?: object) => {
+  /** With `fail`, an error goes to the form that sent the body, and not to the top of the screen. */
+  const load = useCallback(async (body?: object, fail?: (message: string) => void) => {
     const version = ++sequence.current
     loading.current = true
     setBusy(true)
@@ -26,7 +27,7 @@ export function useResource<T>(api: Client, path: string) {
       setData(result)
       return true
     } catch (e) {
-      if (version === sequence.current) setError((e as Error).message)
+      if (version === sequence.current) (fail ?? setError)((e as Error).message)
       return false
     } finally {
       if (version === sequence.current) { loading.current = false; setBusy(false) }
@@ -114,6 +115,11 @@ export function Status({ resource }: { resource: { busy: boolean; error: string;
     <Button label={t('common.retry')} secondary onPress={() => resource.load()} /></View>
 }
 
+/** Why something was not sent, next to its button. */
+export function Failed({ error }: { error: string }) {
+  return error ? <Text accessibilityLiveRegion="polite" style={s.error}>{error}</Text> : null
+}
+
 /** Loaded, and there is nothing in it. Status covers what could not be loaded. */
 export function Empty({ title, text, children }: { title: string; text?: string; children?: React.ReactNode }) {
   return <View style={s.card}><Text style={s.title}>{title}</Text>{!!text && <Text style={s.text}>{text}</Text>}{children}</View>
@@ -147,7 +153,7 @@ export const s = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '700', color: '#233A2E' },
   text: { fontSize: 15, lineHeight: 22, color: '#455F52' },
   price: { fontSize: 17, fontWeight: '800', color: green },
-  muted: { fontSize: 13, lineHeight: 19, color: '#607168' },
+  muted: { fontSize: 13, lineHeight: 19, color: '#5A6B62' },
   error: { color: '#A23F38', fontSize: 15 },
   card: { padding: 16, backgroundColor: 'white', borderWidth: 1, borderColor: '#E1E7E0', borderRadius: 16, gap: 10 },
   button: { borderRadius: 12, minHeight: 48, flexShrink: 1, padding: 12, backgroundColor: green, justifyContent: 'center' },

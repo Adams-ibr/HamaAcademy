@@ -247,6 +247,7 @@ export const en = {
   'quiz.leaveTitle': 'Leave this assessment?',
   'quiz.leaveText': 'Your answers have not been submitted and will be lost.',
   'quiz.stay': 'Keep working',
+  'quiz.essay': 'Written answers are not marked automatically and are not part of the score.',
   // Assignments
   'work.calendar': 'Deadline calendar',
   'work.empty': 'No assignments yet',
@@ -257,6 +258,9 @@ export const en = {
   'work.closed': 'Submissions closed',
   'work.link': 'Link to your work (optional)',
   'work.submit': 'Submit assignment',
+  'work.leaveTitle': 'Leave without submitting?',
+  'work.leaveText': 'What you wrote has not been submitted and will be lost.',
+  'work.stay': 'Keep writing',
   // Community and messages
   'forum.empty': 'No discussions yet',
   'forum.emptyText': 'Enroll in a course to join its discussion.',
@@ -271,6 +275,7 @@ export const en = {
   'message.emptyText': 'Your instructors appear here after you enroll in a course.',
   'message.yours': 'Your message',
   'message.send': 'Send',
+  'message.you': 'You',
   // Notifications
   'notice.markRead': 'Mark all read',
   'notice.empty': 'No notifications',
