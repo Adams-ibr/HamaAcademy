@@ -92,15 +92,15 @@ export function AdminDashboard() {
               <AreaChart data={growth} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="userg" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--brand-500)" stopOpacity={0.25} />
-                    <stop offset="100%" stopColor="var(--brand-500)" stopOpacity={0} />
+                    <stop offset="0%" stopColor="rgb(var(--brand-500))" stopOpacity={0.25} />
+                    <stop offset="100%" stopColor="rgb(var(--brand-500))" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} />
-                <Area type="monotone" dataKey="users" stroke="var(--brand-500)" strokeWidth={2} fill="url(#userg)" />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--line))" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid rgb(var(--line))', backgroundColor: 'rgb(var(--surface))', color: 'rgb(var(--ink))', fontSize: 12 }} />
+                <Area type="monotone" dataKey="users" stroke="rgb(var(--brand-500))" strokeWidth={2} fill="url(#userg)" />
               </AreaChart>
             </ResponsiveContainer>
           )}

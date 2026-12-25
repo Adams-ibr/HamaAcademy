@@ -74,8 +74,8 @@ export default function StudentDashboard() {
           <div className="flex items-center gap-4">
             <div className="relative h-16 w-16 shrink-0">
               <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
-                <circle cx="32" cy="32" r="26" fill="none" stroke="var(--line)" strokeWidth="8" />
-                <circle cx="32" cy="32" r="26" fill="none" stroke="var(--brand-500)" strokeWidth="8" strokeLinecap="round" strokeDasharray={`${overallProgress * 1.634} 163.4`} />
+                <circle cx="32" cy="32" r="26" fill="none" stroke="rgb(var(--line))" strokeWidth="8" />
+                <circle cx="32" cy="32" r="26" fill="none" stroke="rgb(var(--brand-500))" strokeWidth="8" strokeLinecap="round" strokeDasharray={`${overallProgress * 1.634} 163.4`} />
               </svg>
               <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-ink">{overallProgress}%</span>
             </div>
@@ -107,7 +107,7 @@ export default function StudentDashboard() {
               const current = undefined
               return (
                 <button key={en.id} onClick={() => nav(`/learning/${course.id}`)} className="group flex items-center gap-3 rounded-card border border-line bg-surface p-3 text-left transition-colors hover:border-brand-300">
-                  <img src={course.thumbnail} alt={course.title} className="h-10 w-14 shrink-0 rounded object-cover" />
+                  {course.thumbnail ? <img src={course.thumbnail} alt={course.title} className="h-10 w-14 shrink-0 rounded object-cover" /> : <span className="h-10 w-14 shrink-0 rounded bg-brand-900" />}
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-1 text-sm font-medium text-ink group-hover:text-brand-700">{course.title}</p>
                     <ProgressBar value={en.progress} className="mt-1.5 h-1.5" barClassName="bg-brand-500" />
@@ -148,7 +148,7 @@ export default function StudentDashboard() {
                 return (
                   <button key={en.id} onClick={() => nav(`/learning/${course.id}`)} className="card group flex flex-col overflow-hidden text-left transition-shadow hover:shadow-lift">
                     <div className="relative aspect-video bg-brand-900">
-                      <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover" />
+                      {course.thumbnail && <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover" />}
                       <span className="absolute bottom-2 left-2 rounded-full bg-surface/95 px-2 py-0.5 text-xs font-semibold text-ink">{en.progress}%</span>
                     </div>
                     <div className="flex flex-1 flex-col gap-2 p-4">

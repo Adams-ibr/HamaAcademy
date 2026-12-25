@@ -154,8 +154,10 @@ function PublicLayout() {
 }
 
 function ScrollToTop() {
-  const { pathname, search } = useLocation()
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname, search])
+  const { pathname, search, state } = useLocation()
+  // Filters change the address too, but must stay where the visitor is using them.
+  const keep = !!(state as { keepScroll?: boolean } | null)?.keepScroll
+  useEffect(() => { if (!keep) window.scrollTo(0, 0) }, [pathname, search, keep])
   return null
 }
 

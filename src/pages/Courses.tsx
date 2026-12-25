@@ -8,10 +8,9 @@ import { Button, FormError, LoadError, SearchInput, Skeleton } from '../componen
 import { cn } from '../lib/utils'
 import { EASE, Reveal } from '../lib/motion'
 import { motion } from 'framer-motion'
+import { catalogueFilters, LEVELS, withFilters } from '../lib/catalogue'
 import { publicApi } from '../lib/api/auth'
 import type { AdminCategory, AdminCourse } from '../lib/api/auth'
-
-const LEVELS = ['Beginner', 'Intermediate', 'Advanced'] as const
 
 const PAGE = 24
 
@@ -27,18 +26,12 @@ export default function Courses() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const pathId = params.get('path')
-  const category = params.get('category') ?? 'all'
-  const urlQuery = params.get('q') ?? ''
-  const [search, setSearch] = useState(urlQuery)
-  // Used for requests and the address, so typing does not trigger one request per key.
-  const [term, setTerm] = useState(urlQuery)
+  // The address holds the filters, so that a reload, a link and the back button keep them.
+  const { pathId, category, term, sort, level, price, certOnly } = catalogueFilters(params)
+  const change = (patch: Parameters<typeof withFilters>[1]) => setParams(withFilters(params, patch), { state: { keepScroll: true } })
+  const [search, setSearch] = useState(term)
   const [attempt, setAttempt] = useState(0)
-  const [sort, setSort] = useState('popular')
-  const [level, setLevel] = useState('all')
-  const [price, setPrice] = useState('all')
-  const [showFilters, setShowFilters] = useState(false)
-  const [certOnly, setCertOnly] = useState(false)
+  const [showFilters, setShowFilters] = useState(level !== 'all' || price !== 'all' || certOnly)
 
   const load = useCallback((offset: number) => publicApi.listCourses({
     search: term, category, pathId: pathId ?? undefined, sort, limit: PAGE, offset,
@@ -87,18 +80,14 @@ export default function Courses() {
     }
   }
 
+  // Follow the address when it changes, for example on back.
+  useEffect(() => { setSearch((now) => now.trim() === term ? now : term) }, [term])
+  // Wait for a pause, so typing does not trigger one request per key.
   useEffect(() => {
-    const timer = setTimeout(() => setTerm(search.trim()), 300)
+    if (search.trim() === term) return
+    const timer = setTimeout(() => setParams(withFilters(params, { term: search.trim() }), { replace: true, state: { keepScroll: true } }), 300)
     return () => clearTimeout(timer)
-  }, [search])
-
-  useEffect(() => {
-    const qs = new URLSearchParams()
-    if (pathId) qs.set('path', pathId)
-    if (category !== 'all') qs.set('category', category)
-    if (term) qs.set('q', term)
-    setParams(qs, { replace: true })
-  }, [category, term, pathId, setParams])
+  }, [search, term, params, setParams])
 
   const activeCategory = categories.find((c) => c.slug === category)
 
@@ -122,7 +111,7 @@ export default function Courses() {
       <section className="container-page py-8">
         <div className="mb-4 flex gap-2 overflow-x-auto pb-1 scrollbar-none">
           <button
-            onClick={() => setParams(category === 'all' ? {} : { category: 'all' })}
+            onClick={() => change({ category: 'all' })}
             className={cn('chip shrink-0', category === 'all' && 'border-brand-500 bg-brand-50 text-brand-700')}
           >
             {t('catalog.all')}
@@ -130,7 +119,7 @@ export default function Courses() {
           {categories.map((c) => (
             <button
               key={c.id}
-              onClick={() => setParams({ category: c.slug })}
+              onClick={() => change({ category: c.slug })}
               className={cn('chip shrink-0', category === c.slug && 'border-brand-500 bg-brand-50 text-brand-700')}
             >
               {c.name}
@@ -146,7 +135,7 @@ export default function Courses() {
             <span className="hidden text-muted sm:inline">{t('catalog.coursesCount', { count: total })}</span>
             <label className="hidden items-center gap-2 text-muted md:flex">
               <SlidersHorizontal className="h-4 w-4" />
-              <select value={sort} onChange={(e) => setSort(e.target.value)} className="input-base w-auto py-1.5 pr-8">
+              <select value={sort} onChange={(e) => change({ sort: e.target.value })} className="input-base w-auto py-1.5 pr-8">
                 <option value="popular">{t('catalog.mostPopular')}</option>
                 <option value="rating">{t('catalog.highestRated')}</option>
                 <option value="new">{t('catalog.newest')}</option>
@@ -169,14 +158,14 @@ export default function Courses() {
             <div className="card mt-4 grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label className="label-base">{t('catalog.level')}</label>
-                <select value={level} onChange={(e) => setLevel(e.target.value)} className="input-base">
+                <select value={level} onChange={(e) => change({ level: e.target.value })} className="input-base">
                   <option value="all">{t('catalog.allLevels')}</option>
                   {LEVELS.map((l) => <option key={l} value={l}>{t(`cards.level_${l.toLowerCase()}`)}</option>)}
                 </select>
               </div>
               <div>
                 <label className="label-base">{t('catalog.price')}</label>
-                <select value={price} onChange={(e) => setPrice(e.target.value)} className="input-base">
+                <select value={price} onChange={(e) => change({ price: e.target.value })} className="input-base">
                   <option value="all">{t('catalog.allPrices')}</option>
                   <option value="free">{t('catalog.free')}</option>
                   <option value="paid">{t('catalog.paid')}</option>
@@ -186,13 +175,13 @@ export default function Courses() {
               <div>
                 <label className="label-base">{t('catalog.certificate')}</label>
                 <label className="flex items-center gap-2 pt-2 text-sm text-ink">
-                  <input type="checkbox" checked={certOnly} onChange={(e) => setCertOnly(e.target.checked)} className="h-4 w-4 rounded border-line accent-brand-500" />
+                  <input type="checkbox" checked={certOnly} onChange={(e) => change({ certOnly: e.target.checked })} className="h-4 w-4 rounded border-line accent-brand-500" />
                   {t('catalog.certificateAvailable')}
                 </label>
               </div>
-              <div>
+              <div className="md:hidden">
                 <label className="label-base">{t('catalog.sort')}</label>
-                <select value={sort} onChange={(e) => setSort(e.target.value)} className="input-base md:hidden">
+                <select value={sort} onChange={(e) => change({ sort: e.target.value })} className="input-base">
                   <option value="popular">{t('catalog.mostPopular')}</option>
                   <option value="rating">{t('catalog.highestRated')}</option>
                   <option value="new">{t('catalog.newest')}</option>
@@ -213,7 +202,7 @@ export default function Courses() {
             <div className="card p-10 text-center">
               <p className="font-display text-lg font-semibold text-ink">{t('catalog.noResults')}</p>
               <p className="mt-1 text-sm text-muted">{t('catalog.noResultsBody')}</p>
-              <Button variant="outline" className="mt-4" onClick={() => { setSearch(''); setLevel('all'); setPrice('all'); setCertOnly(false) }}>{t('catalog.clearFilters')}</Button>
+              <Button variant="outline" className="mt-4" onClick={() => { setSearch(''); change({ term: '', level: 'all', price: 'all', certOnly: false }) }}>{t('catalog.clearFilters')}</Button>
             </div>
           ) : (
             <motion.div layout className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
