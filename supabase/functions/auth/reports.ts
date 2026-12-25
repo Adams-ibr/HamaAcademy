@@ -2,7 +2,6 @@ import { requireAdmin } from './identity.ts'
 import { selectAll } from './paging.ts'
 import { instructorPayouts, revenueTotals } from './payment-rules.ts'
 import { errorResponse, json, relation } from './runtime.ts'
-import { loadSettings } from './settings.ts'
 
 // ---------------------------------------------------------------------------
 // Admin: reports
@@ -33,7 +32,7 @@ export async function handleAdminReports(req: Request): Promise<Response> {
   const [profilesRes, coursesRes, ordersRes, certsRes, assessmentsRes, attemptsRes] = await Promise.all([
     selectAll<{ id: string; role: string; is_active: boolean; joined_at: string }>('profiles', 'id, role, is_active, joined_at'),
     selectAll<{ id: string; title: string; status: string; rating: number; review_count: number; student_count: number }>('courses', 'id, title, status, rating, review_count, student_count'),
-    selectAll<{ id: string; total: number; status: string; created_at: string }>('orders', 'id, total, status, created_at'),
+    selectAll<{ id: string; total: number; status: string; created_at: string; order_items: { price: number; share_percent: number | null }[] }>('orders', 'id, total, status, created_at, order_items(price, share_percent)'),
     selectAll<{ id: string; issued_at: string }>('certificates', 'id, issued_at'),
     selectAll<{ id: string }>('assessments', 'id'),
     selectAll<{ id: string; score: number; passed: boolean; attempted_at: string }>('assessment_attempts', 'id, score, passed, attempted_at')
@@ -88,7 +87,6 @@ export async function handleAdminReports(req: Request): Promise<Response> {
   const passedAttempts = attempts.filter((a) => a.passed).length
   const passRate = attempts.length ? Math.round((passedAttempts / attempts.length) * 100) : 0
 
-  const { payouts } = instructorPayouts(net, await loadSettings())
 
   return json({
     users: {
@@ -96,7 +94,7 @@ export async function handleAdminReports(req: Request): Promise<Response> {
       monthly: userBuckets.map((b) => ({ m: b.m, count: b.count ?? 0 }))
     },
     courses: { total: courses.length, published, pending, drafts, archived, avgRating: Math.round(avgRating * 10) / 10, totalReviews, top: topCourses },
-    revenue: { gross, net, refunds, payouts, orderCount: orders.length, completed, refunded, avgOrderValue },
+    revenue: { gross, net, refunds, payouts: instructorPayouts(orders), orderCount: orders.length, completed, refunded, avgOrderValue },
     certificates: { total: certificates.length, thisMonth: certThisMonth, monthly: certBuckets.map((b) => ({ m: b.m, count: b.count ?? 0 })) },
     assessments: { totalAssessments: assessmentsRes.data.length, attempts: attempts.length, passed: passedAttempts, passRate }
   })

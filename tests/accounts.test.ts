@@ -84,13 +84,14 @@ async function rest(req: Request, url: URL): Promise<Response> {
 
 /** Every payment succeeds and every refund is accepted. */
 const charges = new Map<string, Row>()
+let refundReply: (() => Response) | undefined
 async function paystack(url: URL, req: Request): Promise<Response> {
   if (url.pathname === '/transaction/initialize') {
     const { reference, amount, currency } = await req.json()
     charges.set(reference, { status: 'success', reference, amount, currency })
     return Response.json({ status: true, data: { authorization_url: `https://checkout.paystack.com/${reference}` } })
   }
-  if (url.pathname === '/refund') return Response.json({ status: true })
+  if (url.pathname === '/refund') return refundReply?.() ?? Response.json({ status: true })
   return Response.json({ status: true, data: charges.get(url.pathname.split('/').at(-1)!) })
 }
 
@@ -471,6 +472,8 @@ test('refund webhooks settle a refund, or give access back when it fails', async
   equal([await listed(), await summary()], [['refunded', 'processed', false], [pending - 1, failed, attention]], 'finished')
   equal((await webhook('charge.success', { status: 'success', reference: order.payment_reference, amount: order.total * 100, currency: 'NGN' })).status, 200, 'late charge')
   equal(await opens(learner, id), 403, 'still refunded')
+  const contradiction = await webhook('refund.failed', refundData(order, { refund_reference: 'R3' }))
+  equal([JSON.parse(contradiction.lines[0]).event, await listed()], ['refund_failed_after_processed', ['refunded', 'processed', true]], 'failure after settlement')
 })
 
 test('refunds and disputes that start at Paystack reach the order', async () => {
@@ -485,10 +488,14 @@ test('refunds and disputes that start at Paystack reach the order', async () => 
   const claim = { id: 9, resolution: null, transaction: { reference: c.payment_reference }, transaction_reference: null }
   equal(JSON.parse((await webhook('charge.dispute.create', claim)).lines[0]).event, 'dispute_open', 'dispute')
   const find = async (order: Row) => (await call('GET', '/admin/orders', undefined, admin)).body.orders.find((o: Row) => o.id === order.id)
-  equal([(await find(c)).disputeStatus, (await find(c)).needsAttention, (await find(b)).needsAttention], ['open', true, true], 'flagged')
+  equal([(await find(c)).disputes[0].status, (await find(c)).needsAttention, (await find(b)).needsAttention], ['open', true, true], 'flagged')
   await webhook('charge.dispute.resolve', { ...claim, resolution: 'declined' })
   equal([(await find(c)).needsAttention, await opens(disputed, id)], [false, 200], 'won')
   equal(await webhook('refund.processed', refundData({ payment_reference: 'other', total: 1 })), { status: 200, lines: ['{"event":"refund_unknown_payment","reference":"other"}'] }, 'unknown payment')
+  for (const [name, data, keys] of [['refund.failed', { customer: { email: 'private@x.co' } }, ['customer']], ['charge.dispute.create', { id: 1 }, ['id']], ['refund.new', refundData(b), Object.keys(refundData(b))]] as const) {
+    const odd = await webhook(name, data)
+    equal([odd.status, odd.lines.map(l => JSON.parse(l))], [200, [{ event: 'webhook_unreadable', name, keys }]], 'unreadable')
+  }
 })
 
 test('the webhook completes a superseded order and flags a double payment', async () => {
@@ -504,13 +511,54 @@ test('the webhook completes a superseded order and flags a double payment', asyn
   }
 })
 
-test('payments and reports use the instructor share from settings', async () => {
+test('admin payout totals keep the share of each sale and match the instructors', async () => {
+  const { id } = await paidCourse()
+  await buy(await person('student'), id)
   const [{ instructor_share: old }] = await rows('select instructor_share from platform_settings')
+  const totals = async () => [(await call('GET', '/admin/payments', undefined, admin)).body.instructorPayouts, (await call('GET', '/admin/reports', undefined, admin)).body.revenue.payouts]
+  const before = await totals()
   await rows('update platform_settings set instructor_share=40')
-  const { body } = await call('GET', '/admin/payments', undefined, admin)
-  const report = (await call('GET', '/admin/reports', undefined, admin)).body.revenue
-  await rows('update platform_settings set instructor_share=$1', [old])
-  equal([body.netRevenue > 0, body.instructorPayouts, body.instructorShare, report.payouts], [true, Math.round(body.netRevenue * 0.4), 40, body.instructorPayouts], 'share')
+  try {
+    equal([before[0] > 0, await totals()], [true, before], 'past sales keep their share')
+    await buy(await person('student'), id)
+    equal(await totals(), before.map(n => n + 20), 'a new sale of 50 uses the new one')
+    const [{ earned }] = await rows("select sum((s->>'earnings')::numeric)::float as earned from profiles p, jsonb_array_elements(teaching_report(p.id)->'sales') s where p.role='instructor'")
+    equal((await totals())[0], earned, 'same as the instructors see')
+    equal((await call('GET', '/admin/payments', undefined, admin)).body.instructorShare, 40, 'current rate')
+  } finally { await rows('update platform_settings set instructor_share=$1', [old]) }
+})
+
+test('a refused repeat of a refund does not settle it; a later failure still restores access', async () => {
+  const { id } = await paidCourse(), learner = await person('student')
+  const order = await orderRow(await buy(learner, id))
+  const refund = () => call('POST', `/admin/orders/${order.id}/refund`, {}, admin)
+  brokenTable = 'request_refund'
+  equal((await refund()).status, 500, 'accepted at Paystack, lost here')
+  brokenTable = ''
+  refundReply = () => { charges.get(order.payment_reference)!.status = 'reversed'; return Response.json({ status: false, message: 'Refused' }, { status: 400 }) }
+  const again = await refund()
+  refundReply = undefined
+  equal([again.status, again.body.order.refundStatus, await opens(learner, id)], [200, 'pending', 403], 'pending, not processed')
+  await webhook('refund.failed', refundData(order))
+  equal(await opens(learner, id), 200, 'restored')
+})
+
+test('admins settle a stuck refund by hand', async () => {
+  const { id } = await paidCourse(), learner = await person('student')
+  const order = await orderRow(await buy(learner, id))
+  const resolve = (body: unknown, who = admin, target = order.id) => call('POST', `/admin/orders/${target}/refund/resolve`, body, who)
+  const failed = { outcome: 'failed', note: 'Seen in the dashboard' }
+  equal([(await resolve(failed)).status, (await resolve(failed, admin, crypto.randomUUID())).status, (await resolve(failed, admin, 'x')).status], [409, 404, 404], 'nothing to settle')
+  equal((await call('POST', `/admin/orders/${order.id}/refund`, {}, admin)).status, 200, 'refund')
+  await rows("update orders set refund_status_at=now()-interval '15 days' where id=$1", [order.id])
+  const listed = (await call('GET', '/admin/orders', undefined, admin)).body.orders.find((o: Row) => o.id === order.id)
+  equal([listed.refundOverdue, listed.needsAttention, (await call('GET', '/admin/payments', undefined, admin)).body.refundOverdueCount], [true, true, 1], 'overdue')
+  equal([(await resolve(failed, learner)).status, (await resolve(failed, teacher)).status], [403, 403], 'admins only')
+  for (const body of [{ outcome: 'failed' }, { outcome: 'failed', note: ' ' }, { outcome: 'x', note: 'n' }, { outcome: 'failed', note: 'n'.repeat(1001) }]) equal((await resolve(body)).status, 422, JSON.stringify(body).slice(0, 40))
+  equal([(await resolve({ ...failed, outcome: 'dismissed' })).status, await opens(learner, id)], [409, 403], 'still open')
+  const done = (await resolve(failed)).body.order
+  equal([done.status, done.refundStatus, done.needsAttention, done.refundNotes[0].by, done.refundNotes[0].note, await opens(learner, id)],
+    ['completed', 'failed', false, admin.id, failed.note, 200], 'restored')
 })
 
 test('registration, sign-in and checkout limits are independent', async () => {

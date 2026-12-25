@@ -6,6 +6,7 @@ import { Award, Banknote, BookOpen, Download, FileText, Megaphone, RefreshCcw, S
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../lib/store'
 import { adminApi, courseApi, getStoredToken } from '../lib/api/auth'
+import { apiFetch } from '../lib/api/client'
 import type { PlatformSettings } from '../lib/api/auth'
 import type { AuthUser } from '../lib/types'
 import { Badge, Button, Input, StatCard, Tabs } from '../components/ui'
@@ -92,6 +93,10 @@ export function AdminOrders() {
     duplicateCourseIds?: string[]
     refundStatus?: string
     needsAttention?: boolean
+    refundOverdue?: boolean
+    refundAccessRestored?: boolean
+    refundAlert?: string
+    refundedAmount?: number
     items: { courseId: string; title: string; price: number }[]
   }[] | null>(null)
 
@@ -115,6 +120,19 @@ export function AdminOrders() {
       load()
     } catch (err) {
       toast(t('admin2.refundFailed'), err instanceof Error ? err.message : '', 'error')
+    }
+  }
+
+  const resolve = async (id: string, outcome: 'processed' | 'failed' | 'dismissed', label: string) => {
+    const note = window.prompt(t('admin2.resolvePrompt', { action: label }))?.trim()
+    const token = getStoredToken()
+    if (!note || !token) return
+    try {
+      await apiFetch(`/api/auth/admin/orders/${id}/refund/resolve`, { method: 'POST', token, body: { outcome, note } })
+      toast(t('admin2.resolveSaved'), id, 'info')
+      load()
+    } catch (err) {
+      toast(t('admin2.resolveFailed'), err instanceof Error ? err.message : '', 'error')
     }
   }
 
@@ -154,9 +172,10 @@ export function AdminOrders() {
                         <p className="mt-1 text-xs text-muted">{(o.items ?? []).filter((it) => o.duplicateCourseIds?.includes(it.courseId)).map((it) => it.title).join(', ')}</p>
                       </div>
                     )}
-                    {o.refundStatus === 'pending' && <div className="mt-1.5"><Badge color="warning">{t('admin2.refundPending')}</Badge></div>}
-                    {o.refundStatus === 'failed' && <div className="mt-1.5"><Badge color="danger">{t('admin2.refundFailedRestored')}</Badge></div>}
-                    {o.needsAttention && o.refundStatus !== 'failed' && <div className="mt-1.5"><Badge color="danger">{t('admin2.checkPaystack')}</Badge></div>}
+                    {o.refundStatus === 'pending' && <div className="mt-1.5"><Badge color={o.refundOverdue ? 'danger' : 'warning'}>{t(o.refundOverdue ? 'admin2.refundOverdue' : 'admin2.refundPending')}</Badge></div>}
+                    {o.refundStatus === 'failed' && <div className="mt-1.5"><Badge color="danger">{t(o.refundAccessRestored ? 'admin2.refundFailedRestored' : 'admin2.refundFailed')}</Badge></div>}
+                    {!!o.refundedAmount && o.status === 'completed' && <p className="mt-1 text-xs text-muted">{t('admin2.partlyRefunded', { amount: formatAmount(o.refundedAmount) })}</p>}
+                    {o.needsAttention && !o.refundOverdue && (o.refundStatus !== 'failed' || o.refundAlert) && <div className="mt-1.5"><Badge color="danger">{t('admin2.checkPaystack')}</Badge></div>}
                   </td>
                   <td className="px-5 py-3 text-right">
                     {o.status === 'completed' ? (
@@ -164,6 +183,14 @@ export function AdminOrders() {
                     ) : (
                       <span className="text-xs text-muted">—</span>
                     )}
+                    {o.needsAttention && (['pending', 'needs_attention'].includes(o.refundStatus ?? '') || o.refundAlert ? (
+                      <>
+                        <button onClick={() => resolve(o.id, 'processed', t('admin2.markRefunded'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefunded')}</button>
+                        <button onClick={() => resolve(o.id, 'failed', t('admin2.markRefundFailed'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefundFailed')}</button>
+                      </>
+                    ) : (
+                      <button onClick={() => resolve(o.id, 'dismissed', t('admin2.dismissFlag'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.dismissFlag')}</button>
+                    ))}
                   </td>
                 </tr>
               ))}
@@ -191,6 +218,7 @@ export function AdminPayments() {
     needsRefundCount?: number
     refundPendingCount?: number
     refundFailedCount?: number
+    refundOverdueCount?: number
     instructorShare?: number
     monthly: { m: string; revenue: number }[]
     byMethod: Record<string, { count: number; revenue: number }>
@@ -229,6 +257,11 @@ export function AdminPayments() {
       {!!data?.refundFailedCount && (
         <Link to="/admin/orders" className="block rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm font-medium text-danger hover:underline">
           {t('admin2.refundsFailedCount', { total: data.refundFailedCount })}
+        </Link>
+      )}
+      {!!data?.refundOverdueCount && (
+        <Link to="/admin/orders" className="block rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm font-medium text-danger hover:underline">
+          {t('admin2.refundsOverdueCount', { total: data.refundOverdueCount })}
         </Link>
       )}
       {!!data?.refundPendingCount && (

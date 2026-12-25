@@ -68,6 +68,7 @@ import {
   handleAdminListOrders,
   handleAdminPayments,
   handleAdminRefundOrder,
+  handleAdminResolveRefund,
   handleCheckout,
   handleCheckoutVerify,
   handleMyOrders,
@@ -349,6 +350,9 @@ async function route(req: Request): Promise<Response> {
       } else if (/^\/admin\/categories\/[^/]+$/.test(path)) {
         if (method === 'PATCH') response = await handleAdminUpdateCategory(req)
         else if (method === 'DELETE') response = await handleAdminDeleteCategory(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/admin\/orders\/[^/]+\/refund\/resolve$/.test(path)) {
+        if (method === 'POST') response = await handleAdminResolveRefund(req)
         else response = errorResponse(404, 'API endpoint not found.')
       } else if (/^\/admin\/orders\/[^/]+\/refund$/.test(path)) {
         if (method === 'POST') response = await handleAdminRefundOrder(req)
