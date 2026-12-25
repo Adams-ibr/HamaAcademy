@@ -53,6 +53,7 @@ export const en = {
   'account.unsentTitle': 'Sign out anyway?',
   'account.unsentText': 'Some finished lessons are not saved yet. If you sign out now, they will be lost.',
   'account.stay': 'Stay signed in',
+  'account.expired': 'Your session has ended. Sign in again to continue.',
   'account.language': 'Language',
   'account.teaching': 'Teaching dashboard',
   'role.student': 'Student',

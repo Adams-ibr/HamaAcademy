@@ -16,6 +16,7 @@ export type NavAction =
   | { type: 'back' }
   | { type: 'reset'; tab: typeof tabs[number]; routes?: Route[]; notice?: string }
   | { type: 'signedIn' }
+  | { type: 'expired'; notice: string }
   | { type: 'dismiss' }
 
 export const start: Nav = { stack: [{ key: 0, route: { name: 'Home' } }], next: 1, notice: '' }
@@ -44,7 +45,8 @@ export function navigate(nav: Nav, action: NavAction): Nav {
       return canGoBack(nav) ? reset([{ name: 'Home' }]) : nav
     case 'reset': return reset([{ name: action.tab }, ...(action.routes ?? [])], action.notice)
     // The course a guest was looking at is right underneath.
-    case 'signedIn': return { ...nav, stack: nav.stack.filter(entry => entry.route.name !== 'Sign in') }
+    case 'signedIn': return { ...nav, notice: '', stack: nav.stack.filter(entry => entry.route.name !== 'Sign in') }
+    case 'expired': return { ...nav, notice: action.notice }
     case 'dismiss': return { ...nav, notice: '' }
   }
 }

@@ -56,6 +56,7 @@ export const ha: Record<Key, string> = {
   'account.unsentTitle': 'Za ka fita duk da haka?', // new
   'account.unsentText': 'Ba a adana wasu darussan da ka kammala ba tukuna. Idan ka fita yanzu, za su ɓace.', // new
   'account.stay': 'Kada ka fita', // new
+  'account.expired': 'Zamanka ya ƙare. Ka sake shiga don ci gaba.',
   'account.language': 'Harshe',
   'account.teaching': 'Allon malami',
   'role.student': 'Ɗalibi',

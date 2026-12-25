@@ -175,6 +175,11 @@ test('mobile back leaves lessons and courses before it leaves the app', () => {
 
   // Signing in returns to the course that asked for it.
   assert.deepEqual(top(run(go('Courses'), go(course), go('Sign in'), { type: 'signedIn' })), course)
+  // An expired sign-in keeps the place, and says why until the student is back in.
+  nav = run(go('Learning'), go({ name: 'Contents', id: 'c' }), go(lesson('2')), { type: 'expired', notice: 'Again' })
+  assert.deepEqual([top(nav), nav.notice], [lesson('2'), 'Again'])
+  nav = navigate(nav, { type: 'signedIn' })
+  assert.deepEqual([names(nav), top(nav), nav.notice], [['Learning', 'Contents', 'Lesson'], lesson('2'), ''])
   // Cart opened twice is one step back, and a second course is a second screen.
   assert.deepEqual(names(run(go('Cart'), go(course), go('Cart'))), ['Home', 'Cart'])
   assert.deepEqual(names(run(go(course), go({ name: 'Course', id: 'd' }))), ['Home', 'Course', 'Course'])

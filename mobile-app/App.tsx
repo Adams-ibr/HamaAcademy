@@ -102,12 +102,13 @@ function Academy() {
     const { id, name, email, role } = next.user
     SecureStore.setItemAsync(userKey, JSON.stringify({ id, name, email, role })).catch(() => {})
   }, [])
-  const forget = useCallback(async () => {
+  /** After an expired sign-in the screens stay where they are, and ask for a new one. */
+  const forget = useCallback(async (expired = false) => {
     active.current = undefined
     guard.current = null
     setSession(undefined)
     setRestoreError(undefined)
-    dispatch({ type: 'reset', tab: 'Home' })
+    dispatch(expired ? { type: 'expired', notice: t('account.expired') } : { type: 'reset', tab: 'Home' })
     try {
       await Promise.all([SecureStore.deleteItemAsync(tokenKey), SecureStore.deleteItemAsync(userKey), AsyncStorage.removeItem(legacyKey)])
     } catch { setRestoreError('account.signOutFailed') }
@@ -117,7 +118,7 @@ function Academy() {
   const { api, progress } = useMemo(() => {
     const api = client(token, () => {
       // Ignore an expired response from an account that has already signed out.
-      if (token && active.current === token) void forget()
+      if (token && active.current === token) void forget(true)
     })
     const progress = userId ? new ProgressStore(AsyncStorage, userId) : undefined
     if (progress) keepProgress(api, progress)
@@ -170,7 +171,7 @@ function Academy() {
       if (active.current === saved) adopt({ token: saved, user })
     } catch (error) {
       if (saved && active.current !== saved) return
-      if (error instanceof RequestError && error.status === 401) await forget()
+      if (error instanceof RequestError && error.status === 401) await forget(true)
       else if (!known) setRestoreError('account.restoreFailed')
     } finally { setReady(true); setRestoring(false) }
   }, [forget, adopt])
@@ -181,7 +182,7 @@ function Academy() {
   const user = session?.user
   const account = !session && (restoreError ? <View style={s.card}><Text style={s.error}>{t(restoreError)}</Text>
     <Button label={t('common.retry')} onPress={restore} />
-    <Button secondary label={t('common.signOut')} onPress={forget} /></View> :
+    <Button secondary label={t('common.signOut')} onPress={() => forget()} /></View> :
     restoring && <Empty title={t('account.restoring')}><ActivityIndicator color={green} /></Empty>)
 
   const render = (to: Route, revision: number) => {
