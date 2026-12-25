@@ -360,7 +360,7 @@ async function signMedia(courseId: string, lessons: LessonRow[]) {
   for (const lesson of lessons) {
     for (const field of [lesson.content, lesson.video_url, lesson.resource_url]) {
       for (const part of field?.split(prefix).slice(1) ?? []) {
-        const path = part.match(/^[\w-]+\/[\w-]+\/[\w.-]+/)?.[0]
+        const path = part.match(/^[\w-]+\/[\w-]+\/[\w.-]*[\w-]/)?.[0]
         if (path?.startsWith(`${courseId}/`)) paths.add(path)
       }
     }

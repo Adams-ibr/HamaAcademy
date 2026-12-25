@@ -59,12 +59,15 @@ test('roles and accounts migration', async t => {
     const { expires_at: end } = await one("select expires_at from auth_throttle where key='k'")
     assert.equal((await hit()).hits, 2)
     assert.deepEqual((await one("select expires_at from auth_throttle where key='k'")).expires_at, end)
+    await one("select throttle_undo('k')")
+    assert.equal((await hit()).hits, 2)
     await db.exec("update auth_throttle set expires_at=now()-interval '1 second'")
     assert.equal((await hit()).hits, 1)
     assert.deepEqual(await one(`select has_table_privilege('anon','auth_throttle','select') as read,
       has_function_privilege('authenticated','throttle_hit(text,integer)','execute') as run,
+      has_function_privilege('anon','throttle_undo(text)','execute') as undo,
       has_function_privilege('anon','record_progress(uuid,uuid,text[],uuid)','execute') as progress`),
-    { read: false, run: false, progress: false })
+    { read: false, run: false, undo: false, progress: false })
   })
 
   await t.test('enrolled learners continue after unpublishing; new enrolment is refused', async () => {
@@ -86,13 +89,27 @@ test('roles and accounts migration', async t => {
   })
 
   await t.test('signed media links are stored in their permanent form', async () => {
-    const path = 'course-media/c1/u1/a-file.v1.mp4'
-    const signed = `https://p.example/storage/v1/object/sign/${path}?token=eyJ.a-b_c.d=`
-    const stored = `https://p.example/storage/v1/object/public/${path}`
-    await db.query('update lessons set content=$1, video_url=$2, resource_url=$3',
-      [`<video src="${signed}"></video><img src="${signed}">`, signed, 'https://youtu.be/x?token=1'])
-    assert.deepEqual(await one('select content, video_url, resource_url from lessons'), {
-      content: `<video src="${stored}"></video><img src="${stored}">`, video_url: stored, resource_url: 'https://youtu.be/x?token=1'
+    const file = `course-media/${course}/u1/a-file.v1.mp4`
+    const host = 'https://abcdefghij.supabase.co/storage/v1/object'
+    const signed = `${host}/sign/${file}?token=eyJ.a-b_c.d`
+    const stored = `${host}/public/${file}`
+    const store = async (content, video = null, resource = null) => {
+      await db.query('update lessons set content=$1, video_url=$2, resource_url=$3', [content, video, resource])
+      return one('select content, video_url, resource_url from lessons')
+    }
+    assert.deepEqual(await store(`<video src="${signed}"></video> See ${signed}. Or ${signed}, ok`, signed, `${signed}&download=notes.pdf`), {
+      content: `<video src="${stored}"></video> See ${stored}. Or ${stored}, ok`, video_url: stored, resource_url: stored
     })
+    assert.equal((await store(`<a href="${signed}&amp;download=">x</a>`)).content, `<a href="${stored}">x</a>`)
+    const viewer = link => `https://viewer.example/?url=${link}&embedded=true`
+    assert.equal((await store(viewer(signed))).content, viewer(stored))
+    for (const foreign of [
+      signed.replace('abcdefghij.supabase.co', 'cdn.example.com'),
+      signed.replace('.supabase.co', '.supabase.co.evil.example'),
+      signed.replace(course, other),
+      signed.replace('course-media', 'avatars'),
+      'https://cdn.example.com/video.mp4?token=eyJ.a.b&download=x',
+      'https://youtu.be/x?token=1.'
+    ]) assert.deepEqual(await store(foreign, foreign, foreign), { content: foreign, video_url: foreign, resource_url: foreign })
   })
 })

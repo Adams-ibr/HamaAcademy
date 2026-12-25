@@ -37,6 +37,14 @@ end $$;
 revoke execute on function public.throttle_hit from public, anon, authenticated;
 grant execute on function public.throttle_hit to service_role;
 
+-- Take back one hit, for work that was counted but did not happen.
+create or replace function public.throttle_undo(p_key text)
+returns void language sql set search_path = public, pg_temp as $$
+  update auth_throttle set hits = greatest(hits - 1, 0) where key = p_key
+$$;
+revoke execute on function public.throttle_undo from public, anon, authenticated;
+grant execute on function public.throttle_undo to service_role;
+
 -- Same as phase one minus the "published" condition: people already enrolled
 -- keep learning (and sitting exams, via record_attempt) after a course is
 -- unpublished. start_order still refuses new enrolments.
@@ -76,13 +84,20 @@ revoke execute on function public.record_progress from public, anon, authenticat
 grant execute on function public.record_progress to service_role;
 
 -- Course Studio receives short-lived signed links and sends them back on save.
--- Always store the permanent form, whichever path writes the lesson.
+-- Always store the permanent form, whichever path writes the lesson. Only links to
+-- this course's folder on Supabase (or a local stack) are touched: exactly those
+-- the function signs. Other query parameters and following punctuation stay.
 create or replace function public.canonical_lesson_media() returns trigger language plpgsql
 set search_path = public, pg_temp as $$
 declare
-  signed constant text := '/storage/v1/object/sign/(course-media/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)\?token=[A-Za-z0-9_.=-]+';
-  stored constant text := '/storage/v1/object/public/\1';
+  course text := (select course_id from course_sections where id = new.section_id);
+  signed text := '(https://[a-z0-9]+\.supabase\.co|http://(?:127\.0\.0\.1|localhost|kong)(?::[0-9]+)?)'
+    || '/storage/v1/object/sign/(course-media/' || course || '/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)'
+    || '\?token=[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*=*'
+    || '(?:&(?:amp;)?download(?:=(?:[A-Za-z0-9_%~+-]+(?:\.[A-Za-z0-9_%~+-]+)*)?)?(?![A-Za-z0-9_]))?';
+  stored constant text := '\1/storage/v1/object/public/\2';
 begin
+  if signed is null then return new; end if;
   new.content := regexp_replace(new.content, signed, stored, 'g');
   new.video_url := regexp_replace(new.video_url, signed, stored, 'g');
   new.resource_url := regexp_replace(new.resource_url, signed, stored, 'g');

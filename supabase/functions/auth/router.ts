@@ -1,4 +1,4 @@
-import { corsHeaders, errorResponse, json, readBody, requestCorsHeaders, supabase } from './runtime.ts'
+import { corsHeaders, errorResponse, json, requestCorsHeaders, supabase } from './runtime.ts'
 import { learningRequest, learningRoute } from './learning.ts'
 import { requireUser } from './identity.ts'
 import {
@@ -113,17 +113,6 @@ async function route(req: Request): Promise<Response> {
     return learningRequest(supabase, path, req, guard.profile)
   }
   if (method === 'POST' && path === '/me/teaching/status') return handleTeachingStatus(req)
-  if (method === 'POST' && path === '/me/teaching/status') {
-    const guard = await requireUser(req)
-    if (guard instanceof Response) return guard
-    if (!['instructor', 'admin'].includes(guard.profile.role)) return errorResponse(403, 'Instructor required.')
-    const { id, status } = await readBody(req)
-    if (typeof id !== 'string' || (status !== 'draft' && status !== 'pending')) return errorResponse(422, 'Invalid status.')
-    const { data } = await supabase.from('courses').update({ status }).eq('id', id)
-      .eq('instructor_id', guard.profile.id).select('id').maybeSingle().throwOnError()
-    if (!data) return errorResponse(404, 'Course not found.')
-    return handleMyCourses(req)
-  }
   if (method === 'GET' && path === '/editorial') {
     const [plans, paths, testimonials, posts, totals] = await Promise.all([
       supabase.from('plans').select('id,name,price,period,description,features,highlight:is_highlight').order('price').throwOnError(),
