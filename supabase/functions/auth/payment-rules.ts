@@ -41,8 +41,8 @@ type Sale = Pick<RefundState, 'status' | 'refunds_processed'> & { total: number 
 const toKobo = (naira: number | string) => Math.round((Number(naira) || 0) * 100)
 
 // What a completed order still brings in, after partial refunds, in naira. Refund
-// events that add up to the full amount end an order, so one that is completed
-// anyway was put back by an admin who found that the money was not returned.
+// events that add up to the full amount end an order. One that is completed anyway
+// was put back by an admin before settle_refund ruled that out, and counts in full.
 export function netTotal(order: Sale): number {
   const total = toKobo(order.total), returned = toKobo(refundedAmount(order))
   return (returned < total ? total - returned : total) / 100

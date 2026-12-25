@@ -5,10 +5,14 @@ begin;
 -- without progress. The order is flagged, and an admin settles it with resolve_refund.
 -- And access that is given back always belongs to the order that pays for it.
 --
--- Safe to run again. If 202612260001 is ever run again, run this file after it:
--- that one installs the earlier versions of both functions.
+-- An admin's decision also applies only to the refund the admin was looking at, and
+-- cannot contradict money that Paystack reported as returned.
 --
--- DEPLOYMENT: apply after 202612260001. Works with the function before and after it.
+-- Safe to run again. If 202612260001 is ever run again, run this file after it:
+-- that one installs the earlier versions of three functions.
+--
+-- DEPLOYMENT: apply after 202612260001 and before the new Edge Function, which calls
+-- settle_refund. The previous function keeps working through resolve_refund.
 
 -- As in 202612260001, except that enrollments without an order are linked.
 create or replace function public.restore_refunded_order(p_order uuid)
@@ -143,8 +147,68 @@ begin
   return jsonb_build_object('orderId',o.id,'userId',o.user_id,'outcome',outcome);
 end $$;
 
-revoke execute on function restore_refunded_order,apply_refund_event from public,anon,authenticated;
-grant execute on function restore_refunded_order,apply_refund_event to service_role;
+-- An admin's decision, after checking Paystack: 'processed' (the money is back;
+-- access ends), 'failed' (it is not; access returns) or 'dismissed' (seen; nothing
+-- changes). p_expected is the refund_status the admin saw, 'none' for no status, or
+-- NULL to skip that check. p_override allows reversing an earlier decision, but never
+-- a full refund that Paystack reported. PT409 reaches the client as HTTP 409, with a
+-- code for it in DETAIL. Returns the refund status.
+create or replace function public.settle_refund(p_order uuid,p_actor uuid,p_outcome text,p_note text,p_expected text,p_override boolean)
+returns text language plpgsql set search_path = public, pg_temp as $$
+declare o orders; buyer uuid; returned bigint; decided text;
+begin
+  if coalesce(trim(p_note),'')='' or p_outcome is null or p_outcome not in ('processed','failed','dismissed') then
+    raise exception 'Outcome and note required';
+  end if;
+  select user_id into strict buyer from orders where id=p_order;
+  perform pg_advisory_xact_lock(hashtextextended('orders:'||buyer,0));
+  select * into strict o from orders where id=p_order for no key update;
+  if p_expected<>coalesce(o.refund_status,'none') then
+    raise exception 'This refund changed since you loaded it. Reload and check it again.' using errcode='PT409',detail='REFUND_STATE_CHANGED';
+  end if;
+  if o.status not in ('completed','refunded') or o.status='completed' and o.refund_status is null and o.disputes='{}' then
+    raise exception 'This order has no refund or dispute to resolve.' using errcode='PT409';
+  end if;
+  if p_outcome='dismissed' and o.refund_status in ('pending','needs_attention') then
+    raise exception 'This refund is still open. Record whether it was processed or failed.' using errcode='PT409';
+  end if;
+  select coalesce(sum(value::bigint),0) into returned from jsonb_each_text(o.refunds_processed);
+  if p_outcome='failed' and o.refund_status='processed' and returned>=o.total*100 then
+    raise exception 'Paystack reported this refund as processed, so it cannot be recorded as failed.' using errcode='PT409',detail='REFUND_SETTLED';
+  end if;
+  -- An event that changed something since then clears attention_resolved_at.
+  if o.attention_resolved_at is not null and p_outcome<>'dismissed' and not coalesce(p_override,false) then
+    select n->>'outcome' into decided from jsonb_array_elements(o.refund_notes) with ordinality as x(n,i)
+      where n->>'outcome'<>'dismissed' order by i desc limit 1;
+    if decided<>p_outcome and decided=o.refund_status then
+      raise exception 'An admin already recorded the opposite outcome for this refund.' using errcode='PT409',detail='REFUND_ALREADY_RESOLVED';
+    end if;
+  end if;
+  if p_outcome='processed' then
+    perform refund_order(o.id);
+    update orders set refund_status='processed',refund_status_at=now(),refund_failed_reason=null where id=o.id;
+  elsif p_outcome='failed' then
+    if o.status='refunded' then
+      update orders set refund_status='pending' where id=o.id; -- Even if an admin had settled it.
+      perform restore_refunded_order(o.id);
+    end if;
+    -- The reason described the open refund; the note now says what happened.
+    update orders set refund_status='failed',refund_status_at=now(),refund_failures=refund_failures+1,refund_failed_reason=null where id=o.id;
+  end if;
+  update orders set refund_alert=null,attention_resolved_at=now(),refund_notes=refund_notes||jsonb_build_object(
+    'at',now(),'by',p_actor,'outcome',p_outcome,'note',trim(p_note)) where id=o.id returning * into o;
+  return o.refund_status;
+end $$;
+
+-- For the previous Edge Function. The signature stays, so that 202612260001, which
+-- names resolve_refund without arguments, can still be run again.
+create or replace function public.resolve_refund(p_order uuid,p_actor uuid,p_outcome text,p_note text)
+returns text language sql set search_path = public, pg_temp as $$
+  select settle_refund(p_order,p_actor,p_outcome,p_note,null,false)
+$$;
+
+revoke execute on function restore_refunded_order,apply_refund_event,settle_refund,resolve_refund from public,anon,authenticated;
+grant execute on function restore_refunded_order,apply_refund_event,settle_refund,resolve_refund to service_role;
 commit;
 
 notify pgrst, 'reload schema';

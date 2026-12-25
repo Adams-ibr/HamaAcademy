@@ -448,15 +448,20 @@ export async function handleAdminResolveRefund(req: Request): Promise<Response> 
 
   const orderId = pathId(req, -3)
   if (!orderId) return errorResponse(404, 'Order not found.')
-  const { outcome, note } = await readBody(req)
+  const { outcome, note, expectedStatus, override } = await readBody(req)
   if (outcome !== 'processed' && outcome !== 'failed' && outcome !== 'dismissed') {
     return errorResponse(422, 'Outcome must be processed, failed or dismissed.')
   }
   if (typeof note !== 'string' || !note.trim() || note.length > 1000) return errorResponse(422, 'Add a note of up to 1000 characters.')
-  const { data: refundStatus, error } = await supabase.rpc('resolve_refund', {
-    p_order: orderId, p_actor: guard.profile.id, p_outcome: outcome, p_note: note
+  // The refundStatus the admin saw, null if there was none: the decision is about that state only.
+  if (expectedStatus !== null && typeof expectedStatus !== 'string') {
+    return errorResponse(422, 'Reload the page and try again. The refund status you saw is required.')
+  }
+  const { data: refundStatus, error } = await supabase.rpc('settle_refund', {
+    p_order: orderId, p_actor: guard.profile.id, p_outcome: outcome, p_note: note,
+    p_expected: expectedStatus ?? 'none', p_override: override === true
   })
-  if (error?.code === 'PT409') return errorResponse(409, error.message)
+  if (error?.code === 'PT409') return json({ error: error.message, code: error.details || undefined }, 409)
   if (error?.code === 'P0002') return errorResponse(404, 'Order not found.')
   if (error) return failure(500, 'REFUND_RESOLVE_FAILED', 'Could not record this decision.', error)
   const { data: order } = await supabase.from('orders').select('*').eq('id', orderId).single().throwOnError()

@@ -72,7 +72,8 @@ test('refund events', async t => {
   const load = o => one('select * from orders where id=$1', [o.id])
   const state = async o => { const { status, refund_status } = await load(o); return [status, refund_status] }
   const request = async (o, failures = 0) => (await one('select request_refund($1,$2,$3) as r', [o.id, failures, 'id-1'])).r
-  const resolve = async (o, outcome, note = 'checked') => (await one('select resolve_refund($1,$2,$3,$4) as r', [o.id, author, outcome, note])).r
+  const resolve = async (o, outcome, note = 'checked', expected = null, override = false) =>
+    (await one('select settle_refund($1,$2,$3,$4,$5,$6) as r', [o.id, author, outcome, note, expected, override])).r
   const age = o => one("update orders set refund_status_at=now()-interval '2 hours' where id=$1", [o.id])
   const event = async (o, status, reference = null, kobo = o.total * 100) =>
     (await one('select apply_refund_event($1,$2,$3,$4) as r', [o.payment_reference, status, kobo, reference])).r?.outcome
@@ -94,7 +95,7 @@ test('refund events', async t => {
   const uuids = n => Array.from({ length: n }, () => crypto.randomUUID())
 
   await t.test('only the server can call the refund functions or see archived enrollments', async () => {
-    for (const fn of ['refund_order(uuid)', 'request_refund(uuid,integer,text)', 'resolve_refund(uuid,uuid,text,text)', 'restore_refunded_order(uuid)',
+    for (const fn of ['refund_order(uuid)', 'request_refund(uuid,integer,text)', 'resolve_refund(uuid,uuid,text,text)', 'settle_refund(uuid,uuid,text,text,text,boolean)', 'restore_refunded_order(uuid)',
       'apply_refund_event(text,text,bigint,text)', 'apply_dispute_event(text,text,boolean,text)']) {
       for (const [role, allowed] of [['anon', false], ['authenticated', false], ['service_role', true]]) {
         assert.equal((await one('select has_function_privilege($1,$2,$3) as ok', [role, fn, 'execute'])).ok, allowed, `${role} ${fn}`)
@@ -171,16 +172,51 @@ test('refund events', async t => {
     assert.equal((await owned(user)).length, 1)
   })
 
-  await t.test('a failure reported after the refund settled is flagged, and an admin can give access back', async () => {
+  await t.test('a failure reported after the refund settled is flagged, but cannot undo what Paystack settled', async () => {
     for (const reference of ['F', null, 'P']) {
       const [user, order] = await bought(await course())
       await event(order, 'processed', 'P')
       assert.equal(await event(order, 'failed', reference), 'failed_after_processed')
       const row = await load(order)
       assert.deepEqual([row.status, row.refund_status, row.refund_alert, needsAttention(row)], ['refunded', 'processed', 'failed_after_processed', true])
-      assert.equal(await resolve(order, 'failed'), 'failed')
-      assert.deepEqual([await state(order), (await owned(user)).length, needsAttention(await load(order))], [['completed', 'failed'], 1, false])
+      for (const override of [false, true]) await assert.rejects(resolve(order, 'failed', 'x', 'processed', override), { code: 'PT409', detail: 'REFUND_SETTLED' })
+      assert.equal(await resolve(order, 'dismissed'), 'processed')
+      assert.deepEqual([await state(order), await owned(user), needsAttention(await load(order))], [['refunded', 'processed'], [], false])
     }
+    // Settled by an admin only: a later failure is new evidence.
+    const [user, order] = await bought(await course())
+    await request(order)
+    await resolve(order, 'processed')
+    assert.equal(await event(order, 'failed', 'F'), 'failed_after_processed')
+    assert.equal(await resolve(order, 'failed', 'x', 'processed'), 'failed')
+    assert.deepEqual([await state(order), (await owned(user)).length, needsAttention(await load(order))], [['completed', 'failed'], 1, false])
+  })
+
+  await t.test('a decision applies only to the state the admin saw', async () => {
+    const [user, order] = await bought(await course())
+    await request(order)
+    await event(order, 'processed', 'P')
+    const before = await load(order)
+    await assert.rejects(resolve(order, 'failed', 'x', 'pending'), { code: 'PT409', detail: 'REFUND_STATE_CHANGED' })
+    assert.deepEqual([await load(order), await owned(user)], [before, []])
+
+    const [, twice] = await bought(await course())
+    await request(twice)
+    assert.equal(await resolve(twice, 'failed', 'x', 'pending'), 'failed')
+    await assert.rejects(resolve(twice, 'processed', 'x', 'pending'), { detail: 'REFUND_STATE_CHANGED' })
+    await assert.rejects(resolve(twice, 'processed', 'x', 'failed'), { detail: 'REFUND_ALREADY_RESOLVED' })
+    assert.equal(await resolve(twice, 'processed', 'x', 'failed', true), 'processed')
+    await resolve(twice, 'dismissed', 'x', 'processed') // Does not hide the earlier decision.
+    await assert.rejects(resolve(twice, 'failed', 'x', 'processed'), { detail: 'REFUND_ALREADY_RESOLVED' })
+    // A new refund is not covered by the decision about the last one.
+    assert.equal(await resolve(twice, 'failed', 'x', 'processed', true), 'failed')
+    await request(twice, (await load(twice)).refund_failures)
+    assert.equal(await resolve(twice, 'processed', 'x', 'pending'), 'processed')
+
+    const [, disputed] = await bought(await course())
+    await dispute(disputed, '1', false)
+    await assert.rejects(resolve(disputed, 'dismissed', 'x', 'pending'), { detail: 'REFUND_STATE_CHANGED' })
+    assert.equal(await resolve(disputed, 'dismissed', 'x', 'none'), null)
   })
 
   await t.test('a repeated failure without a reference does not undo a later refund', async () => {
@@ -217,7 +253,7 @@ test('refund events', async t => {
     await assert.rejects(resolve(order, 'dismissed'), { code: 'PT409' })
     assert.equal(await resolve(order, 'failed', 'bank rejected it'), 'failed')
     assert.deepEqual([await state(order), (await owned(user)).length], [['completed', 'failed'], 1])
-    assert.equal(await resolve(order, 'processed', 'paid by transfer'), 'processed')
+    assert.equal(await resolve(order, 'processed', 'paid by transfer', 'failed', true), 'processed')
     assert.deepEqual([await state(order), await owned(user)], [['refunded', 'processed'], []])
     const { refund_notes } = await load(order)
     assert.deepEqual(refund_notes.map(({ by, outcome, note }) => [by, outcome, note]), [[author, 'failed', 'bank rejected it'], [author, 'processed', 'paid by transfer']])
@@ -405,7 +441,7 @@ test('orders refunded before the migration keep their state', async t => {
   assert.deepEqual(await all('select id from enrollments where user_id=$1', [user]), [])
   await one("select resolve_refund($1,$2,'failed','seen in Paystack')", [order.id, user])
   assert.deepEqual(await all('select order_id,progress from enrollments where user_id=$1', [user]), [{ order_id: order.id, progress: 0 }])
-  assert.deepEqual([(await load()).status, needsAttention(await load())], ['completed', false])
+  assert.deepEqual([(await load()).status, (await load()).refund_failed_reason, needsAttention(await load())], ['completed', null, false])
   // From here on it has records like any other order.
   await one("select request_refund($1,2,'id')", [order.id])
   assert.equal(await event('failed', 'G'), 'restored')

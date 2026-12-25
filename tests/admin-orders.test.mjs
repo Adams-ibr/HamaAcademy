@@ -22,24 +22,28 @@ test('any open refund can be settled by hand, with a note and a confirmation', a
     order('details', { refundStatus: 'needs_attention', needsAttention: true, refundFailedReason: 'Why it needs review' }),
     order('seen', { refundStatus: 'needs_attention' }),
     order('alert', { refundStatus: 'processed', refundAlert: 'failed_after_processed', needsAttention: true }),
+    order('returned', { refundStatus: 'processed', refundedAmount: 10, refundAlert: 'failed_after_processed', needsAttention: true }),
     order('partial', { status: 'completed', refundStatus: 'partial', needsAttention: true }),
     order('settled', { refundStatus: 'processed' }),
     order('plain', { status: 'completed' })
   ]
   const sent = []
+  let answer = () => Response.json({ order: {} }), loads = 0, listing
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const { pathname } = new URL(url, 'https://academy.test')
-    if (init?.method === 'POST') { sent.push([pathname.split('/orders/')[1], JSON.parse(init.body)]); return Response.json({ order: {} }) }
-    if (pathname.endsWith('/admin/orders')) return Response.json({ orders })
+    if (init?.method === 'POST') { sent.push([pathname.split('/orders/')[1], JSON.parse(init.body)]); return answer() }
+    if (pathname.endsWith('/admin/orders')) { loads++; await listing; return Response.json({ orders }) }
     if (pathname.endsWith('/auth/me')) return Response.json({ user: { id: 'a', name: 'Admin', email: 'a@x.co', role: 'admin' } })
     return Response.json({ error: 'none' }, { status: 404 }) // a 401 would sign the admin out
   })
 
   const { createRoot } = await import('react-dom/client')
   const { MemoryRouter } = await import('react-router')
-  const { AppProvider } = await vite.ssrLoadModule('/src/lib/store.tsx')
+  const { AppProvider, useApp } = await vite.ssrLoadModule('/src/lib/store.tsx')
   const { AdminOrders } = await vite.ssrLoadModule('/src/pages/Admin2.tsx')
   const { default: i18n } = await vite.ssrLoadModule('/src/lib/i18n')
+  let shown = []
+  const Toasts = () => { shown = useApp().toasts; return null }
   const root = createRoot(window.document.getElementById('root'))
   t.after(async () => {
     await act(async () => root.unmount())
@@ -47,14 +51,14 @@ test('any open refund can be settled by hand, with a note and a confirmation', a
     window.close()
     added.forEach((key, i) => before[i] ? Object.defineProperty(globalThis, key, before[i]) : delete globalThis[key])
   })
-  await act(async () => root.render(createElement(MemoryRouter, null, createElement(AppProvider, null, createElement(AdminOrders)))))
+  await act(async () => root.render(createElement(MemoryRouter, null, createElement(AppProvider, null, createElement(Toasts), createElement(AdminOrders)))))
   const row = id => [...window.document.querySelectorAll('tbody tr')].find(tr => tr.firstChild.textContent === id)
   for (let i = 0; i < 100 && !row('plain'); i++) await act(() => new Promise(resolve => setTimeout(resolve, 20)))
 
   const [refunded, failed, dismiss, refund] = ['markRefunded', 'markRefundFailed', 'dismissFlag', 'refund'].map(key => i18n.t(`admin2.${key}`))
   const labels = id => [...row(id).querySelectorAll('button')].map(b => b.textContent)
   for (const id of ['fresh', 'overdue', 'details', 'seen', 'alert']) assert.deepEqual(labels(id), [refunded, failed], id)
-  assert.deepEqual(['dashboard', 'partial', 'settled', 'plain'].map(labels), [[refund, refunded, failed], [refund, dismiss], [], [refund]])
+  assert.deepEqual(['dashboard', 'partial', 'returned', 'settled', 'plain'].map(labels), [[refund, refunded, failed], [refund, dismiss], [dismiss], [], [refund]])
   assert.match(row('details').textContent, /Why it needs review/)
 
   let note, agreed, asked = []
@@ -65,7 +69,22 @@ test('any open refund can be settled by hand, with a note and a confirmation', a
   assert.deepEqual([sent, asked.length], [[], 1], 'no note, or not confirmed')
   assert.ok(asked[0].includes(refunded) && asked[0].includes('Seen'))
   agreed = true
+  // Locked until the list has been loaded again, so a second click cannot send the opposite.
+  let release
+  listing = new Promise(resolve => { release = resolve })
   await click('fresh', refunded)
+  const disabled = id => [...row(id).querySelectorAll('button')].map(b => b.disabled)
+  assert.deepEqual([disabled('fresh'), disabled('dashboard')], [[true, true], [false, false, false]])
+  await click('fresh', failed)
+  release()
+  await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+  assert.deepEqual(disabled('fresh'), [false, false])
   await click('dashboard', failed)
-  assert.deepEqual(sent, [['fresh/refund/resolve', { outcome: 'processed', note: 'Seen' }], ['dashboard/refund/resolve', { outcome: 'failed', note: 'Seen' }]])
+  assert.deepEqual(sent, [['fresh/refund/resolve', { outcome: 'processed', note: 'Seen', expectedStatus: 'pending' }], ['dashboard/refund/resolve', { outcome: 'failed', note: 'Seen', expectedStatus: 'pending' }]])
+
+  answer = () => Response.json({ error: 'server text', code: 'REFUND_STATE_CHANGED' }, { status: 409 })
+  const before409 = loads
+  await click('fresh', failed)
+  assert.equal(loads, before409 + 1, 'reloaded')
+  assert.ok(shown.some(toast => toast.message === i18n.t('admin2.refundChanged')))
 })

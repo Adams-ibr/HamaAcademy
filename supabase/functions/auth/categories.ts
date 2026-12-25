@@ -1,6 +1,6 @@
 import { requireAdmin } from './identity.ts'
 import { corsHeaders, errorResponse, json, readBody, supabase } from './runtime.ts'
-import { slugify } from './courses.ts'
+import { slugFor, slugify } from './courses.ts'
 import { pathId } from './users.ts'
 
 interface CategoryRow {
@@ -46,8 +46,7 @@ export async function handleAdminCreateCategory(req: Request): Promise<Response>
 
   if (typeof name !== 'string' || !name.trim()) return errorResponse(422, 'Category name is required.')
 
-  const baseSlug = slugify(body.slug as string) || slugify(name)
-  if (!baseSlug) return errorResponse(422, 'A valid slug is required.')
+  const baseSlug = slugFor('category', body.slug, name)
   let slug = baseSlug
   const { count } = await supabase.from('categories').select('id', { count: 'exact', head: true }).eq('slug', slug)
   if ((count ?? 0) > 0) slug = `${baseSlug}-${Date.now().toString(36)}`

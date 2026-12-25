@@ -88,8 +88,9 @@ export async function handleAdminDeleteAnnouncement(req: Request): Promise<Respo
   const id = pathId(req)
   if (!id) return errorResponse(404, 'Announcement not found.')
 
-  const { error } = await supabase.from('announcements').delete().eq('id', id)
+  const { data, error } = await supabase.from('announcements').delete().eq('id', id).select('id')
   if (error) return errorResponse(500, 'Failed to delete announcement: ' + error.message)
+  if (!data.length) return errorResponse(404, 'Announcement not found.')
   return json({ ok: true })
 }
 

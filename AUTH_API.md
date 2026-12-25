@@ -6,7 +6,7 @@ The whole API is one Supabase Edge Function, [`supabase/functions/auth/`](supaba
 
 - **Base URL:** `https://www.hamaacademy.com/api/auth`. Vercel rewrites it to the function, and every path below is relative to it.
 - **Bodies:** JSON in and out, except `POST /courses/media` (multipart).
-- **Errors:** an HTTP status with `{ "error": "message" }`. Common ones are `401` not signed in, `403` wrong role or owner, `404`, `409` conflict, `422` invalid input, `429` too many attempts. Some errors add a `code`. The ones a client should act on are `RATE_LIMITED`, `EMAIL_FAILED`, `stale_course`, `USER_OWNS_COURSES` and the payment codes under [Checkout](#checkout).
+- **Errors:** an HTTP status with `{ "error": "message" }`. Common ones are `401` not signed in, `403` wrong role or owner, `404`, `409` conflict, `422` invalid input, `429` too many attempts. Some errors add a `code`. The ones a client should act on are `RATE_LIMITED`, `EMAIL_FAILED`, `stale_course`, `USER_OWNS_COURSES`, the [refund decision](#post-adminordersidrefundresolve) codes and the payment codes under [Checkout](#checkout).
 - **Ids:** UUIDs, in either letter case. In the course, user, instructor, order, category and assessment routes, an id that is not a UUID is not found: `404`. As a filter, it matches nothing.
 - **Auth:** `Authorization: Bearer <token>`. The token comes from `POST /login`. It is opaque, not a JWT, and expires after 30 days. Changing or resetting the password, disabling the account, or promoting it through `POST /admin/instructors` revokes every session.
 
@@ -257,7 +257,7 @@ Refund and dispute events find the order by `transaction_reference`, or else `tr
 | GET | `/admin/payments` | admin | Revenue summary and the 5 latest orders |
 | GET | `/admin/announcements` | admin | Latest 50 announcements |
 | POST | `/admin/announcements` | admin | Post an announcement and notify every user; `422` if `courseId` is sent and is not a course |
-| DELETE | `/admin/announcements/:id` | admin | Delete an announcement; `404` if the id is not a UUID |
+| DELETE | `/admin/announcements/:id` | admin | Delete an announcement; `404` if there is none with that id |
 | GET | `/admin/reports` | admin | Platform totals |
 | GET | `/admin/analytics` | admin | Monthly trends |
 | GET | `/admin/settings` | admin | Platform settings |
@@ -269,15 +269,15 @@ In the three searches, the text is matched literally and in any letter case, any
 
 The academy always keeps one admin who is active and has a confirmed email. A change that would demote, suspend or delete the last one returns `409`. The database enforces this, also when two admins act at the same time. Admins get `400` if they suspend, demote or delete their own account under `/admin/users`.
 
-Deleting a user who owns courses returns `409` with `USER_OWNS_COURSES`. Give the courses to someone else first with `PATCH /admin/courses/:id`. Changing the role of such an instructor or admin to `student` or `support` with `PATCH /admin/users/:id` is refused in the same way. Suspending them is allowed, here and under `/admin/instructors/:id`: the account is signed out and keeps its courses.
+Deleting a user who owns courses returns `409` with `USER_OWNS_COURSES`. Give the courses to someone else first with `PATCH /admin/courses/:id`. Changing the role of such an instructor or admin to `student` or `support` with `PATCH /admin/users/:id` is refused in the same way. Suspending them is allowed, here and under `/admin/instructors/:id`: the account is signed out and keeps its courses. The database enforces this, also when a course is assigned at the same moment.
 
 ### Course owners
 
-`instructorId` must be an active, confirmed instructor or admin, or the request returns `422`. A `PATCH` that repeats the current owner is always accepted, even if that account is now suspended. A `categoryId` that is not a UUID also returns `422`.
+`instructorId` must be an active, confirmed instructor or admin, or the request returns `422`. The database also refuses an owner with another role. A `PATCH` that repeats the current owner is always accepted, even if that account is now suspended. A `categoryId` that is not a UUID also returns `422`.
 
 ### Course slugs
 
-A new course gets the `slug` sent, or else one made from its title. Accents are dropped and `ɓ ɗ ƙ ƴ` become `b d k y`, so *Ẹ̀kọ́ Ìṣirò* gives `eko-isiro`. A title that leaves fewer than two characters, or no letter, such as one in Ajami, gives `course-` and 8 random characters. A slug that is taken gets a suffix. Later changes to the title do not change the slug.
+A new course gets the `slug` sent, or else one made from its title. Accents are dropped and `ɓ ɗ ƙ ƴ` become `b d k y`, so *Ẹ̀kọ́ Ìṣirò* gives `eko-isiro`. A title that leaves fewer than two characters, or no letter, such as one in Ajami, gives `course-` and 8 random characters. A slug that is taken gets a suffix. Later changes to the title do not change the slug. A new category gets its slug in the same way, starting with `category-` if its name has no usable letters.
 
 ### Changing or removing an instructor
 
@@ -340,20 +340,30 @@ Accepting a refund does not settle it. Only a Paystack event or an admin's decis
 
 ### `POST /admin/orders/:id/refund/resolve`
 
-For what the events do not settle. Check the payment in Paystack's dashboard first: this route changes the academy only and does not contact Paystack. `note` is required, up to 1000 characters, and is kept in `refundNotes`.
+For what the events do not settle. Check the payment in Paystack's dashboard first: this route changes the academy only and does not contact Paystack. The body has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `outcome` | Required; see below |
+| `note` | Required, up to 1000 characters. Kept in `refundNotes` |
+| `expectedStatus` | Required. The order's `refundStatus` as you saw it, or `null` if it had none |
+| `override` | Optional. `true` reverses an earlier admin decision |
 
 | `outcome` | Effect |
 | --- | --- |
 | `processed` | The money was returned. The order becomes `refunded` and its access is removed |
-| `failed` | It was not returned. A refunded order becomes `completed` and its access is given back, even if the refund had been settled |
+| `failed` | It was not returned. A refunded order becomes `completed` and its access is given back. Never possible once Paystack's events reported the full amount as returned |
 | `dismissed` | Seen. Only clears the flag |
 
 | Status | Meaning |
 | --- | --- |
 | `200` | `{ order }` with `id`, `status`, `refundStatus`, `needsAttention` and `refundNotes` |
 | `404` | No such order |
+| `409` with `REFUND_STATE_CHANGED` | `refundStatus` is no longer `expectedStatus`. Load the order again |
+| `409` with `REFUND_SETTLED` | `failed` was sent, but Paystack reported the full amount as returned. `override` does not change this |
+| `409` with `REFUND_ALREADY_RESOLVED` | An admin already recorded the opposite outcome, and nothing has changed since. Send `override: true` to reverse it |
 | `409` | The order has no refund or dispute, or `dismissed` was sent while the refund is `pending` or `needs_attention` |
-| `422` | `outcome` or `note` is invalid |
+| `422` | `outcome` or `note` is invalid, or `expectedStatus` is missing |
 
 A decision clears the order's flags until the next event that changes something.
 
@@ -368,7 +378,7 @@ A decision clears the order's flags until the next event that changes something.
 | `refundStatus` | See [Refund lifecycle](#refund-lifecycle) |
 | `refundRequestedAt` | When it was last requested through this API. Missing for refunds made in the dashboard |
 | `refundReference` | The reference in the latest settled or failed refund event |
-| `refundFailedReason` | One of two fixed texts, for a failed refund and for one that needs a decision. Both point to Paystack's dashboard, which has the actual reason |
+| `refundFailedReason` | One of two fixed texts, for a failed refund and for one that needs a decision. Removed once an admin records an outcome. Both point to Paystack's dashboard, which has the actual reason |
 | `refundAccessRestored` | `true` if a refund failed and access was given back |
 | `refundOverdue` | `true` if `refundStatus` has been `pending` for more than 14 days |
 | `refundAlert` | `failed_after_processed` or `failed_unidentified` |
@@ -380,7 +390,7 @@ A decision clears the order's flags until the next event that changes something.
 
 ### Revenue and payouts
 
-Gross revenue is everything collected, including orders refunded since. Refunds are the totals of `refunded` orders plus the `refundedAmount` of `completed` ones, and net is gross minus refunds. A `completed` order whose `refundedAmount` reaches its total counts in full, because an admin recorded that the money was not returned. `/admin/payments` calls them `grossRevenue`, `netRevenue` and `refunds`; `/admin/reports` and `/admin/analytics` use `revenue.gross`, `revenue.net` and `revenue.refunds`. Monthly figures and `byMethod` count completed orders only, after partial refunds.
+Gross revenue is everything collected, including orders refunded since. Refunds are the totals of `refunded` orders plus the `refundedAmount` of `completed` ones, and net is gross minus refunds. A `completed` order whose `refundedAmount` reaches its total counts in full: an admin recorded that the money was not returned, which was possible before migration `202612270001`. `/admin/payments` calls them `grossRevenue`, `netRevenue` and `refunds`; `/admin/reports` and `/admin/analytics` use `revenue.gross`, `revenue.net` and `revenue.refunds`. Monthly figures and `byMethod` count completed orders only, after partial refunds.
 
 Instructor payouts are the sum, over the items of completed orders, of the price times the share stored with that sale. Partial refunds are not subtracted, because nothing records which item they were for. Changing the `instructorShare` setting affects new orders only. They are `instructorPayouts` in `/admin/payments` and `revenue.payouts` in `/admin/reports`. `instructorShare` in `/admin/payments` is the current setting, not the rate behind the payouts.
 

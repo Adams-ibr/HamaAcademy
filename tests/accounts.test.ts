@@ -31,6 +31,7 @@ const rows = async (sql: string, params: unknown[] = []) => (await db.query<Row>
 let brokenTable = ''
 const databaseErrors: string[] = [] // invalid text for a type, such as a malformed UUID
 let beforePatch: (() => Promise<unknown>) | undefined
+let beforeCourseWrite: (() => Promise<unknown>) | undefined
 
 /** An or=(...) list, split the way PostgREST does: a quoted value is one token, and * means %. */
 function anyOf(list: string, bind: (v: unknown) => string): string {
@@ -55,6 +56,7 @@ async function rest(req: Request, url: URL): Promise<Response> {
   try {
     if (name === brokenTable) throw Object.assign(new Error('secret table detail'), { code: 'XX000' })
     if (req.method === 'PATCH' && name === 'profiles') { const race = beforePatch; beforePatch = undefined; await race?.() }
+    if (['POST', 'PATCH'].includes(req.method) && name === 'courses') { const race = beforeCourseWrite; beforeCourseWrite = undefined; await race?.() }
     const body: Row = ['POST', 'PATCH'].includes(req.method) ? await req.json() : {}
     if (url.pathname.includes('/rpc/')) {
       const args = Object.entries(body).map(([k, v]) => `${k} => ${bind(pack(v))}`)
@@ -541,7 +543,7 @@ test('a failed refund from before refund records is logged and left to an admin'
   const listed = (await call('GET', '/admin/orders', undefined, admin)).body.orders.find((o: Row) => o.id === order.id)
   equal([listed.status, listed.refundStatus, listed.needsAttention, /not given back/.test(listed.refundFailedReason), await opens(learner, id)],
     ['refunded', 'needs_attention', true, true, 403], 'flagged')
-  equal([(await call('POST', `/admin/orders/${order.id}/refund/resolve`, { outcome: 'failed', note: 'n' }, admin)).status, await opens(learner, id)], [200, 200], 'admin restores')
+  equal([(await call('POST', `/admin/orders/${order.id}/refund/resolve`, { outcome: 'failed', note: 'n', expectedStatus: 'needs_attention' }, admin)).status, await opens(learner, id)], [200, 200], 'admin restores')
 })
 
 test('the webhook completes a superseded order and flags a double payment', async () => {
@@ -592,9 +594,9 @@ test('a refused repeat of a refund does not settle it; a later failure still res
 test('admins settle a stuck refund by hand', async () => {
   const { id } = await paidCourse(), learner = await person('student')
   const order = await orderRow(await buy(learner, id))
-  const resolve = (body: unknown, who = admin, target = order.id) => call('POST', `/admin/orders/${target}/refund/resolve`, body, who)
+  const resolve = (body: Row, who = admin, target = order.id) => call('POST', `/admin/orders/${target}/refund/resolve`, { expectedStatus: 'pending', ...body }, who)
   const failed = { outcome: 'failed', note: 'Seen in the dashboard' }
-  equal([(await resolve(failed)).status, (await resolve(failed, admin, crypto.randomUUID())).status, (await resolve(failed, admin, 'x')).status], [409, 404, 404], 'nothing to settle')
+  equal([(await resolve({ ...failed, expectedStatus: null })).status, (await resolve(failed, admin, crypto.randomUUID())).status, (await resolve(failed, admin, 'x')).status], [409, 404, 404], 'nothing to settle')
   equal((await call('POST', `/admin/orders/${order.id}/refund`, {}, admin)).status, 200, 'refund')
   await rows("update orders set refund_status_at=now()-interval '15 days' where id=$1", [order.id])
   const listed = (await call('GET', '/admin/orders', undefined, admin)).body.orders.find((o: Row) => o.id === order.id)
@@ -605,6 +607,21 @@ test('admins settle a stuck refund by hand', async () => {
   const done = (await resolve(failed)).body.order
   equal([done.status, done.refundStatus, done.needsAttention, done.refundNotes[0].by, done.refundNotes[0].note, await opens(learner, id)],
     ['completed', 'failed', false, admin.id, failed.note, 200], 'restored')
+
+  const answer = async (body: Row) => { const r = await resolve(body); return [r.status, r.body.code, await opens(learner, id)] }
+  const opposite = { outcome: 'processed', note: 'n' }
+  equal(await answer(opposite), [409, 'REFUND_STATE_CHANGED', 200], 'second click on the old row')
+  equal(await answer({ ...opposite, expectedStatus: 'failed' }), [409, 'REFUND_ALREADY_RESOLVED', 200], 'opposite')
+  equal(await answer({ ...opposite, expectedStatus: 'failed', override: true }), [200, undefined, 403], 'override')
+  equal((await resolve({ ...failed, expectedStatus: undefined })).status, 422, 'the status seen is required')
+
+  const other = await person('student'), settled = await orderRow(await buy(other, id))
+  await call('POST', `/admin/orders/${settled.id}/refund`, {}, admin)
+  await webhook('refund.processed', refundData(settled))
+  for (const [expectedStatus, code] of [['pending', 'REFUND_STATE_CHANGED'], ['processed', 'REFUND_SETTLED']]) {
+    const r = await resolve({ ...failed, expectedStatus, override: true }, admin, settled.id)
+    equal([r.status, r.body.code, (await orderRow(settled.id)).status, await opens(other, id)], [409, code, 'refunded', 403], code)
+  }
 })
 
 test('registration, sign-in and checkout limits are independent', async () => {
@@ -827,6 +844,36 @@ test('a course owner cannot lose the author role, but can be suspended', async (
   }
 })
 
+test('a course assigned during a demotion keeps its author', async () => {
+  for (const [method, route, body] of [['PATCH', '/admin/users', { role: 'student' }], ['DELETE', '/admin/instructors', undefined]] as const) {
+    const owner = await person('instructor')
+    beforePatch = () => rows("insert into courses(title,slug,instructor_id,category_id) values('T',gen_random_uuid(),$1,$2)", [owner.id, category.id])
+    const r = await call(method, `${route}/${owner.id}`, body, admin)
+    equal([r.status, r.body.code, (await profile(owner.email)).role], [409, 'USER_OWNS_COURSES', 'instructor'], route)
+  }
+})
+
+test('a course cannot be given to someone demoted meanwhile', async () => {
+  const { id } = await newCourse(teacher.token)
+  const course = { title: 'T', categoryId: category.id }
+  for (const [method, path, asSelf] of [['POST', '/admin/courses', false], ['PATCH', `/admin/courses/${id}`, false], ['POST', '/me/courses', true]] as const) {
+    const owner = await person('instructor')
+    beforeCourseWrite = () => rows("update profiles set role='student' where id=$1", [owner.id])
+    const r = await call(method, path, { ...course, instructorId: owner.id }, asSelf ? owner : admin)
+    equal([r.status, (await rows('select id from courses where instructor_id=$1', [owner.id])).length], [422, 0], `${method} ${path}`)
+  }
+  // Sending back a suspended owner is still accepted.
+  const owner = await person('instructor')
+  const { id: own } = await newCourse(owner.token)
+  await call('PATCH', `/admin/users/${owner.id}`, { is_active: false }, admin)
+  equal((await call('PATCH', `/admin/courses/${own}`, { title: 'New', instructorId: owner.id }, admin)).status, 200, 'suspended owner')
+})
+
+test('a category named in another script gets a slug', async () => {
+  const create = async (name: string) => (await call('POST', '/admin/categories', { name }, admin)).body.category.slug
+  equal([/^category-[0-9a-f]{8}$/.test(await create('لغة')), await create('Ìmọ̀ Ẹ̀rọ')], [true, 'imo-ero'], 'slugs')
+})
+
 test('course slugs keep the letters of a title in any script', async () => {
   const mark = crypto.randomUUID().slice(0, 8)
   const create = async (title: string, slug?: string) => (await call('POST', '/admin/courses', { title, slug, categoryId: category.id, instructorId: teacher.id }, admin)).body.course.slug
@@ -913,7 +960,7 @@ test('malformed ids never reach the database', async () => {
     const routes: [string, string, unknown, { token: string }][] = [
       ['PATCH', `/admin/categories/${id}`, { name: 'X' }, admin], ['DELETE', `/admin/categories/${id}`, undefined, admin],
       ['GET', `/me/assessments/${id}`, undefined, learner], ['POST', `/me/assessments/${id}/attempt`, { answers: {} }, learner],
-      ['POST', `/admin/orders/${id}/refund`, {}, admin], ['POST', `/admin/orders/${id}/refund/resolve`, { outcome: 'failed', note: 'n' }, admin],
+      ['POST', `/admin/orders/${id}/refund`, {}, admin], ['POST', `/admin/orders/${id}/refund/resolve`, { outcome: 'failed', note: 'n', expectedStatus: null }, admin],
       ['PATCH', `/me/enrollments/${id}`, {}, learner], ['POST', '/me/enrollments', { courseId: id }, learner], ['POST', '/checkout', { courseIds: [id] }, learner],
       ['POST', '/admin/announcements', { title: 'A', courseId: id }, admin], ['GET', `/courses?slug=${id}`, undefined, learner], ['GET', `/verify-certificate/${id}`, undefined, learner]
     ]
@@ -934,6 +981,7 @@ test('malformed ids never reach the database', async () => {
   equal((await call('GET', '/me/messages?peer=junk', undefined, learner)).status, 422, 'peer')
   equal((await call('DELETE', `/admin/announcements/${note.id}`, undefined, admin)).status, 200, 'deleted')
   equal((await rows('select id from announcements where id=$1', [note.id])).length, 0, 'gone')
+  equal((await call('DELETE', `/admin/announcements/${note.id}`, undefined, admin)).status, 404, 'already deleted')
 })
 
 test('control characters are dropped from a search', async () => {

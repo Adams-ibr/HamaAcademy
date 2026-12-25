@@ -1465,6 +1465,7 @@ export default {
     resolvePrompt: "{{action}}: what did you find in Paystack?",
     resolveSaved: "Decision recorded",
     resolveFailed: "Could not record the decision",
+    refundChanged: "This refund changed since you loaded the page. Check it again.",
     refundPending: "Refund pending",
     refundFailedRestored: "Refund failed — access restored",
     checkPaystack: "Check this payment in Paystack",

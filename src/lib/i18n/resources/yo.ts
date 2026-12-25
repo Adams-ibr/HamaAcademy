@@ -1465,6 +1465,7 @@ export default {
     resolvePrompt: "{{action}}: kí ni o rí ní Paystack?",
     resolveSaved: "A ti fi ìpinnu náà pamọ́",
     resolveFailed: "A kò lè fi ìpinnu náà pamọ́",
+    refundChanged: "Ìdápadà owó yìí ti yí padà láti ìgbà tí o ti ṣí ojú-ìwé yìí. Tún yẹ̀ ẹ́ wò.",
     refundPending: "Ìdápadà owó ń dúró",
     refundFailedRestored: "Síṣan owó padà kùnà — a ti dá àǹfààní padà",
     checkPaystack: "Yẹ ìsanwó yìí wò ní Paystack",

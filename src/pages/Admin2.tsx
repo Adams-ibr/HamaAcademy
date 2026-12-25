@@ -6,7 +6,7 @@ import { Award, Banknote, BookOpen, Download, FileText, Megaphone, RefreshCcw, S
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../lib/store'
 import { adminApi, courseApi, getStoredToken } from '../lib/api/auth'
-import { apiFetch } from '../lib/api/client'
+import { ApiError, apiFetch } from '../lib/api/client'
 import type { PlatformSettings } from '../lib/api/auth'
 import type { AuthUser } from '../lib/types'
 import { Badge, Button, Input, LoadError, StatCard, Tabs } from '../components/ui'
@@ -101,14 +101,21 @@ export function AdminOrders() {
     items: { courseId: string; title: string; price: number }[]
   }[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const [busy, setBusy] = useState<string[]>([]) // orders being changed, until the list shows the result
 
-  const load = () => {
+  const load = async () => {
     const token = getStoredToken()
     if (!token) return
     setFailed(false)
-    adminApi.listOrders(token)
+    await adminApi.listOrders(token)
       .then((res) => setRows(res.orders))
       .catch(() => setFailed(true))
+  }
+
+  const whileBusy = async (id: string, change: () => Promise<void>) => {
+    setBusy((ids) => [...ids, id])
+    await change()
+    setBusy((ids) => ids.filter((other) => other !== id))
   }
 
   useEffect(() => { load() }, [])
@@ -117,28 +124,37 @@ export function AdminOrders() {
     if (!window.confirm(t('admin2.refundConfirm'))) return
     const token = getStoredToken()
     if (!token) return
-    try {
-      await adminApi.refundOrder(token, id)
-      toast(t('admin2.refundIssued'), id, 'info')
-      load()
-    } catch (err) {
-      toast(t('admin2.refundFailed'), err instanceof Error ? err.message : '', 'error')
-    }
+    await whileBusy(id, async () => {
+      try {
+        await adminApi.refundOrder(token, id)
+        toast(t('admin2.refundIssued'), id, 'info')
+        await load()
+      } catch (err) {
+        toast(t('admin2.refundFailed'), err instanceof Error ? err.message : '', 'error')
+      }
+    })
   }
 
-  const resolve = async (id: string, outcome: 'processed' | 'failed' | 'dismissed', label: string) => {
+  const resolve = async ({ id, refundStatus }: { id: string; refundStatus?: string }, outcome: 'processed' | 'failed' | 'dismissed', label: string) => {
     const note = window.prompt(t('admin2.resolvePrompt', { action: label }))?.trim()
     const token = getStoredToken()
     if (!note || !token) return
     if (outcome !== 'dismissed' && !window.confirm(`${label}\n\n${note}`)) return
-    try {
-      await apiFetch(`/api/auth/admin/orders/${id}/refund/resolve`, { method: 'POST', token, body: { outcome, note } })
-      toast(t('admin2.resolveSaved'), id, 'info')
-      load()
-    } catch (err) {
-      toast(t('admin2.resolveFailed'), err instanceof Error ? err.message : '', 'error')
-    }
+    await whileBusy(id, async () => {
+      try {
+        await apiFetch(`/api/auth/admin/orders/${id}/refund/resolve`, { method: 'POST', token, body: { outcome, note, expectedStatus: refundStatus ?? null } })
+        toast(t('admin2.resolveSaved'), id, 'info')
+        await load()
+      } catch (err) {
+        const changed = err instanceof ApiError && err.status === 409
+        toast(t('admin2.resolveFailed'), changed ? t('admin2.refundChanged') : err instanceof Error ? err.message : '', 'error')
+        if (changed) await load()
+      }
+    })
   }
+
+  // Paystack reported the full amount as returned: the server refuses "failed".
+  const settled = (o: { refundStatus?: string; refundedAmount?: number; total: number }) => o.refundStatus === 'processed' && (o.refundedAmount ?? 0) >= o.total
 
   const statusColor = (s: string) => s === 'completed' ? 'success' : s === 'pending' ? 'warning' : s === 'refunded' ? 'brand' : 'danger'
   const statusLabel = (s: string) => s === 'completed' ? t('orders.completed') : s === 'pending' ? t('orders.pending') : s === 'refunded' ? t('orders.refunded') : t('orders.failed')
@@ -185,17 +201,17 @@ export function AdminOrders() {
                   </td>
                   <td className="px-5 py-3 text-right">
                     {o.status === 'completed' ? (
-                      <button onClick={() => refund(o.id)} className="text-xs font-medium text-warning hover:underline">{t('admin2.refund')}</button>
+                      <button disabled={busy.includes(o.id)} onClick={() => refund(o.id)} className="disabled:opacity-50 text-xs font-medium text-warning hover:underline">{t('admin2.refund')}</button>
                     ) : (
                       <span className="text-xs text-muted">—</span>
                     )}
-                    {['pending', 'needs_attention'].includes(o.refundStatus ?? '') || (o.needsAttention && o.refundAlert) ? (
+                    {['pending', 'needs_attention'].includes(o.refundStatus ?? '') || (o.needsAttention && o.refundAlert && !settled(o)) ? (
                       <>
-                        <button onClick={() => resolve(o.id, 'processed', t('admin2.markRefunded'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefunded')}</button>
-                        <button onClick={() => resolve(o.id, 'failed', t('admin2.markRefundFailed'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefundFailed')}</button>
+                        <button disabled={busy.includes(o.id)} onClick={() => resolve(o, 'processed', t('admin2.markRefunded'))} className="disabled:opacity-50 mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefunded')}</button>
+                        <button disabled={busy.includes(o.id)} onClick={() => resolve(o, 'failed', t('admin2.markRefundFailed'))} className="disabled:opacity-50 mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefundFailed')}</button>
                       </>
                     ) : o.needsAttention && (
-                      <button onClick={() => resolve(o.id, 'dismissed', t('admin2.dismissFlag'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.dismissFlag')}</button>
+                      <button disabled={busy.includes(o.id)} onClick={() => resolve(o, 'dismissed', t('admin2.dismissFlag'))} className="disabled:opacity-50 mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.dismissFlag')}</button>
                     )}
                   </td>
                 </tr>

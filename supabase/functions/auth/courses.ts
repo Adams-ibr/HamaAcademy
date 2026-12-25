@@ -107,11 +107,11 @@ export function slugify(value: string): string {
 }
 
 /** The slug asked for, or one from the title; a title in another script, such as Ajami, gets a random one. */
-export function courseSlug(requested: unknown, title: string): string {
+export function slugFor(kind: 'course' | 'category', requested: unknown, title: string): string {
   const slug = typeof requested === 'string' ? slugify(requested) : ''
   if (slug) return slug
   const fromTitle = slugify(title)
-  return fromTitle.length > 1 && /[a-z]/.test(fromTitle) ? fromTitle : `course-${crypto.randomUUID().slice(0, 8)}`
+  return fromTitle.length > 1 && /[a-z]/.test(fromTitle) ? fromTitle : `${kind}-${crypto.randomUUID().slice(0, 8)}`
 }
 
 export interface EnrollmentRow {
@@ -178,6 +178,7 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
 
 const NO_ID = '00000000-0000-0000-0000-000000000000' // matches no row
 const INVALID_OWNER = 'Choose an active instructor or admin as the course owner.'
+const ownerRefused = (error: { details?: string }) => error.details === 'INVALID_COURSE_OWNER' // courses_owner_is_author trigger
 
 /** Whether an admin may give a course to this account: it must be able to sign in and edit it. */
 async function validOwner(owner: string): Promise<boolean> {
@@ -207,7 +208,7 @@ export async function handleAdminCreateCourse(req: Request): Promise<Response> {
   const status = (body.status as string) ?? 'draft'
   if (!COURSE_STATUSES.includes(status)) return errorResponse(422, 'Invalid course status.')
 
-  const baseSlug = courseSlug(body.slug, title)
+  const baseSlug = slugFor('course', body.slug, title)
   let slug = baseSlug
   const { count } = await supabase.from('courses').select('id', { count: 'exact', head: true }).eq('slug', slug)
   if ((count ?? 0) > 0) slug = `${baseSlug}-${Date.now().toString(36)}`
@@ -232,6 +233,7 @@ export async function handleAdminCreateCourse(req: Request): Promise<Response> {
   }).select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)').single()
 
   if (error) {
+    if (ownerRefused(error)) return errorResponse(422, INVALID_OWNER)
     if (/violates foreign key constraint/i.test(error.message)) return errorResponse(422, 'Category or instructor does not exist.')
     if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A course with this slug already exists.')
     return failure(500, 'COURSE_CREATE_FAILED', 'Failed to create course.', error)
@@ -294,6 +296,7 @@ export async function handleAdminUpdateCourse(req: Request): Promise<Response> {
     .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)')
     .single()
   if (error) {
+    if (ownerRefused(error)) return errorResponse(422, INVALID_OWNER)
     if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A course with this slug already exists.')
     return errorResponse(500, 'Failed to update course: ' + error.message)
   }
@@ -708,7 +711,7 @@ export async function handleInstructorCreateCourse(req: Request): Promise<Respon
   const status = (body.status as string) ?? 'draft'
   if (!COURSE_STATUSES.includes(status)) return errorResponse(422, 'Invalid course status.')
 
-  const baseSlug = courseSlug(body.slug, title)
+  const baseSlug = slugFor('course', body.slug, title)
   let slug = baseSlug
   const { count } = await supabase.from('courses').select('id', { count: 'exact', head: true }).eq('slug', slug)
   if ((count ?? 0) > 0) slug = `${baseSlug}-${Date.now().toString(36)}`
@@ -733,6 +736,7 @@ export async function handleInstructorCreateCourse(req: Request): Promise<Respon
   }).select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)').single()
 
   if (error) {
+    if (ownerRefused(error)) return errorResponse(422, INVALID_OWNER)
     if (/violates foreign key constraint/i.test(error.message)) return errorResponse(422, 'Category does not exist.')
     if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A course with this slug already exists.')
     return failure(500, 'COURSE_CREATE_FAILED', 'Failed to create course.', error)

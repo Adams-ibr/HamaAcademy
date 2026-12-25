@@ -25,7 +25,8 @@ node scripts/check-bundle.mjs
 `node tests/author-publish.docker.mjs` needs Docker and is not part of CI. It
 runs an author's save against an admin's publish on a temporary `postgres:17`.
 `node tests/last-admin.docker.mjs` does the same for two admins who remove each
-other.
+other, and `node tests/course-owner.docker.mjs` for a course given to an
+instructor who is being demoted.
 
 The bundle budget includes the web entry and its static imports. Route chunks
 and optional translations load separately. The web client shares anonymous
@@ -37,7 +38,7 @@ clear this cache. Authenticated requests always bypass it.
 For a new project, run `schema.sql` once before applying migrations. Existing
 projects should apply only outstanding migrations. Apply migrations first, then
 deploy the function straight away, then the web app. For `202612250001` to
-`202612270001` follow [docs/DEPLOY.md](../../../docs/DEPLOY.md): one of them is
+`202612270002` follow [docs/DEPLOY.md](../../../docs/DEPLOY.md): one of them is
 optional and overwrites stored counts, and re-running `202612250002` requires
 re-running `202612260001` and then `202612270001`.
 
