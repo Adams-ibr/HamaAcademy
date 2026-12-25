@@ -1285,6 +1285,11 @@ export default {
   },
 
   admin2: {
+    refundPending: "Nkwụghachi na-eche",
+    refundFailedRestored: "Nkwụghachi dara — e weghachiri ohere",
+    checkPaystack: "Lelee ụgwọ a na Paystack",
+    refundsPendingCount: "Nkwụghachi na-eche Paystack: {{total}}",
+    refundsFailedCount: "Nkwụghachi dara ada (e weghachiri ohere): {{total}}",
     duplicatePayment: "Akwụrụ ụgwọ ugboro abụọ — kwesịrị inyeghachi ego",
     refundsNeeded: "Ụgwọ akwụrụ ugboro abụọ kwesịrị inyeghachi: {{total}}",
     score: "Akara",
@@ -1314,7 +1319,7 @@ export default {
     grossRevenue: "Ego ngụkọta (tupu inyeghachi ego)",
     last6Months: 'Ọnwa 6 gara aga',
     instructorPayouts: 'Ịkwụ ndị nkuzi ụgwọ',
-    revenueShare: 'Oke ego 70%',
+    revenueShare: 'Oke ego {{share}}%',
     refunds: 'Nkwụghachi',
     pctGross: '1.2% nke ngụkọta',
     monthlyRevenue: "Ego n'ọnwa",

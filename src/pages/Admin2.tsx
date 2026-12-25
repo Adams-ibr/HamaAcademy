@@ -90,6 +90,8 @@ export function AdminOrders() {
     createdAt: string
     needsRefund?: boolean
     duplicateCourseIds?: string[]
+    refundStatus?: string
+    needsAttention?: boolean
     items: { courseId: string; title: string; price: number }[]
   }[] | null>(null)
 
@@ -152,6 +154,9 @@ export function AdminOrders() {
                         <p className="mt-1 text-xs text-muted">{(o.items ?? []).filter((it) => o.duplicateCourseIds?.includes(it.courseId)).map((it) => it.title).join(', ')}</p>
                       </div>
                     )}
+                    {o.refundStatus === 'pending' && <div className="mt-1.5"><Badge color="warning">{t('admin2.refundPending')}</Badge></div>}
+                    {o.refundStatus === 'failed' && <div className="mt-1.5"><Badge color="danger">{t('admin2.refundFailedRestored')}</Badge></div>}
+                    {o.needsAttention && o.refundStatus !== 'failed' && <div className="mt-1.5"><Badge color="danger">{t('admin2.checkPaystack')}</Badge></div>}
                   </td>
                   <td className="px-5 py-3 text-right">
                     {o.status === 'completed' ? (
@@ -184,6 +189,9 @@ export function AdminPayments() {
     completedCount: number
     refundedCount: number
     needsRefundCount?: number
+    refundPendingCount?: number
+    refundFailedCount?: number
+    instructorShare?: number
     monthly: { m: string; revenue: number }[]
     byMethod: Record<string, { count: number; revenue: number }>
     recent: { id: string; total: number; status: string; paymentMethod: string; createdAt: string }[]
@@ -218,10 +226,20 @@ export function AdminPayments() {
           {t('admin2.refundsNeeded', { total: data.needsRefundCount })}
         </Link>
       )}
+      {!!data?.refundFailedCount && (
+        <Link to="/admin/orders" className="block rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm font-medium text-danger hover:underline">
+          {t('admin2.refundsFailedCount', { total: data.refundFailedCount })}
+        </Link>
+      )}
+      {!!data?.refundPendingCount && (
+        <Link to="/admin/orders" className="block rounded-card border border-line bg-paper px-4 py-3 text-sm font-medium text-ink hover:underline">
+          {t('admin2.refundsPendingCount', { total: data.refundPendingCount })}
+        </Link>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t('admin2.grossRevenue')} value={formatAmount(data?.grossRevenue ?? 0)} sub={data?.netRevenue != null ? `${t('admin2.net')} · ${formatAmount(data.netRevenue)}` : undefined} icon={<Banknote className="h-5 w-5" />} />
         <StatCard label={t('admin2.netRevenue')} value={formatAmount(data?.netRevenue ?? 0)} sub={`${t('admin2.afterRefunds')} · ${t('admin2.completedOrders', { count: data?.completedCount ?? 0 })}`} icon={<TrendingUp className="h-5 w-5" />} />
-        <StatCard label={t('admin2.instructorPayouts')} value={formatAmount(data?.instructorPayouts ?? 0)} sub={t('admin2.revenueShare')} icon={<Users className="h-5 w-5" />} />
+        <StatCard label={t('admin2.instructorPayouts')} value={formatAmount(data?.instructorPayouts ?? 0)} sub={t('admin2.revenueShare', { share: data?.instructorShare ?? 70 })} icon={<Users className="h-5 w-5" />} />
         <StatCard label={t('admin2.refunds')} value={formatAmount(data?.refunds ?? 0)} sub={t('admin2.refundedOrders', { count: data?.refundedCount ?? 0 })} icon={<RefreshCcw className="h-5 w-5" />} />
       </div>
       <div className="grid gap-4 lg:grid-cols-5">

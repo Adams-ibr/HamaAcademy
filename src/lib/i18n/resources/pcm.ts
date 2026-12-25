@@ -1285,6 +1285,11 @@ export default {
   },
 
   admin2: {
+    refundPending: "Refund dey wait",
+    refundFailedRestored: "Refund no work — access don come back",
+    checkPaystack: "Check dis payment for Paystack",
+    refundsPendingCount: "Refunds wey dey wait for Paystack: {{total}}",
+    refundsFailedCount: "Refunds wey no work (access don come back): {{total}}",
     duplicatePayment: "Dem pay two times — refund needed",
     refundsNeeded: "Double payments wey need refund: {{total}}",
     score: "Score",
@@ -1314,7 +1319,7 @@ export default {
     grossRevenue: "Gross (before refund)",
     last6Months: 'Last 6 months',
     instructorPayouts: 'Teacher payout',
-    revenueShare: '70% revenue share',
+    revenueShare: '{{share}}% revenue share',
     refunds: 'Refunds',
     pctGross: '1.2% of gross',
     monthlyRevenue: 'Money wey come in every month',

@@ -1285,6 +1285,11 @@ export default {
   },
 
   admin2: {
+    refundPending: "Ìdápadà owó ń dúró",
+    refundFailedRestored: "Síṣan owó padà kùnà — a ti dá àǹfààní padà",
+    checkPaystack: "Yẹ ìsanwó yìí wò ní Paystack",
+    refundsPendingCount: "Ìdápadà owó tó ń dúró de Paystack: {{total}}",
+    refundsFailedCount: "Ìdápadà owó tó kùnà (a ti dá àǹfààní padà): {{total}}",
     duplicatePayment: "Ìsanwó lẹ́ẹ̀méjì — ó yẹ ká dá owó padà",
     refundsNeeded: "Ìsanwó lẹ́ẹ̀méjì tó yẹ ká dá padà: {{total}}",
     score: "Máàkì",
@@ -1314,7 +1319,7 @@ export default {
     grossRevenue: "Àpapọ̀ owó wọlé (kí a tó dá owó padà)",
     last6Months: 'Oṣù mẹ́fà tó kọjá',
     instructorPayouts: 'Àwọn ìsanwó olùkọ́',
-    revenueShare: 'Ìpín owó 70%',
+    revenueShare: 'Ìpín owó {{share}}%',
     refunds: 'Àwọn àgbẹyìn owó',
     pctGross: '1.2% ti àpapọ̀',
     monthlyRevenue: 'Owó wọlé oṣùọ̀ọ̀sù',

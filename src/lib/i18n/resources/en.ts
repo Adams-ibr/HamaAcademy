@@ -1285,6 +1285,11 @@ export default {
   },
 
   admin2: {
+    refundPending: "Refund pending",
+    refundFailedRestored: "Refund failed — access restored",
+    checkPaystack: "Check this payment in Paystack",
+    refundsPendingCount: "Refunds waiting for Paystack: {{total}}",
+    refundsFailedCount: "Refunds that failed (access restored): {{total}}",
     duplicatePayment: "Duplicate payment — refund needed",
     refundsNeeded: "Duplicate payments that need a refund: {{total}}",
     score: "Score",
@@ -1314,7 +1319,7 @@ export default {
     grossRevenue: "Gross (before refunds)",
     last6Months: 'Last 6 months',
     instructorPayouts: 'Instructor payouts',
-    revenueShare: '70% revenue share',
+    revenueShare: '{{share}}% revenue share',
     refunds: 'Refunds',
     pctGross: '1.2% of gross',
     monthlyRevenue: 'Monthly revenue',

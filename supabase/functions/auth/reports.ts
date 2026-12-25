@@ -1,6 +1,6 @@
 import { requireAdmin } from './identity.ts'
 import { selectAll } from './paging.ts'
-import { revenueTotals } from './payment-rules.ts'
+import { instructorPayouts, revenueTotals } from './payment-rules.ts'
 import { errorResponse, json, relation } from './runtime.ts'
 import { loadSettings } from './settings.ts'
 
@@ -88,8 +88,7 @@ export async function handleAdminReports(req: Request): Promise<Response> {
   const passedAttempts = attempts.filter((a) => a.passed).length
   const passRate = attempts.length ? Math.round((passedAttempts / attempts.length) * 100) : 0
 
-  const settings = await loadSettings()
-  const instructorShare = settings?.instructor_share ?? 70
+  const { payouts } = instructorPayouts(net, await loadSettings())
 
   return json({
     users: {
@@ -97,7 +96,7 @@ export async function handleAdminReports(req: Request): Promise<Response> {
       monthly: userBuckets.map((b) => ({ m: b.m, count: b.count ?? 0 }))
     },
     courses: { total: courses.length, published, pending, drafts, archived, avgRating: Math.round(avgRating * 10) / 10, totalReviews, top: topCourses },
-    revenue: { gross, net, refunds, payouts: Math.round(net * instructorShare / 100), orderCount: orders.length, completed, refunded, avgOrderValue },
+    revenue: { gross, net, refunds, payouts, orderCount: orders.length, completed, refunded, avgOrderValue },
     certificates: { total: certificates.length, thisMonth: certThisMonth, monthly: certBuckets.map((b) => ({ m: b.m, count: b.count ?? 0 })) },
     assessments: { totalAssessments: assessmentsRes.data.length, attempts: attempts.length, passed: passedAttempts, passRate }
   })

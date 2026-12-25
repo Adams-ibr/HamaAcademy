@@ -1286,6 +1286,11 @@ export default {
   },
 
   admin2: {
+    refundPending: "Ana jiran maido kuɗi",
+    refundFailedRestored: "Maido kuɗi ya gaza — an dawo da damar shiga",
+    checkPaystack: "Duba wannan biyan kuɗi a Paystack",
+    refundsPendingCount: "Maido kuɗi da ke jiran Paystack: {{total}}",
+    refundsFailedCount: "Maido kuɗi da suka gaza (an dawo da damar shiga): {{total}}",
     duplicatePayment: "An biya sau biyu — a mayar da kuɗi",
     refundsNeeded: "Biyan kuɗi sau biyu da ake buƙatar mayarwa: {{total}}",
     score: "Maki",
@@ -1315,7 +1320,7 @@ export default {
     grossRevenue: "Jimillar kuɗin shiga (kafin mayar da kuɗi)",
     last6Months: 'Watanni 6 da suka wuce',
     instructorPayouts: 'Biyan malamai',
-    revenueShare: 'Kason kuɗin 70%',
+    revenueShare: 'Kason kuɗin {{share}}%',
     refunds: 'Maido kuɗi',
     pctGross: '1.2% na jimillar',
     monthlyRevenue: 'Kudin shiga na wata-wata',

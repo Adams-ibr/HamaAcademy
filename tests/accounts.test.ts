@@ -415,6 +415,104 @@ test('a refunded learner loses the course, its progress and its certificate, pub
   }
 })
 
+/** Sends a webhook event, signed with the given key. */
+async function webhook(event: string, data: Row, secret = 'test-only') {
+  const body = JSON.stringify({ event, data })
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-512' }, false, ['sign'])
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))
+  const signature = [...mac].map(b => b.toString(16).padStart(2, '0')).join('')
+  const lines: string[] = [], log = console.error
+  console.error = (...args) => { lines.push(args.join(' ')) }
+  try {
+    const res = await handleRequest(new Request(`${HOST}/auth/webhook/paystack`, { method: 'POST', body, headers: { 'x-paystack-signature': signature } }))
+    await res.body?.cancel()
+    return { status: res.status, lines }
+  } finally { console.error = log }
+}
+const orderRow = async (id: string) => (await rows('select * from orders where id=$1', [id]))[0]
+const opens = async (who: { token: string }, course: string) => (await call('GET', `/courses/${course}/full`, undefined, who)).status
+const refundData = (order: Row, extra: Row = {}) => ({
+  transaction_reference: order.payment_reference, refund_reference: 'R1', amount: String(order.total * 100), currency: 'NGN', ...extra
+})
+
+test('refund webhooks settle a refund, or give access back when it fails', async () => {
+  const { id, lesson } = await paidCourse()
+  const learner = await person('student')
+  const orderId = await buy(learner, id)
+  equal((await call('PATCH', `/me/enrollments/${id}`, { completedLessons: [lesson] }, learner)).status, 200, 'progress')
+  const before = await rows('select * from enrollments where user_id=$1', [learner.id])
+  const refunded = await call('POST', `/admin/orders/${orderId}/refund`, {}, admin)
+  equal([refunded.status, refunded.body.order.status, refunded.body.order.refundStatus], [200, 'refunded', 'pending'], 'request')
+  const order = await orderRow(orderId)
+  const summary = async () => { const { body } = await call('GET', '/admin/payments', undefined, admin); return [body.refundPendingCount, body.refundFailedCount, body.needsAttentionCount] }
+  const listed = async () => { const o = (await call('GET', '/admin/orders', undefined, admin)).body.orders.find((o: Row) => o.id === orderId); return [o.status, o.refundStatus, o.needsAttention] }
+  const [pending, failed, attention] = await summary()
+  equal(await listed(), ['refunded', 'pending', false], 'listed as pending')
+
+  for (const event of ['refund.failed', 'refund.processed', 'charge.success']) {
+    equal((await webhook(event, refundData(order), 'wrong key')).status, 401, `${event}: bad signature`)
+  }
+  equal([await orderRow(orderId), await opens(learner, id)], [order, 403], 'nothing changed')
+
+  brokenTable = 'apply_refund_event'
+  const outage = await webhook('refund.failed', refundData(order))
+  brokenTable = ''
+  equal([outage.status, await opens(learner, id)], [500, 403], 'Paystack is asked to retry')
+
+  const failure = await webhook('refund.failed', refundData(order))
+  equal([failure.status, failure.lines.map(l => JSON.parse(l))], [200, [{ event: 'refund_failed', orderId, userId: learner.id,
+    reference: order.payment_reference, refundReference: 'R1', accessRestored: true }]], 'failure is logged')
+  equal([await opens(learner, id), await rows('select * from enrollments where user_id=$1', [learner.id])], [200, before], 'access and progress')
+  equal([await listed(), await summary()], [['completed', 'failed', true], [pending - 1, failed + 1, attention + 1]], 'flagged')
+  equal(await webhook('refund.failed', refundData(order)), { status: 200, lines: [] }, 'repeated')
+
+  equal((await call('POST', `/admin/orders/${orderId}/refund`, {}, admin)).status, 200, 'second request')
+  equal([(await webhook('refund.processed', refundData(order, { refund_reference: 'R2' }))).status, await opens(learner, id)], [200, 403], 'settled')
+  equal([await listed(), await summary()], [['refunded', 'processed', false], [pending - 1, failed, attention]], 'finished')
+  equal((await webhook('charge.success', { status: 'success', reference: order.payment_reference, amount: order.total * 100, currency: 'NGN' })).status, 200, 'late charge')
+  equal(await opens(learner, id), 403, 'still refunded')
+})
+
+test('refunds and disputes that start at Paystack reach the order', async () => {
+  const { id } = await paidCourse()
+  const [full, partial, disputed] = [await person('student'), await person('student'), await person('student')]
+  const [a, b, c] = [await orderRow(await buy(full, id)), await orderRow(await buy(partial, id)), await orderRow(await buy(disputed, id))]
+  equal([(await webhook('refund.pending', refundData(a, { refund_reference: null }))).lines, await opens(full, id)], [[], 200], 'pending')
+  await webhook('refund.processed', refundData(a))
+  equal([(await orderRow(a.id)).status, await opens(full, id)], ['refunded', 403], 'full')
+  const part = await webhook('refund.processed', refundData(b, { amount: 100 }))
+  equal([JSON.parse(part.lines[0]).event, (await orderRow(b.id)).refund_status, await opens(partial, id)], ['refund_partial', 'partial', 200], 'partial')
+  const claim = { id: 9, resolution: null, transaction: { reference: c.payment_reference }, transaction_reference: null }
+  equal(JSON.parse((await webhook('charge.dispute.create', claim)).lines[0]).event, 'dispute_open', 'dispute')
+  const find = async (order: Row) => (await call('GET', '/admin/orders', undefined, admin)).body.orders.find((o: Row) => o.id === order.id)
+  equal([(await find(c)).disputeStatus, (await find(c)).needsAttention, (await find(b)).needsAttention], ['open', true, true], 'flagged')
+  await webhook('charge.dispute.resolve', { ...claim, resolution: 'declined' })
+  equal([(await find(c)).needsAttention, await opens(disputed, id)], [false, 200], 'won')
+  equal(await webhook('refund.processed', refundData({ payment_reference: 'other', total: 1 })), { status: 200, lines: [] }, 'unknown payment')
+})
+
+test('the webhook completes a superseded order and flags a double payment', async () => {
+  for (const twice of [false, true]) {
+    const { id } = await paidCourse(), learner = await person('student')
+    const reference = (await call('POST', '/checkout', { courseIds: [id] }, learner)).body.reference
+    await rows("update orders set status='failed' where payment_reference=$1", [reference])
+    if (twice) await buy(learner, id)
+    const sent = await webhook('charge.success', charges.get(reference)!)
+    const [order] = await rows('select * from orders where payment_reference=$1', [reference])
+    equal([sent.status, order.status, order.duplicate_course_ids, await opens(learner, id)], [200, 'completed', twice ? [id] : [], 200], `twice: ${twice}`)
+    equal(sent.lines.map(l => JSON.parse(l).event), twice ? ['duplicate_charge'] : [], 'log')
+  }
+})
+
+test('payments and reports use the instructor share from settings', async () => {
+  const [{ instructor_share: old }] = await rows('select instructor_share from platform_settings')
+  await rows('update platform_settings set instructor_share=40')
+  const { body } = await call('GET', '/admin/payments', undefined, admin)
+  const report = (await call('GET', '/admin/reports', undefined, admin)).body.revenue
+  await rows('update platform_settings set instructor_share=$1', [old])
+  equal([body.netRevenue > 0, body.instructorPayouts, body.instructorShare, report.payouts], [true, Math.round(body.netRevenue * 0.4), 40, body.instructorPayouts], 'share')
+})
+
 test('registration, sign-in and checkout limits are independent', async () => {
   const ip = '203.0.113.77', email = `${crypto.randomUUID()}@x.co`
   const { id } = await paidCourse()

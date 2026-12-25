@@ -48,3 +48,54 @@ export function revenueTotals(orders: { total: number | string; status: string }
   }
   return { gross: net + refunds, net, refunds, completed, refunded }
 }
+
+// First day of each of the last `count` months, oldest first.
+export function lastMonths(now: Date, count: number): Date[] {
+  return Array.from({ length: count }, (_, i) => new Date(now.getFullYear(), now.getMonth() - count + 1 + i, 1))
+}
+
+export function instructorPayouts(net: number, settings: { instructor_share: number } | null) {
+  const share = settings?.instructor_share ?? 70
+  return { share, payouts: Math.round(net * share / 100) }
+}
+
+export interface PaystackEvent {
+  event?: string
+  data?: Record<string, unknown> | null
+}
+
+// Paystack's refund events. The amount is in kobo, sometimes sent as text.
+export function refundEvent({ event, data }: PaystackEvent) {
+  const status = /^refund\.(pending|processing|needs-attention|processed|failed)$/.exec(event ?? '')?.[1]
+  if (!status || typeof data?.transaction_reference !== 'string') return null
+  const kobo = typeof data.amount === 'string' && data.amount.trim() ? Number(data.amount) : data.amount
+  const usable = Number.isSafeInteger(kobo) && (kobo as number) > 0 && (data.currency ?? 'NGN') === 'NGN'
+  return {
+    p_reference: data.transaction_reference, p_status: status, p_kobo: usable ? kobo as number : null,
+    p_refund_reference: data.refund_reference ? String(data.refund_reference) : null
+  }
+}
+
+export function disputeEvent({ event, data }: PaystackEvent) {
+  const kind = /^charge\.dispute\.(create|remind|resolve)$/.exec(event ?? '')?.[1]
+  const reference = (data?.transaction as { reference?: unknown } | null | undefined)?.reference ?? data?.transaction_reference
+  if (!kind || typeof reference !== 'string') return null
+  return {
+    p_reference: reference, p_dispute: String(data?.id ?? ''), p_resolved: kind === 'resolve',
+    p_resolution: typeof data?.resolution === 'string' ? data.resolution : null
+  }
+}
+
+export interface RefundState {
+  status: string
+  refund_status?: string | null
+  dispute_status?: string | null
+  dispute_resolution?: string | null
+}
+
+// Something an admin must settle in the Paystack dashboard or by refunding here.
+export function needsAttention(order: RefundState): boolean {
+  return ['failed', 'partial', 'needs_attention'].includes(order.refund_status ?? '') || order.dispute_status === 'open' ||
+    // The buyer won, or the outcome is unknown, and still has the courses.
+    (order.dispute_status === 'resolved' && order.dispute_resolution !== 'declined' && order.status === 'completed')
+}
