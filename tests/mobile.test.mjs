@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { client, price, checkoutHost, checkoutReturn, inTurn, money, paymentAnswer, paymentChecks, paymentPage, paymentRefusal, RequestError, supportAddress, supportFallback, supportLink, waitMinutes } from '../mobile-app/src/api.ts'
+import { client, price, checkoutHost, checkoutReturn, inTurn, joinPages, money, naira, paymentAnswer, paymentChecks, paymentPage, paymentRefusal, RequestError, supportAddress, supportFallback, supportLink, waitMinutes } from '../mobile-app/src/api.ts'
 import { articlePage, coverSource, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
 import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
 import { readFileSync } from 'node:fs'
@@ -9,6 +9,7 @@ import { date, dateTime, known, language, pickLanguage, setLanguage, subscribeLa
 import { en } from '../mobile-app/src/locales/en.ts'
 import { ha } from '../mobile-app/src/locales/ha.ts'
 import { ProgressStore } from '../mobile-app/src/progress.ts'
+import { AnswerStore, attemptOver, secondsLeft } from '../mobile-app/src/quiz.ts'
 
 /** Runs one test in English. The app starts in Hausa. */
 const inEnglish = t => { setLanguage('en'); t.after(() => setLanguage('ha')) }
@@ -652,4 +653,48 @@ test('mobile explains rate limits in minutes', async t => {
   t.mock.method(globalThis, 'fetch', async () => replies.shift())
   await assert.rejects(client()('login', {}), e => e.details.code === 'RATE_LIMITED' && e.message === 'Too many attempts. Try again in 14 min.')
   await assert.rejects(client()('resend-confirmation', {}), e => e.message === 'Wait one minute before resending.')
+})
+
+test('mobile answers in progress outlive the app and an expired sign-in, for one student only', async () => {
+  const saved = new Map()
+  const phone = { getItem: async k => saved.get(k) ?? null, setItem: async (k, v) => { saved.set(k, v) }, removeItem: async k => { saved.delete(k) } }
+  const store = new AnswerStore(phone, 'amina')
+  await Promise.all(['a', 'ab', 'abc'].map(q => store.keep('one', { q })))
+  await store.keep('two', { q: ['0', '1'] })
+  const later = new AnswerStore(phone, 'amina')
+  assert.deepEqual([await later.read('one'), await later.read('two'), await later.read('three')], [{ q: 'abc' }, { q: ['0', '1'] }, {}])
+  assert.deepEqual(await new AnswerStore(phone, 'musa').read('one'), {})
+  await later.drop('one')
+  assert.deepEqual([await later.read('one'), await later.read('two')], [{}, { q: ['0', '1'] }])
+  await later.drop('two')
+  assert.equal(saved.size, 0)
+  await later.keep('one', { q: 'a' })
+  await later.clear()
+  assert.equal(saved.size, 0)
+  saved.set('hama.answers.amina', '[broken')
+  assert.deepEqual(await later.read('one'), {})
+})
+
+test('mobile gives up only an attempt that the server has closed', async t => {
+  const codes = ['attempt_expired', 'attempts_used', 'attempt_not_started', 'other']
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'x', code: codes.shift() }, { status: 409 }))
+  const seen = []
+  while (codes.length) await client('s')('me/assessments/a/attempt', {}).catch(e => seen.push(attemptOver(e)))
+  assert.deepEqual(seen, ['quiz.expired', 'quiz.over', 'quiz.over', undefined])
+  assert.equal(attemptOver(new RequestError(0, { key: 'network.offline' })), undefined)
+  assert.deepEqual([secondsLeft(61000, 0), secondsLeft(1, 0), secondsLeft(0, 5000)], [61, 1, 0])
+})
+
+test('mobile catalogue pages join without repeats and stop at the end', () => {
+  const page = (ids, hasMore) => ({ courses: ids.map(id => ({ id })), hasMore })
+  const ids = r => r.courses.map(c => c.id).join('')
+  const next = joinPages(page(['a', 'b']).courses, page(['b', 'c'], true))
+  assert.deepEqual([ids(next), next.hasMore], ['abc', true])
+  assert.equal(joinPages(next.courses, page(['c'], true)).hasMore, false, 'nothing new')
+  assert.equal(joinPages([], page(['a'])).hasMore, false, 'an older server')
+})
+
+test('mobile earnings of zero are an amount, not a free course', () => {
+  assert.deepEqual([naira(0), naira(1999.6), money(0)], ['₦0', '₦2,000', 'Kyauta'])
+  assert.doesNotMatch(ha['notice.announcements'], /kwas/)
 })
