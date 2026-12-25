@@ -9,13 +9,45 @@ export function homePath(role: Role): string {
   return role === 'admin' ? '/admin' : role === 'instructor' ? '/instructor' : '/dashboard'
 }
 
+function isLocalPath(value: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  if (!value.startsWith('/') || /[\u0000-\u001f\u007f]/.test(value)) return false
+  return !/\/\/|\\/.test(value.split(/[?#]/)[0])
+}
+
+/** Returns `next` only if it is a path on this site, so a login link cannot send people elsewhere. */
+export function safeNext(next?: string | null): string | null {
+  if (!next || !isLocalPath(next)) return null
+  try {
+    return isLocalPath(decodeURIComponent(next)) ? next : null
+  } catch {
+    return null
+  }
+}
+
+/** Login (or register) link that returns the visitor to `next` afterwards. */
+export function withNext(path: string, next?: string | null): string {
+  return next ? `${path}?next=${encodeURIComponent(next)}` : path
+}
+
+export function escapeHtml(value: unknown): string {
+  const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+  return String(value ?? '').replace(/[&<>"']/g, (c) => entities[c])
+}
+
+/** For course prices, where nothing to pay means the course is free. Use formatAmount for sums of money. */
 export function formatPrice(price?: number) {
   if (price === undefined || price === null || price === 0 || isNaN(price)) return 'Free'
+  return formatAmount(price)
+}
+
+/** For totals, earnings and discounts, where zero is an amount. */
+export function formatAmount(amount: number) {
   return new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency: 'NGN',
     maximumFractionDigits: 0
-  }).format(price)
+  }).format(amount || 0)
 }
 
 export function formatDuration(minutes?: number) {
@@ -93,9 +125,12 @@ export function printCertificate(opts: {
   completionDate: string
   certId: string
 }) {
-  const { title, studentName, verificationCode, completionDate, certId } = opts
+  const title = escapeHtml(opts.title)
+  const studentName = escapeHtml(opts.studentName)
+  const verificationCode = escapeHtml(opts.verificationCode)
+  const certId = escapeHtml(opts.certId)
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
-  const date = new Date(completionDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+  const date = new Date(opts.completionDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
 
   const w = window.open('', '_blank', 'width=900,height=700')
   if (!w) return
