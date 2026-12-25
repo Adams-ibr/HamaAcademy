@@ -547,10 +547,11 @@ export default function CourseStudio() {
 
   const saveExisting = async (token: string, courseId: string, d: StudioDraft) => {
     const content = { ...toContentInput(d), revision: revisionRef.current }
-    const { course } = isAdmin
+    const saved = isAdmin
       ? await courseApi.saveCourseContent(token, courseId, content)
       : await courseApi.instructorSaveCourseContent(token, courseId, content)
-    revisionRef.current = revisionOf(course)
+    revisionRef.current = revisionOf(saved.course)
+    return saved
   }
 
   // The save endpoint answers 409 only when the revision is stale.
