@@ -484,6 +484,13 @@ export default {
   },
 
   assess: {
+    resume: "Continue assessment",
+    clockNote: "Once you start, you don use one try. Time go still dey run even if you comot or reload this page.",
+    expired: "Time don finish before your answers reach us, so we no score this try.",
+    attemptOver: "This try don already end. Check how many tries wey remain.",
+    awaitingReview: "Don submit, dey wait for review",
+    awaitingReviewDesc: "We don save wetin you write. E no get score, and e no go stop your certificate.",
+    essayNote: "We no dey score essay answers.",
     attemptsLeft: "Tries wey remain: {{count}}",
     attemptsUsed: "You don use all your tries ({{count}}).",
     untimed: "No time limit",
@@ -850,6 +857,7 @@ export default {
     sort: 'Arrange',
     noResults: 'No course wey match your filter',
     noResultsBody: 'Try change your search or clear filter.',
+    loadMore: "Load more courses",
     clearFilters: 'Clear filter'
   },
 
@@ -1092,6 +1100,7 @@ export default {
     qtypeTruefalse: 'True / False',
     qtypeShort: 'Short answer',
     qtypeEssay: 'Essay',
+    essayNote: "We dey save essay answers but nobody dey grade dem: no way to mark dem here yet. Dem no count for score or certificate.",
     qtypeFill: 'Fill in the blank',
     moveUp: 'Move up',
     moveDown: 'Move down',

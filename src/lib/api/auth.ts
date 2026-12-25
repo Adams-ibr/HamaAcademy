@@ -93,8 +93,16 @@ export interface AdminInstructor {
   courses?: { id: string; title: string; status: string; studentCount: number; rating: number }[]
 }
 
+export interface CatalogueResult {
+  courses: AdminCourse[]
+  /** Missing when the offset is past the end. */
+  total?: number
+  hasMore: boolean
+}
+
 export const publicApi = {
-  listCourses(params: { category?: string; instructor?: string; pathId?: string; search?: string; featured?: boolean; trending?: boolean; limit?: number } = {}): Promise<AdminCourseListResult> {
+  listCourses(params: { category?: string; instructor?: string; pathId?: string; search?: string; featured?: boolean; trending?: boolean; limit?: number
+    offset?: number; level?: string; price?: string; certificate?: boolean; sort?: string } = {}): Promise<CatalogueResult> {
     const qs = new URLSearchParams()
     if (params.category) qs.set('category', params.category)
     if (params.instructor) qs.set('instructor', params.instructor)
@@ -102,9 +110,14 @@ export const publicApi = {
     if (params.search) qs.set('search', params.search)
     if (params.featured) qs.set('featured', 'true')
     if (params.trending) qs.set('trending', 'true')
+    if (params.level) qs.set('level', params.level)
+    if (params.price) qs.set('price', params.price)
+    if (params.certificate) qs.set('certificate', 'true')
+    if (params.sort) qs.set('sort', params.sort)
     if (params.limit) qs.set('limit', String(params.limit))
+    if (params.offset) qs.set('offset', String(params.offset))
     const query = qs.toString()
-    return apiFetch<AdminCourseListResult>(`/api/auth/courses${query ? `?${query}` : ''}`)
+    return apiFetch<CatalogueResult>(`/api/auth/courses${query ? `?${query}` : ''}`)
   },
 
   listCategories(): Promise<{ categories: AdminCategory[] }> {
@@ -328,10 +341,10 @@ export const adminApi = {
   },
 
   listAssessmentAttempts(token: string): Promise<{
-    attempts: { id: string; studentName: string; assessmentTitle: string; courseTitle?: string; score: number; passed: boolean; attemptedAt: string }[]
+    attempts: { id: string; studentName: string; assessmentTitle: string; courseTitle?: string; score: number; passed: boolean; awaitingReview?: boolean; attemptedAt: string }[]
   }> {
     return apiFetch<{ attempts: unknown[] }>('/api/auth/admin/assessment-attempts', { token }) as Promise<{
-      attempts: { id: string; studentName: string; assessmentTitle: string; courseTitle?: string; score: number; passed: boolean; attemptedAt: string }[]
+      attempts: { id: string; studentName: string; assessmentTitle: string; courseTitle?: string; score: number; passed: boolean; awaitingReview?: boolean; attemptedAt: string }[]
     }>
   },
 
@@ -639,7 +652,11 @@ export interface StudentAssessment {
   attemptCount: number
   bestScore: number | null
   passed: boolean
+  /** Only essays, handed in. They are not scored. */
+  awaitingReview: boolean
   lastAttemptAt: string | null
+  /** The attempt in progress. It is not part of attemptCount. remainingSeconds is null without a time limit. */
+  attempt: { id: string; startedAt: string; deadline: string | null; remainingSeconds: number | null } | null
 }
 
 export interface StudentAssessmentQuestion {
@@ -651,6 +668,7 @@ export interface StudentAssessmentQuestion {
 }
 
 export interface StudentAssessmentFull extends StudentAssessment {
+  questionCount: number
   questions: StudentAssessmentQuestion[]
 }
 
@@ -658,6 +676,7 @@ export interface AssessmentResult {
   attemptId: string
   score: number
   passed: boolean
+  awaitingReview: boolean
   correct: number
   total: number
   passingScore: number
@@ -831,8 +850,13 @@ export const studentApi = {
     return apiFetch<{ assessment: StudentAssessmentFull }>(`/api/auth/me/assessments/${id}`, { token })
   },
 
-  submitAssessment(token: string, id: string, answers: Record<string, string | string[]>): Promise<{ result: AssessmentResult }> {
-    return apiFetch<{ result: AssessmentResult }>(`/api/auth/me/assessments/${id}/attempt`, { method: 'POST', body: { answers }, token })
+  /** Starts the clock, or returns the attempt that is already running. */
+  startAssessment(token: string, id: string): Promise<{ assessment: StudentAssessmentFull }> {
+    return apiFetch<{ assessment: StudentAssessmentFull }>(`/api/auth/me/assessments/${id}/start`, { method: 'POST', body: {}, token })
+  },
+
+  submitAssessment(token: string, id: string, attemptId: string, answers: Record<string, string | string[]>): Promise<{ result: AssessmentResult }> {
+    return apiFetch<{ result: AssessmentResult }>(`/api/auth/me/assessments/${id}/attempt`, { method: 'POST', body: { attemptId, answers }, token })
   }
 }
 

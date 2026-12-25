@@ -9,6 +9,7 @@ import { useApp } from '../lib/store'
 import { getStoredToken, studentApi } from '../lib/api/auth'
 import { ApiError } from '../lib/api/client'
 import { errorMessage } from '../lib/errorMessage'
+import { attemptOver, dropAnswers, keepAnswers, loadAnswers } from '../lib/attempt'
 import type { StudentAssessment, StudentAssessmentFull, AssessmentResult } from '../lib/api/auth'
 import { Badge, Button, EmptyState, FormError, LoadError, ProgressBar } from '../components/ui'
 import { cn } from '../lib/utils'
@@ -94,7 +95,7 @@ export function Assessments() {
                 </div>
 
                 {/* Best score */}
-                {a.attemptCount > 0 && (
+                {a.bestScore !== null && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs text-muted">
                       <span>{t('assess.youScored')}</span>
@@ -116,14 +117,18 @@ export function Assessments() {
                   </div>
                 )}
 
+                {a.awaitingReview && <p className="text-xs text-muted">{t('assess.awaitingReviewDesc')}</p>}
+
                 {/* Actions */}
                 <div className="flex items-center gap-2 border-t border-line pt-3">
-                  {a.passed ? (
+                  {a.passed || a.awaitingReview ? (
                     <>
-                      <Badge color="success"><Trophy className="h-3 w-3" /> {t('assess.passed')}</Badge>
+                      {a.passed
+                        ? <Badge color="success"><Trophy className="h-3 w-3" /> {t('assess.passed')}</Badge>
+                        : <Badge color="line">{t('assess.awaitingReview')}</Badge>}
                       {canRetake && (
                         <Button variant="outline" className="ml-auto text-xs" onClick={() => nav(`/assessments/${a.id}`)}>
-                          <RotateCcw className="h-3.5 w-3.5" /> {t('assess.retake')}
+                          <RotateCcw className="h-3.5 w-3.5" /> {a.attempt ? t('assess.resume') : t('assess.retake')}
                         </Button>
                       )}
                     </>
@@ -132,14 +137,14 @@ export function Assessments() {
                       {canRetake
                         ? (
                           <Button variant="primary" className="w-full" onClick={() => nav(`/assessments/${a.id}`)}>
-                            {a.attemptCount === 0 ? t('assess.start') : t('assess.retake')}
+                            {a.attempt ? t('assess.resume') : a.attemptCount === 0 ? t('assess.start') : t('assess.retake')}
                           </Button>
                         )
                         : <Badge color="line">{t('assess.attemptsLeft', { count: 0 })}</Badge>
                       }
                     </>
                   )}
-                  {canRetake && a.attemptCount > 0 && !a.passed && (
+                  {canRetake && a.attemptCount > 0 && !a.passed && !a.awaitingReview && (
                     <span className="ml-auto text-xs text-muted">{t('assess.attemptsLeft', { count: attemptsLeft })}</span>
                   )}
                 </div>
@@ -179,56 +184,90 @@ export function AssessmentPlayer() {
   // A time limit of 0 (or none) means the assessment is untimed.
   const timeLimit = assessment?.timeLimit ?? 0
   const timed = timeLimit > 0
+  // The server's deadline by this device's clock, so a reload does not restart the time.
+  const [deadline, setDeadline] = useState<number | null>(null)
   const [secondsLeft, setSecondsLeft] = useState(0)
+  const [starting, setStarting] = useState(false)
+  const attemptId = assessment?.attempt?.id
   const [submitError, setSubmitError] = useState<string | null>(null)
   // True from the moment an attempt is sent until it fails, so one attempt is never sent twice.
   const submittedRef = useRef(false)
 
-  const start = () => {
-    submittedRef.current = false
+  /** Starts an attempt, or goes on with the one in progress. */
+  const start = useCallback(async () => {
+    const token = getStoredToken()
+    if (!id || !token) return
+    setStarting(true)
     setSubmitError(null)
-    setCurrent(0)
-    setAnswers({})
-    setResult(null)
-    setSecondsLeft(timeLimit * 60)
-    setPhase('playing')
-  }
+    try {
+      const { assessment: started } = await studentApi.startAssessment(token, id)
+      const running = started.attempt!
+      const left = running.remainingSeconds
+      submittedRef.current = false
+      setAssessment(started)
+      setAnswers(loadAnswers(running.id))
+      setCurrent(0)
+      setResult(null)
+      setDeadline(left === null ? null : Date.now() + left * 1000)
+      setSecondsLeft(left ?? 0)
+      setPhase('playing')
+    } catch (err) {
+      setSubmitError(attemptOver(err) ? t('assess.attemptOver') : errorMessage(err))
+    } finally {
+      setStarting(false)
+    }
+  }, [id, t])
+  const startRef = useRef(start)
+  startRef.current = start
 
   const handleSubmit = useCallback(async () => {
     const token = getStoredToken()
-    if (!id || !token || submittedRef.current) return
+    if (!id || !token || !attemptId || submittedRef.current) return
     submittedRef.current = true
     setSubmitting(true)
     setSubmitError(null)
     try {
-      const res = await studentApi.submitAssessment(token, id, answers)
+      const res = await studentApi.submitAssessment(token, id, attemptId, answers)
+      dropAnswers(attemptId)
       if (res.result.certificateIssued) await refreshCertificates()
-      setAssessment(prev => prev && { ...prev, attemptCount: prev.attemptCount + 1 })
+      setAssessment(prev => prev && { ...prev, attempt: null, attemptCount: prev.attemptCount + 1 })
       setResult(res.result)
       setPhase('result')
     } catch (err: unknown) {
+      const over = attemptOver(err)
+      if (over) {
+        // Sending it again cannot help. The start page shows what is left.
+        dropAnswers(attemptId)
+        setPhase('briefing')
+        setSubmitError(t(over === 'expired' ? 'assess.expired' : 'assess.attemptOver'))
+        setLoadAttempt((n) => n + 1)
+        return
+      }
       // The answers stay on screen so they can be sent again.
       submittedRef.current = false
       setSubmitError(errorMessage(err))
     } finally {
       setSubmitting(false)
     }
-  }, [id, answers, t, refreshCertificates])
+  }, [id, attemptId, answers, t, refreshCertificates])
 
   useEffect(() => {
-    if (phase !== 'playing' || !timed) return
+    if (phase === 'playing' && attemptId && Object.keys(answers).length) keepAnswers(attemptId, answers)
+  }, [phase, attemptId, answers])
+
+  useEffect(() => {
+    if (phase !== 'playing' || deadline === null) return
     // Count against a deadline: background tabs run timers late.
-    const deadline = Date.now() + timeLimit * 60_000
     const timer = setInterval(() => {
       const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
       setSecondsLeft(left)
       if (left === 0) clearInterval(timer)
     }, 1000)
     return () => clearInterval(timer)
-  }, [phase, timed, timeLimit])
+  }, [phase, deadline])
 
   // Submit once when time runs out, with the answers as they are at that moment.
-  const timeUp = phase === 'playing' && timed && secondsLeft === 0
+  const timeUp = phase === 'playing' && deadline !== null && secondsLeft === 0
   const autoSubmitRef = useRef(handleSubmit)
   autoSubmitRef.current = handleSubmit
   useEffect(() => {
@@ -242,7 +281,11 @@ export function AssessmentPlayer() {
     setError(null)
     setNotFound(false)
     studentApi.getAssessment(token, id)
-      .then((res) => setAssessment(res.assessment))
+      .then((res) => {
+        setAssessment(res.assessment)
+        // The clock is running, so go straight back to the questions.
+        if (res.assessment.attempt) return startRef.current()
+      })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 404) setNotFound(true)
         else setError(errorMessage(err))
@@ -272,7 +315,7 @@ export function AssessmentPlayer() {
   }
 
   const questions = assessment.questions
-  const totalQ = questions.length
+  const totalQ = phase === 'playing' ? questions.length : assessment.questionCount
 
   // ── BRIEFING SCREEN ──────────────────────────────────────────────────────
   if (phase === 'briefing') {
@@ -317,6 +360,11 @@ export function AssessmentPlayer() {
             </li>
           </ul>
 
+          {assessment.attemptCount < assessment.retakeLimit && timed && !assessment.attempt && (
+            <p className="mt-4 text-left text-sm text-muted">{t('assess.clockNote')}</p>
+          )}
+          {submitError && <div className="mt-4"><FormError>{submitError}</FormError></div>}
+
           {assessment.attemptCount >= assessment.retakeLimit ? (
             <div className="mt-6 rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
               {t('assess.attemptsUsed', { count: assessment.retakeLimit })}
@@ -324,9 +372,10 @@ export function AssessmentPlayer() {
           ) : (
             <Button variant="primary"
               className="mt-6 w-full py-2.5"
-              onClick={start}
+              disabled={starting}
+              onClick={() => void start()}
             >
-              {assessment.attemptCount === 0 ? t('assess.start') : t('assess.retake')}
+              {assessment.attempt ? t('assess.resume') : assessment.attemptCount === 0 ? t('assess.start') : t('assess.retake')}
             </Button>
           )}
         </div>
@@ -342,16 +391,19 @@ export function AssessmentPlayer() {
         <div className="card p-8 text-center">
           <div className={cn(
             'mx-auto flex h-20 w-20 items-center justify-center rounded-full',
-            result.passed ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'
+            result.awaitingReview ? 'bg-brand-50 text-brand-700' : result.passed ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'
           )}>
-            {result.passed
+            {result.awaitingReview
+              ? <FileText className="h-10 w-10" />
+              : result.passed
               ? <Trophy className="h-10 w-10" />
               : <XCircle className="h-10 w-10" />
             }
           </div>
           <h1 className="mt-5 font-display text-2xl font-bold text-ink">
-            {result.passed ? t('assess.passed') : t('assess.keepPracticing')}
+            {result.awaitingReview ? t('assess.awaitingReview') : result.passed ? t('assess.passed') : t('assess.keepPracticing')}
           </h1>
+          {result.awaitingReview ? <p className="mt-2 text-sm text-muted">{t('assess.awaitingReviewDesc')}</p> : <>
           <p className="mt-1 text-4xl font-bold text-ink">{pct}%</p>
           <p className="mt-1 text-sm text-muted">
             {t('assess.scoredOf', { correct: result.correct, total: result.total })}
@@ -365,16 +417,18 @@ export function AssessmentPlayer() {
             className="mt-5 bg-line"
             barClassName={result.passed ? 'bg-success' : 'bg-danger'}
           />
+          {questions.some((q) => q.type === 'essay') && <p className="mt-3 text-xs text-muted">{t('assess.essayNote')}</p>}
+          </>}
 
-          {result.passed && (result.certificateIssued || result.certificateId) && (
+          {(result.passed || result.awaitingReview) && (result.certificateIssued || result.certificateId) && (
             <div className="mt-6 rounded-card border border-success/30 bg-success/5 p-5 text-center">
               <div className="flex items-center justify-center gap-2 font-semibold text-success">
                 <Award className="h-6 w-6" />
                 <span className="text-base">{t('assess.certificateEarned', 'Certificate Earned!')}</span>
               </div>
-              <p className="mt-1 text-xs text-muted">
+              {result.passed && <p className="mt-1 text-xs text-muted">
                 {t('assess.certificateEarnedDesc', 'Congratulations! You passed the 70% cutoff requirement and earned your official certificate.')}
-              </p>
+              </p>}
               {result.certificateId && (
                 <Button variant="primary" className="mt-3" onClick={() => nav(`/certificates/${result.certificateId}`)}>
                   <Award className="h-4 w-4" /> {t('assess.viewCertificate', 'View Certificate')}
@@ -384,7 +438,7 @@ export function AssessmentPlayer() {
           )}
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            {!result.passed && assessment.attemptCount < assessment.retakeLimit && (
+            {!result.passed && !result.awaitingReview && assessment.attemptCount < assessment.retakeLimit && (
               <Button variant="primary" onClick={() => { setResult(null); setPhase('briefing') }}>
                 <RotateCcw className="h-4 w-4" /> {t('assess.retake')}
               </Button>
@@ -560,7 +614,7 @@ export function AssessmentPlayer() {
           {(q.type === 'short' || q.type === 'fill' || q.type === 'essay') && (
             <>
               <p className="text-xs text-muted">
-                {q.type === 'essay' ? t('assess.briefResponse') : t('assess.typeAnswer')}
+                {q.type === 'essay' ? `${t('assess.briefResponse')} ${t('assess.essayNote')}` : t('assess.typeAnswer')}
               </p>
               {q.type === 'essay'
                 ? (

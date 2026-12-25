@@ -485,6 +485,13 @@ export default {
   },
 
   assess: {
+    resume: "Ci gaba da jarrabawa",
+    clockNote: "Da zarar ka fara, ka yi amfani da gwaji ɗaya. Lokaci zai ci gaba da tafiya ko da ka fita ko ka sake buɗe shafin.",
+    expired: "Lokaci ya ƙare kafin amsoshinka su iso gare mu, don haka ba a ba da maki ga wannan gwajin ba.",
+    attemptOver: "Wannan gwajin ya riga ya ƙare. Duba yawan gwajin da ya rage maka.",
+    awaitingReview: "An ƙaddamar, ana jiran dubawa",
+    awaitingReviewDesc: "An adana amsoshin da ka rubuta. Ba su da maki, kuma ba sa hana ka samun Shaidar Kammalawa.",
+    essayNote: "Ba a ba da maki ga dogayen amsoshi.",
     attemptsLeft: "Sauran gwaji: {{count}}",
     attemptsUsed: "Ka yi amfani da duk damar gwajinka ({{count}}).",
     untimed: "Babu iyakar lokaci",
@@ -851,6 +858,7 @@ export default {
     sort: 'Tantance',
     noResults: 'Babu kwasa-kwasan da suka dace da tacewar ka',
     noResultsBody: 'Gwada canza bincikenka ko share tacewa.',
+    loadMore: "Nuna ƙarin kwasa-kwasai",
     clearFilters: 'Share tacewa'
   },
 
@@ -1093,6 +1101,7 @@ export default {
     qtypeTruefalse: 'Gaskiya / Ƙarya',
     qtypeShort: 'Amsa gajere',
     qtypeEssay: 'Maƙala',
+    essayNote: "Ana adana dogayen amsoshi amma ba a ba su maki: babu hanyar yin haka a nan tukuna. Ba sa cikin maki ko sharuɗan Shaidar Kammalawa.",
     qtypeFill: 'Cika gurbi',
     moveUp: 'Matsa sama',
     moveDown: 'Matsa ƙasa',

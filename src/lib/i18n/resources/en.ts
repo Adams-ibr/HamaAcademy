@@ -484,6 +484,13 @@ export default {
   },
 
   assess: {
+    resume: "Continue assessment",
+    clockNote: "Starting uses one attempt. The clock then keeps running, even if you leave or reload this page.",
+    expired: "Time ran out before your answers reached us, so this attempt was not scored.",
+    attemptOver: "This attempt has already ended. Check how many attempts you have left.",
+    awaitingReview: "Submitted, awaiting review",
+    awaitingReviewDesc: "Your written answers were saved. They have no score, and they do not hold back your certificate.",
+    essayNote: "Essay answers are not scored.",
     attemptsLeft: "Attempts left: {{count}}",
     attemptsUsed: "You have used all your attempts ({{count}}).",
     untimed: "No time limit",
@@ -850,6 +857,7 @@ export default {
     sort: 'Sort',
     noResults: 'No courses match your filters',
     noResultsBody: 'Try adjusting your search or clearing filters.',
+    loadMore: "Load more courses",
     clearFilters: 'Clear filters'
   },
 
@@ -1092,6 +1100,7 @@ export default {
     qtypeTruefalse: 'True / False',
     qtypeShort: 'Short answer',
     qtypeEssay: 'Essay',
+    essayNote: "Essay answers are saved but never graded: there is no way to mark them here yet. They do not count towards the score or the certificate.",
     qtypeFill: 'Fill in the blank',
     moveUp: 'Move up',
     moveDown: 'Move down',
