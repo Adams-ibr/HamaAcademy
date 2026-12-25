@@ -71,8 +71,11 @@ These accounts exist only in the mock.
 | The support address from the server | "Contact support" writes to `support@hama.test`. |
 | Slow network | Start the mock with `MOCK_DELAY_MS=2000`. |
 
-Community, messages, assignments, notifications and teaching are empty in the mock, and
-what is posted there is not kept. Uploaded media with expiring links needs the real server.
+Community, messages, assignments, notifications and teaching start empty. `MOCK_SECTIONS=1` fills them, and adds
+timed and written quizzes, `admin@hama.test`, and `new@hama.test`, who has nothing yet. `MOCK_MESSAGES=300` makes a long
+conversation and `MOCK_COURSES=200` a long catalogue. To make one route fail or answer slowly, open
+`http://localhost:8787/mock/section?path=/me/messages&method=POST&status=500` (or `ms=5000`), and
+`/mock/section` to end it. Uploaded media with expiring links needs the real server.
 
 ## Device smoke test
 
