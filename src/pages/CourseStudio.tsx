@@ -919,7 +919,7 @@ export default function CourseStudio() {
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
                   <label className="label-base">{t('instrCourses.timeLimit')}</label>
-                  <input type="number" min={0} value={a.timeLimit} onChange={(e) => patchAssessment(ai, { timeLimit: Number(e.target.value) || 0 })} className="input-base" />
+                  <input type="number" min={1} value={a.timeLimit || ''} onChange={(e) => patchAssessment(ai, { timeLimit: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} placeholder={t('assess.untimed')} className="input-base" />
                 </div>
                 <div>
                   <label className="label-base">{t('instrCourses.passingScore')}</label>

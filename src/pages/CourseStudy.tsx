@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -6,10 +6,10 @@ import {
   Flag, GraduationCap, ListVideo, PlayCircle, Play, Sparkles, Target, Trophy
 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { getStoredToken, studentApi } from '../lib/api/auth'
-import { Badge, Button, ProgressBar, Rating } from '../components/ui'
+import { useCourseContent } from '../lib/useCourseContent'
+import { Badge, Button, LoadError, Loading, ProgressBar, Rating } from '../components/ui'
 import { cn, formatDuration, printCertificate } from '../lib/utils'
-import type { Course, Lesson } from '../lib/types'
+import type { Lesson } from '../lib/types'
 
 function LessonIcon({ type }: { type: Lesson['type'] }) {
   const map: Record<string, React.ReactNode> = {
@@ -29,51 +29,8 @@ export default function CourseStudy() {
   const { courseId } = useParams()
   const nav = useNavigate()
   const { t } = useTranslation()
-  const { currentUser, enrollments, certificates, toast } = useApp()
-  const [fullCourse, setFullCourse] = useState<Course | null>(null)
-  const course = fullCourse ?? (enrollments.find((e) => e.courseId === courseId)?.course as unknown as Course | undefined) ?? null
-
-  useEffect(() => {
-    if (!courseId) return
-    let cancelled = false
-    const token = getStoredToken()
-    studentApi.getCourseFull(token, courseId)
-      .then(({ course: full }) => {
-        if (cancelled || !full) return
-        const sections = (full.sections ?? []).map((s) => ({
-          id: s.id,
-          title: s.title,
-          lessons: (s.lessons ?? []).map((l) => ({
-            id: l.id, title: l.title, type: l.type as Lesson['type'], duration: l.duration,
-            content: l.content, videoUrl: l.videoUrl, resourceUrl: l.resourceUrl
-          }))
-        }))
-        setFullCourse({
-          ...full,
-          price: full.price ?? 0,
-          discountPrice: full.discountPrice,
-          rating: full.rating ?? 0,
-          reviewCount: full.reviewCount ?? 0,
-          studentCount: full.studentCount ?? 0,
-          duration: full.duration ?? 0,
-          level: full.level as Course['level'],
-          language: full.language ?? 'en',
-          lastUpdated: full.lastUpdated ?? '',
-          hasCertificate: full.hasCertificate ?? false,
-          isFeatured: full.isFeatured ?? false,
-          isTrending: full.isTrending ?? false,
-          isNew: full.isNew ?? false,
-          status: full.status ?? 'published',
-          objectives: (full.objectives ?? []).map((o) => ({ text: o })),
-          requirements: (full.requirements ?? []).map((r) => ({ text: r })),
-          sections,
-          reviews: [],
-          faqs: full.faqs ?? []
-        } as unknown as Course)
-      })
-      .catch(err => { if (!cancelled) toast('Unable to load lessons', err.message, 'error') })
-    return () => { cancelled = true }
-  }, [courseId, toast])
+  const { currentUser, enrollments, certificates, studentData, reloadStudentData } = useApp()
+  const { course, error: courseError, retry } = useCourseContent(courseId)
 
   const enrollment = useMemo(
     () => currentUser ? enrollments.find((e) => e.userId === currentUser.id && e.courseId === courseId) : null,
@@ -87,11 +44,16 @@ export default function CourseStudy() {
 
   const allLessons = useMemo(() => course?.sections?.flatMap((s) => s.lessons ?? []) ?? [], [course])
 
+  if (!enrollment && studentData.enrollments === 'loading') return <Loading />
+  if (!enrollment && studentData.enrollments === 'error') return <LoadError onRetry={reloadStudentData} />
+  if (enrollment && courseError) return <LoadError onRetry={retry} />
+  if (enrollment && !course) return <Loading />
+
   if (!course || !currentUser || !enrollment) {
     return (
       <div className="space-y-6">
         <h1 className="font-display text-2xl font-bold text-ink">{t('study.notFound')}</h1>
-        <Button onClick={() => nav('/my-learning')}>{t('study.backToMyLearning')}</Button>
+        <Button variant="primary" onClick={() => nav('/my-learning')}>{t('study.backToMyLearning')}</Button>
       </div>
     )
   }
@@ -99,14 +61,14 @@ export default function CourseStudy() {
   const completed = enrollment.completedLessons?.length ?? 0
   const total = allLessons.length
   const progress = enrollment.progress ?? 0
-  const hoursLearned = Math.round((progress / 100) * (course.duration ?? 0))
+  const timeLearned = formatDuration(Math.round((progress / 100) * (course.duration ?? 0)))
   const isComplete = enrollment.status === 'completed' || progress >= 100
-  const current = allLessons.find((l) => l.id === enrollment.currentLessonId) ?? allLessons[0]
+  const current: Lesson | undefined = allLessons.find((l) => l.id === enrollment.currentLessonId) ?? allLessons[0]
   const doneCount = allLessons.filter((l) => (enrollment.completedLessons ?? []).includes(l.id)).length
 
   const stats = [
     { label: t('study.lessonsCompleted'), value: `${doneCount}/${total}`, icon: <ListVideo className="h-4 w-4" /> },
-    { label: t('study.hoursLearned'), value: `${hoursLearned}h`, icon: <Clock className="h-4 w-4" /> },
+    { label: t('study.hoursLearned'), value: timeLearned, icon: <Clock className="h-4 w-4" /> },
     {
       label: t('study.certificate'),
       value: cert
@@ -136,13 +98,13 @@ export default function CourseStudy() {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
               <Rating value={course.rating} size="xs" count={course.reviewCount} />
               <span>{t('study.students', { count: course.studentCount })}</span>
-              <span>{t('study.duration', { duration: formatDuration(course.duration * 60) })}</span>
+              <span>{t('study.duration', { duration: formatDuration(course.duration) })}</span>
             </div>
             <div className="mt-auto flex flex-wrap gap-3 pt-2">
               {isComplete ? (
                 <Button variant="outline" onClick={() => nav(`/courses/${course.slug}`)}><CheckCircle2 className="h-4 w-4" /> {t('study.completedCourse')}</Button>
               ) : (
-                <Button onClick={() => nav(`/learning/${course.id}/${current.id}`)}><Play className="h-4 w-4" /> {doneCount === 0 ? t('study.startLearning') : t('study.continueLearning')}</Button>
+                <Button variant="primary" disabled={!current} onClick={() => current && nav(`/learning/${course.id}/${current.id}`)}><Play className="h-4 w-4" /> {doneCount === 0 ? t('study.startLearning') : t('study.continueLearning')}</Button>
               )}
               {course.hasCertificate && !cert && (
                 <Button variant="outline" onClick={() => nav('/assessments')}><Award className="h-4 w-4" /> {t('study.takeExam', 'Take Exam (70% Pass Mark)')}</Button>
@@ -150,7 +112,7 @@ export default function CourseStudy() {
               {cert && <>
                 <Button variant="outline" onClick={() => nav(`/certificates/${cert.id}`)}><Award className="h-4 w-4" /> {t('study.viewCertificate')}</Button>
                 <Button variant="outline" onClick={() => printCertificate({ title: course.title, studentName: currentUser.name, verificationCode: cert.verificationCode || cert.id, completionDate: cert.completionDate, certId: cert.id })}>
-                  <Download className="h-4 w-4" /> Download certificate
+                  <Download className="h-4 w-4" /> {t('mycert.download')}
                 </Button>
               </>}
             </div>
@@ -198,7 +160,7 @@ export default function CourseStudy() {
                 <div>
                   {s.lessons.map((l) => {
                     const done = enrollment.completedLessons.includes(l.id)
-                    const isCurrent = l.id === current.id
+                    const isCurrent = l.id === current?.id
                     return (
                       <button
                         key={l.id}
@@ -240,7 +202,7 @@ export default function CourseStudy() {
             <p className="font-display font-semibold text-ink">{t('study.finishCta')}</p>
             <p className="text-sm text-muted">{t('study.finishCtaBody', { remaining: total - doneCount })}</p>
           </div>
-          <Button variant="outline" onClick={() => nav(`/learning/${course.id}/${current.id}`)}>{t('study.resume')} <ChevronRight className="h-4 w-4" /></Button>
+          <Button variant="outline" disabled={!current} onClick={() => current && nav(`/learning/${course.id}/${current.id}`)}>{t('study.resume')} <ChevronRight className="h-4 w-4" /></Button>
         </div>
       )}
 

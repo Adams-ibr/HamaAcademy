@@ -6,10 +6,11 @@ import {
   Download, FileText, ListVideo, MessageSquare, PlayCircle, StickyNote, X
 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { getStoredToken, studentApi } from '../lib/api/auth'
-import { Badge, Button, ProgressBar, Rating, Tabs } from '../components/ui'
-import { cn, formatDuration } from '../lib/utils'
-import type { Course, Lesson } from '../lib/types'
+import { parseVideoUrl, safeHttpsUrl, sanitizeLessonHtml } from '../lib/media'
+import { useCourseContent } from '../lib/useCourseContent'
+import { Button, LoadError, Loading, ProgressBar, Rating, Tabs } from '../components/ui'
+import { cn, formatDuration, withNext } from '../lib/utils'
+import type { Lesson } from '../lib/types'
 
 function LessonIcon({ type }: { type: Lesson['type'] }) {
   const map: Record<string, React.ReactNode> = {
@@ -25,7 +26,8 @@ function LessonIcon({ type }: { type: Lesson['type'] }) {
   return <>{map[type] ?? <FileText className="h-4 w-4" />}</>
 }
 
-function VideoPlayer({ url, title, onEnded }: { url?: string; title: string; onEnded?: () => void; autoplayNext?: boolean }) {
+function VideoPlayer({ url, title, onEnded }: { url?: string; title: string; onEnded?: () => void }) {
+  const { t } = useTranslation()
   const videoRef = useRef<HTMLVideoElement>(null)
   const [speed, setSpeed] = useState(1)
   const [error, setError] = useState(false)
@@ -40,51 +42,27 @@ function VideoPlayer({ url, title, onEnded }: { url?: string; title: string; onE
     setSpeed(next)
   }
 
-  if (!url || url.trim() === '') {
+  const source = parseVideoUrl(url)
+
+  if (!source || error) {
     return (
-      <div className="flex aspect-video w-full items-center justify-center rounded-card bg-black text-white/50">
+      <div className="flex aspect-video w-full items-center justify-center rounded-card bg-black text-white/70">
         <div className="text-center">
           <PlayCircle className="mx-auto h-12 w-12 opacity-40" />
-          <p className="mt-2 text-sm">No video URL provided for this lesson.</p>
+          <p className="mt-2 text-sm">{t(url?.trim() ? 'player.videoFailed' : 'player.noVideo')}</p>
         </div>
       </div>
     )
   }
 
-  // Detect URL type to pick the right MIME type or embed strategy
-  const isYouTube = /youtu\.be|youtube\.com/.test(url)
-  const isVimeo = /vimeo\.com/.test(url)
-  const isHLS = /\.m3u8/.test(url)
-  const isWebM = /\.webm/.test(url)
-  const mimeType = isWebM ? 'video/webm' : isHLS ? 'application/x-mpegURL' : 'video/mp4'
-
-  // YouTube / Vimeo — use an iframe embed instead of <video>
-  if (isYouTube) {
-    const ytId = url.match(/(?:v=|youtu\.be\/)([A-Za-z0-9_-]{11})/)?.[1]
-    const embedUrl = ytId ? `https://www.youtube.com/embed/${ytId}?rel=0` : url
+  if (source.kind === 'embed') {
     return (
       <div className="overflow-hidden rounded-card bg-black">
         <iframe
           className="aspect-video w-full"
-          src={embedUrl}
+          src={source.url}
           title={title}
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-        />
-      </div>
-    )
-  }
-
-  if (isVimeo) {
-    const vimeoId = url.match(/vimeo\.com\/(\d+)/)?.[1]
-    const embedUrl = vimeoId ? `https://player.vimeo.com/video/${vimeoId}` : url
-    return (
-      <div className="overflow-hidden rounded-card bg-black">
-        <iframe
-          className="aspect-video w-full"
-          src={embedUrl}
-          title={title}
-          allow="autoplay; fullscreen; picture-in-picture"
+          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
           allowFullScreen
         />
       </div>
@@ -93,28 +71,14 @@ function VideoPlayer({ url, title, onEnded }: { url?: string; title: string; onE
 
   return (
     <div className="overflow-hidden rounded-card bg-black">
-      {error ? (
-        <div className="flex aspect-video w-full items-center justify-center text-white/60">
-          <div className="text-center">
-            <PlayCircle className="mx-auto h-12 w-12 opacity-40" />
-            <p className="mt-2 text-sm">Could not load video.</p>
-            <p className="mt-1 text-xs opacity-60 break-all px-4">{url}</p>
-          </div>
-        </div>
-      ) : (
-        <video
-          ref={videoRef}
-          key={url}
-          controls
-          className="aspect-video w-full"
-          onEnded={onEnded}
-          onError={() => setError(true)}
-        >
-          <source src={url} type={mimeType} />
-          {/* Fallback: let browser sniff MIME if explicit type fails */}
-          <source src={url} />
-        </video>
-      )}
+      <video
+        ref={videoRef}
+        controls
+        className="aspect-video w-full"
+        onEnded={onEnded}
+        onError={() => setError(true)}
+        src={source.url}
+      />
       <div className="flex items-center gap-1 border-t border-white/10 bg-black px-3 py-2 text-xs text-white/80">
         <button
           onClick={cycleSpeed}
@@ -133,9 +97,8 @@ export default function LearningPlayer() {
   const { courseId, lessonId } = useParams()
   const nav = useNavigate()
   const { t } = useTranslation()
-  const { currentUser, enrollments, completeLesson, setCurrentLesson, toast } = useApp()
-  const [fullCourse, setFullCourse] = useState<Course | null>(null)
-  const course = fullCourse ?? (enrollments.find((e) => e.courseId === courseId)?.course as unknown as Course | undefined) ?? undefined
+  const { currentUser, enrollments, studentData, reloadStudentData, completeLesson, setCurrentLesson, toast } = useApp()
+  const { course, error: courseError, retry } = useCourseContent(courseId)
   const [notesOpen, setNotesOpen] = useState(false)
   const noteKey = `dha:notes:${currentUser?.id}:${courseId}:${lessonId}`
   const [notes, setNotes] = useState('')
@@ -153,47 +116,6 @@ export default function LearningPlayer() {
   const [curriculumOpen, setCurriculumOpen] = useState(false)
   const [completedFlash, setCompletedFlash] = useState(false)
   const [autoplay, setAutoplay] = useState(false)
-
-  useEffect(() => {
-    if (!courseId) return
-    let cancelled = false
-    const token = getStoredToken()
-    studentApi.getCourseFull(token, courseId)
-      .then(({ course: full }) => {
-        if (cancelled || !full) return
-        setFullCourse({
-          ...full,
-          price: full.price ?? 0,
-          discountPrice: full.discountPrice,
-          rating: full.rating ?? 0,
-          reviewCount: full.reviewCount ?? 0,
-          studentCount: full.studentCount ?? 0,
-          duration: full.duration ?? 0,
-          level: full.level as Course['level'],
-          language: full.language ?? 'en',
-          lastUpdated: full.lastUpdated ?? '',
-          hasCertificate: full.hasCertificate ?? false,
-          isFeatured: full.isFeatured ?? false,
-          isTrending: full.isTrending ?? false,
-          isNew: full.isNew ?? false,
-          status: full.status ?? 'published',
-          objectives: (full.objectives ?? []).map((o) => ({ text: o })),
-          requirements: (full.requirements ?? []).map((r) => ({ text: r })),
-          sections: (full.sections ?? []).map((s) => ({
-            id: s.id,
-            title: s.title,
-            lessons: (s.lessons ?? []).map((l) => ({
-              id: l.id, title: l.title, type: l.type as Lesson['type'], duration: l.duration,
-              content: l.content, videoUrl: l.videoUrl, resourceUrl: l.resourceUrl
-            }))
-          })),
-          reviews: [],
-          faqs: full.faqs ?? []
-        } as unknown as Course)
-      })
-      .catch(err => { if (!cancelled) toast('Unable to load lessons', err.message, 'error') })
-    return () => { cancelled = true }
-  }, [courseId, toast])
 
   const enrollment = useMemo(
     () => currentUser ? enrollments.find((e) => e.userId === currentUser.id && e.courseId === courseId) : null,
@@ -217,35 +139,41 @@ export default function LearningPlayer() {
     }
   }, [completedFlash])
 
-  if (!course || !lesson) {
-    return (
-      <div className="container-page py-20 text-center">
-        <h1 className="font-display text-2xl font-bold text-ink">{t('player.lessonNotFound')}</h1>
-        <Button className="mt-4" onClick={() => nav('/my-learning')}>{t('player.backToMyLearning')}</Button>
-      </div>
-    )
-  }
-
   if (!currentUser) {
     return (
       <div className="container-page py-20 text-center">
         <h1 className="font-display text-2xl font-bold text-ink">{t('player.signInToStart')}</h1>
-        <Button className="mt-4" onClick={() => nav(`/login?next=/learning/${course.id}/${lesson.id}`)}>{t('player.logIn')}</Button>
+        <Button variant="primary" className="mt-4" onClick={() => nav(withNext('/login', `/learning/${courseId}/${lessonId}`))}>{t('player.logIn')}</Button>
       </div>
     )
   }
 
   if (!enrollment) {
+    if (studentData.enrollments === 'loading') return <Loading />
+    if (studentData.enrollments === 'error') return <LoadError onRetry={reloadStudentData} />
     return (
       <div className="container-page py-20 text-center">
         <h1 className="font-display text-2xl font-bold text-ink">{t('player.enrollToAccess')}</h1>
-        <Button className="mt-4" onClick={() => nav(`/courses/${course.slug}`)}>{t('player.viewCourse')}</Button>
+        <Button variant="primary" className="mt-4" onClick={() => nav('/courses')}>{t('course.browseAll')}</Button>
+      </div>
+    )
+  }
+
+  if (courseError) return <LoadError onRetry={retry} />
+  if (!course) return <Loading />
+
+  if (!lesson) {
+    return (
+      <div className="container-page py-20 text-center">
+        <h1 className="font-display text-2xl font-bold text-ink">{t('player.lessonNotFound')}</h1>
+        <Button variant="primary" className="mt-4" onClick={() => nav('/my-learning')}>{t('player.backToMyLearning')}</Button>
       </div>
     )
   }
 
   const isDone = enrollment.completedLessons?.includes(lesson.id) ?? false
   const progress = enrollment.progress
+  const resourceUrl = safeHttpsUrl(lesson.resourceUrl)
 
   const markComplete = async () => {
     if (!await completeLesson(course.id, lesson.id)) return
@@ -263,18 +191,19 @@ export default function LearningPlayer() {
 
   const renderContent = () => {
     if (lesson.type === 'video' || lesson.type === 'audio') {
-      return <VideoPlayer url={lesson.videoUrl} title={lesson.title} onEnded={autoAdvance} autoplayNext={autoplay} />
-    }    if (lesson.type === 'quiz' || lesson.type === 'exam') {
+      return <VideoPlayer key={lesson.id} url={lesson.videoUrl} title={lesson.title} onEnded={autoAdvance} />
+    }
+    if (lesson.type === 'quiz' || lesson.type === 'exam') {
       return (
         <div className="card flex flex-col items-center p-10 text-center">
           <div className="rounded-full bg-brand-50 p-5 text-brand-700">{lesson.type === 'exam' ? <Award className="h-10 w-10" /> : <Check className="h-10 w-10" />}</div>
           <h2 className="mt-4 font-display text-xl font-semibold text-ink">{lesson.type === 'exam' ? t('player.finalAssessment') : t('player.knowledgeCheck')}</h2>
           <p className="mt-2 max-w-md text-sm text-muted">{lesson.type === 'exam' ? t('player.finalAssessmentDesc') : t('player.knowledgeCheckDesc')}</p>
           <div className="mt-4 rounded-card border border-brand-200 bg-brand-50/50 px-4 py-2 text-xs font-medium text-brand-800">
-            {t('player.passingScoreNote', 'Minimum 70% passing score required to earn your verified certificate.')}
+            {t('player.passingScoreNote')}
           </div>
           <div className="mt-6 flex gap-3">
-            <Button onClick={() => nav('/assessments')}>{t('player.start', { type: lesson.type })}</Button>
+            <Button variant="primary" onClick={() => nav('/assessments')}>{t('player.start', { type: lesson.type })}</Button>
             <Button variant="outline" onClick={markComplete}>{t('player.markAsComplete')}</Button>
           </div>
         </div>
@@ -290,7 +219,7 @@ export default function LearningPlayer() {
             <p className="text-muted">{t('player.deliverablesDesc')}</p>
           </div>
           <div className="mt-4 flex gap-3">
-            <Button onClick={() => nav('/assignments')}>{t('player.goToAssignments')}</Button>
+            <Button variant="primary" onClick={() => nav('/assignments')}>{t('player.goToAssignments')}</Button>
             <Button variant="outline" onClick={markComplete}>{t('player.markAsComplete')}</Button>
           </div>
         </div>
@@ -299,11 +228,11 @@ export default function LearningPlayer() {
     return (
       <div className="card p-6 sm:p-8">
         <h2 className="font-display text-xl font-semibold text-ink">{lesson.title}</h2>
-        <div className="prose-plain mt-4 text-muted" dangerouslySetInnerHTML={{ __html: lesson.content }} />
-        {lesson.resourceUrl && /^https?:\/\//i.test(lesson.resourceUrl) && (
+        <div className="prose-plain mt-4 text-muted" dangerouslySetInnerHTML={{ __html: sanitizeLessonHtml(lesson.content) }} />
+        {resourceUrl && (
           <div className="mt-6 flex items-center justify-between rounded-card border border-line bg-paper p-4">
             <span className="flex items-center gap-2 text-sm font-medium text-ink"><FileText className="h-4 w-4 text-brand-500" /> {t('player.supportingResource')}</span>
-            <a className="btn-outline" href={lesson.resourceUrl} target="_blank" rel="noopener noreferrer"><Download className="h-4 w-4" /> {t('player.download')}</a>
+            <a className="btn-outline" href={resourceUrl} target="_blank" rel="noopener noreferrer"><Download className="h-4 w-4" /> {t('player.download')}</a>
           </div>
         )}
       </div>
@@ -318,7 +247,7 @@ export default function LearningPlayer() {
             <Link to="/my-learning" className="rounded p-1.5 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('player.backToMyLearningAria')}><ChevronLeft className="h-5 w-5" /></Link>
             <div className="hidden sm:block">
               <Link to={`/courses/${course.slug}`} className="text-sm font-semibold text-ink hover:text-brand-700">{course.title}</Link>
-              <p className="text-xs text-muted">{course.instructorName || 'Instructor'} · <Rating value={course.rating} size="xs" /></p>
+              <p className="text-xs text-muted">{course.instructorName && <>{course.instructorName} · </>}<Rating value={course.rating} size="xs" /></p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -430,19 +359,19 @@ export default function LearningPlayer() {
                     placeholder={t('player.notesPlaceholder')}
                     className="input-base mt-3"
                   />
-                  <p className="mt-1 text-xs text-muted">{noteError ? 'Unable to save notes.' : 'Notes saved on this device.'}</p>
+                  <p className="mt-1 text-xs text-muted">{noteError ? t('player.notesUnsaved') : t('player.privateNotes')}</p>
                 </div>
               )}
               {tab === 'resources' && (
                 <div className="space-y-2 py-4">
-                  {lesson.resourceUrl && /^https?:\/\//i.test(lesson.resourceUrl)
-                    ? <a className="btn-outline" href={lesson.resourceUrl} target="_blank" rel="noopener noreferrer"><Download className="h-4 w-4" />{lesson.title}</a>
-                    : <p>No resources for this lesson.</p>}
+                  {resourceUrl
+                    ? <a className="btn-outline" href={resourceUrl} target="_blank" rel="noopener noreferrer"><Download className="h-4 w-4" />{lesson.title}</a>
+                    : <p className="text-sm text-muted">{t('player.noResources')}</p>}
                 </div>
               )}
               {tab === 'discussion' && (
                 <div className="py-4">
-                  <Button onClick={() => nav(`/community?course=${course.id}`)}>{t('player.askAboutLesson')}</Button>
+                  <Button variant="primary" onClick={() => nav(`/community?course=${course.id}`)}>{t('player.askAboutLesson')}</Button>
                 </div>
               )}
             </div>

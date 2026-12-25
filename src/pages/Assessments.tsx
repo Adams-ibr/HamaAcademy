@@ -8,8 +8,8 @@ import {
 import { useApp } from '../lib/store'
 import { getStoredToken, studentApi } from '../lib/api/auth'
 import type { StudentAssessment, StudentAssessmentFull, AssessmentResult } from '../lib/api/auth'
-import { Badge, Button, EmptyState, ProgressBar } from '../components/ui'
-import { cn, formatDuration } from '../lib/utils'
+import { Badge, Button, EmptyState, FormError, LoadError, ProgressBar } from '../components/ui'
+import { cn } from '../lib/utils'
 
 // ---------------------------------------------------------------------------
 // Assessments list
@@ -21,14 +21,18 @@ export function Assessments() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
     const token = getStoredToken()
     if (!token) { setLoading(false); return }
+    setLoading(true)
+    setError(null)
     studentApi.listAssessments(token)
       .then((res) => setAssessments(res.assessments))
       .catch((err) => setError(err?.message ?? 'Failed to load assessments.'))
       .finally(() => setLoading(false))
-  }, [])
+  }, [attempt])
 
   if (loading) {
     return (
@@ -45,11 +49,7 @@ export function Assessments() {
         <p className="mt-1 text-sm text-muted">{t('assess.subtitle')}</p>
       </div>
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
-          <AlertCircle className="h-4 w-4 shrink-0" /> {error}
-        </div>
-      )}
+      {error && <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />}
 
       {!error && assessments.length === 0 && (
         <EmptyState
@@ -82,7 +82,7 @@ export function Assessments() {
                   <div className="mt-2 flex flex-wrap gap-2">
                     <span className="flex items-center gap-1 text-xs text-muted">
                       <Clock className="h-3.5 w-3.5" />
-                      {t('assess.minutes', { count: a.timeLimit })}
+                      {a.timeLimit > 0 ? t('assess.minutes', { count: a.timeLimit }) : t('assess.untimed')}
                     </span>
                     <span className="flex items-center gap-1 text-xs text-muted">
                       <CheckCircle2 className="h-3.5 w-3.5" />
@@ -129,7 +129,7 @@ export function Assessments() {
                     <>
                       {canRetake
                         ? (
-                          <Button className="w-full" onClick={() => nav(`/assessments/${a.id}`)}>
+                          <Button variant="primary" className="w-full" onClick={() => nav(`/assessments/${a.id}`)}>
                             {a.attemptCount === 0 ? t('assess.start') : t('assess.retake')}
                           </Button>
                         )
@@ -171,54 +171,70 @@ export function AssessmentPlayer() {
   const [result, setResult] = useState<AssessmentResult | null>(null)
 
   const { refreshCertificates } = useApp()
-  const pending = useRef(false)
-  const latestAnswers = useRef(answers)
-  latestAnswers.current = answers
-
-  // Timer
+  // A time limit of 0 (or none) means the assessment is untimed.
+  const timeLimit = assessment?.timeLimit ?? 0
+  const timed = timeLimit > 0
   const [secondsLeft, setSecondsLeft] = useState(0)
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  // True from the moment an attempt is sent until it fails, so one attempt is never sent twice.
+  const submittedRef = useRef(false)
 
-  const stopTimer = useCallback(() => {
-    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null }
-  }, [])
+  const start = () => {
+    submittedRef.current = false
+    setSubmitError(null)
+    setCurrent(0)
+    setAnswers({})
+    setResult(null)
+    setSecondsLeft(timeLimit * 60)
+    setPhase('playing')
+  }
 
-  // Auto-submit when time runs out
-  const handleSubmit = useCallback(async (currentAnswers: Record<string, string | string[]>) => {
+  const handleSubmit = useCallback(async () => {
     const token = getStoredToken()
-    if (!id || !token || pending.current) return
-    pending.current = true
-    stopTimer()
+    if (!id || !token || submittedRef.current) return
+    submittedRef.current = true
     setSubmitting(true)
+    setSubmitError(null)
     try {
-      const res = await studentApi.submitAssessment(token, id, currentAnswers)
+      const res = await studentApi.submitAssessment(token, id, answers)
       if (res.result.certificateIssued) await refreshCertificates()
       setAssessment(prev => prev && { ...prev, attemptCount: prev.attemptCount + 1 })
       setResult(res.result)
       setPhase('result')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to submit.')
+      // The answers stay on screen so they can be sent again.
+      submittedRef.current = false
+      setSubmitError(err instanceof Error ? err.message : t('common.error'))
     } finally {
-      pending.current = false
       setSubmitting(false)
     }
-  }, [id, stopTimer, refreshCertificates])
+  }, [id, answers, t, refreshCertificates])
 
   useEffect(() => {
-    if (phase !== 'playing' || submitting || error) return
-    if (secondsLeft === 0) {
-      void handleSubmit(latestAnswers.current)
-      return
-    }
-    timerRef.current = setInterval(() => setSecondsLeft(s => Math.max(0, s - 1)), 1000)
-    return stopTimer
-  }, [phase, submitting, secondsLeft, handleSubmit, stopTimer, error])
+    if (phase !== 'playing' || !timed) return
+    // Count against a deadline: background tabs run timers late.
+    const deadline = Date.now() + timeLimit * 60_000
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+      setSecondsLeft(left)
+      if (left === 0) clearInterval(timer)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [phase, timed, timeLimit])
+
+  // Submit once when time runs out, with the answers as they are at that moment.
+  const timeUp = phase === 'playing' && timed && secondsLeft === 0
+  const autoSubmitRef = useRef(handleSubmit)
+  autoSubmitRef.current = handleSubmit
+  useEffect(() => {
+    if (timeUp) void autoSubmitRef.current()
+  }, [timeUp])
 
   useEffect(() => {
     const token = getStoredToken()
     if (!id || !token) { setLoading(false); return }
     studentApi.getAssessment(token, id)
-      .then((res) => { setAssessment(res.assessment); setSecondsLeft(res.assessment.timeLimit * 60) })
+      .then((res) => setAssessment(res.assessment))
       .catch((err) => setError(err?.message ?? 'Assessment not found.'))
       .finally(() => setLoading(false))
   }, [id])
@@ -266,14 +282,10 @@ export function AssessmentPlayer() {
             <p className="mt-3 text-sm text-muted">{assessment.description}</p>
           )}
 
-          <div className="mt-6 grid grid-cols-3 gap-4 border-t border-line pt-5 text-sm">
+          <div className="mt-6 flex justify-around gap-4 border-t border-line pt-5 text-sm">
             <div className="space-y-1">
               <p className="font-semibold text-ink">{totalQ}</p>
               <p className="text-xs text-muted">{t('assess.questions', { count: totalQ })}</p>
-            </div>
-            <div className="space-y-1">
-              <p className="font-semibold text-ink">{t('assess.minutes', { count: assessment.timeLimit })}</p>
-              <p className="text-xs text-muted">{t('assess.beforeYouBegin')}</p>
             </div>
             <div className="space-y-1">
               <p className="font-semibold text-ink">{assessment.passingScore}%</p>
@@ -284,7 +296,7 @@ export function AssessmentPlayer() {
           <ul className="mt-5 space-y-1.5 text-left text-sm text-muted">
             <li className="flex items-center gap-2">
               <Clock className="h-4 w-4 shrink-0 text-brand-500" />
-              {t('assess.timeLimit', { count: assessment.timeLimit })}
+              {timed ? t('assess.timeLimit', { count: timeLimit }) : t('assess.untimed')}
             </li>
             <li className="flex items-center gap-2">
               <RotateCcw className="h-4 w-4 shrink-0 text-brand-500" />
@@ -297,9 +309,9 @@ export function AssessmentPlayer() {
               You have used all {assessment.retakeLimit} attempt(s).
             </div>
           ) : (
-            <Button
+            <Button variant="primary"
               className="mt-6 w-full py-2.5"
-              onClick={() => { setCurrent(0); setAnswers({}); setPhase('playing') }}
+              onClick={start}
             >
               {assessment.attemptCount === 0 ? t('assess.start') : t('assess.retake')}
             </Button>
@@ -351,7 +363,7 @@ export function AssessmentPlayer() {
                 {t('assess.certificateEarnedDesc', 'Congratulations! You passed the 70% cutoff requirement and earned your official certificate.')}
               </p>
               {result.certificateId && (
-                <Button className="mt-3" onClick={() => nav(`/certificates/${result.certificateId}`)}>
+                <Button variant="primary" className="mt-3" onClick={() => nav(`/certificates/${result.certificateId}`)}>
                   <Award className="h-4 w-4" /> {t('assess.viewCertificate', 'View Certificate')}
                 </Button>
               )}
@@ -360,7 +372,7 @@ export function AssessmentPlayer() {
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             {!result.passed && assessment.attemptCount < assessment.retakeLimit && (
-              <Button onClick={() => { setCurrent(0); setAnswers({}); setResult(null); setSecondsLeft(assessment.timeLimit * 60); setPhase('briefing') }}>
+              <Button variant="primary" onClick={() => { setResult(null); setPhase('briefing') }}>
                 <RotateCcw className="h-4 w-4" /> {t('assess.retake')}
               </Button>
             )}
@@ -375,11 +387,17 @@ export function AssessmentPlayer() {
 
         {/* Answer review */}
         <div className="card divide-y divide-line">
-          <h2 className="px-6 py-4 font-semibold text-ink">Answer review</h2>
+          <h2 className="px-6 py-4 font-semibold text-ink">{t('assess.review')}</h2>
           {questions.map((q, qi) => {
             const graded = result.gradedAnswers[q.id]
             if (!graded) return null
             const isEssay = q.type === 'essay'
+            // Choice answers are option positions: a list, or joined with "|" for several correct options.
+            const answerText = (value: string | string[] | null | undefined) => {
+              if (!value?.length) return '—'
+              if (!['mc', 'truefalse', 'multi'].includes(q.type)) return Array.isArray(value) ? value.join(', ') : value
+              return (Array.isArray(value) ? value : value.split('|')).map((i) => q.options[Number(i)] ?? i).join(', ')
+            }
             return (
               <div key={q.id} className="px-6 py-4">
                 <div className="flex items-start gap-3">
@@ -392,14 +410,14 @@ export function AssessmentPlayer() {
                   <div className="flex-1">
                     <p className="text-sm font-medium text-ink">{qi + 1}. {q.question}</p>
                     <p className="mt-1 text-xs text-muted">
-                      Your answer: <span className="font-medium text-ink">
-                        {Array.isArray(graded.given) ? graded.given.join(', ') : graded.given || '—'}
+                      {t('assess.yourAnswer')} <span className="font-medium text-ink">
+                        {answerText(graded.given)}
                       </span>
                     </p>
                     {!graded.isCorrect && !isEssay && graded.correct && (
                       <p className="mt-0.5 text-xs text-muted">
-                        Correct answer: <span className="font-medium text-success">
-                          {Array.isArray(graded.correct) ? graded.correct.join(', ') : graded.correct}
+                        {t('assess.correctAnswer')} <span className="font-medium text-success">
+                          {answerText(graded.correct)}
                         </span>
                       </p>
                     )}
@@ -424,6 +442,7 @@ export function AssessmentPlayer() {
   const timeWarning = secondsLeft <= 60
 
   const setAnswer = (val: string | string[]) => {
+    if (timeUp || submitting) return
     setAnswers((prev) => ({ ...prev, [q.id]: val }))
   }
 
@@ -445,16 +464,23 @@ export function AssessmentPlayer() {
             {t('assess.questionOf', { current: current + 1, total: totalQ })}
           </p>
         </div>
-        <div className={cn(
+        {timed && <div className={cn(
           'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums',
           timeWarning
             ? 'border-danger/40 bg-danger/5 text-danger'
             : 'border-line bg-surface text-ink'
         )}>
           <Clock className="h-4 w-4" />
-          {minutesLeft}:{String(secsLeft).padStart(2, '0')}
-        </div>
+          {timeUp ? t('assess.timeUp') : `${minutesLeft}:${String(secsLeft).padStart(2, '0')}`}
+        </div>}
       </div>
+
+      {submitError && (
+        <div className="space-y-2">
+          <FormError>{t('assess.submitFailed')} ({submitError})</FormError>
+          <Button variant="primary" disabled={submitting} onClick={() => handleSubmit()}>{t('common.retry')}</Button>
+        </div>
+      )}
 
       {/* Progress bar */}
       <div className="space-y-1">
@@ -559,15 +585,15 @@ export function AssessmentPlayer() {
         </Button>
 
         {current < totalQ - 1 ? (
-          <Button onClick={() => setCurrent((c) => c + 1)}>
+          <Button variant="primary" onClick={() => setCurrent((c) => c + 1)}>
             {t('assess.nextQuestion')} <ChevronRight className="h-4 w-4" />
           </Button>
         ) : (
-          <Button
+          <Button variant="primary"
             disabled={submitting}
             onClick={() => {
               if (window.confirm(t('assess.confirmSubmit'))) {
-                handleSubmit(answers)
+                void handleSubmit()
               }
             }}
           >
