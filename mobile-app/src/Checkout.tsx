@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, Text, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { WebView } from 'react-native-webview'
-import { checkoutReturn, Client, inTurn, origin, type Payment, paymentAnswer, paymentRefusal, supportLink } from './api'
+import { checkoutReturn, client, type Client, origin, type Payment, paymentChecks, supportAddress, supportFallback, supportLink } from './api'
 import { t } from './i18n'
 import type { Go } from './navigation'
 import { Button, green, openExternal, s, useLeaveGuard } from './ui'
@@ -25,8 +25,7 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
   const [message, setMessage] = useState('')
   const reference = useRef<string | null>(null)
   const mounted = useRef(true)
-  const turn = useRef(inTurn()).current
-  const settled = useRef(false)
+  const [address, setAddress] = useState(supportFallback)
   const show = (next: Phase, text = '') => { if (mounted.current) { setPhase(next); setMessage(text) } }
 
   const keep = async (value: string) => {
@@ -41,7 +40,6 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
     if (mounted.current) setUrl('url' in answer && answer.url || '')
     switch (answer.kind) {
       case 'paid':
-        settled.current = true
         await forget()
         if (mounted.current) paid(answer.courseIds)
         return
@@ -60,16 +58,12 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
       case 'unknown': return show(reference.current ? 'unknown' : 'refused', answer.message)
     }
   }
-  /** A return from Paystack that arrives during a quiet check waits for it, and is not lost. */
-  const ask = (path: string, body: () => object, quiet = false) => turn(async () => {
-    if (settled.current) return
-    if (!quiet) show(path === 'checkout' ? 'starting' : 'checking')
-    try {
-      const answer = await api(path, body()).then(paymentAnswer, paymentRefusal)
-      if (!quiet || answer.kind === 'paid') await handle(answer)
-      return answer.kind
-    } catch (e) { if (!quiet) show(reference.current ? 'unknown' : 'refused', (e as Error).message) }
-  }, quiet)
+  const answered = useRef(handle)
+  answered.current = handle
+  const [ask] = useState(() => paymentChecks({
+    api, asking: path => show(path === 'checkout' ? 'starting' : 'checking'), answered: answer => answered.current(answer),
+    failed: text => show(reference.current ? 'unknown' : 'refused', text)
+  }))
   /** Quiet checks run while the payment page is open, and change nothing unless it is paid. */
   const verify = async (quiet = false) => reference.current ? ask('checkout/verify', () => ({ reference: reference.current }), quiet) : undefined
   const begin = () => ask('checkout', () => ({ courseIds: ids, mobile: true }))
@@ -106,6 +100,7 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
     })
     return () => { mounted.current = false; state.remove(); link.remove() }
   }, [])
+  useEffect(() => { client()('settings').then(data => { if (mounted.current) setAddress(supportAddress(data)) }, () => {}) }, [])
   useLeaveGuard(phase === 'paying' && {
     title: t('pay.leaveTitle'), message: t('pay.leaveText'), leave: t('common.leave'), stay: t('pay.stay')
   })
@@ -138,7 +133,8 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
       onPress={() => reference.current ? verify() : begin()} />}
     {phase === 'unpaid' && !url && !!ids.length && <Button secondary label={t('pay.again')} onPress={again} />}
     {(phase === 'unsure' || phase === 'mismatch') && <>
-      <Button secondary label={t('pay.support')} onPress={() => openExternal(supportLink('info@hamaacademy.com', reference.current))} /></>}
+      <Button secondary label={t('pay.support')} onPress={() => openExternal(supportLink(address, reference.current))} />
+      <Text selectable style={s.muted}>{address}</Text></>}
     {phase === 'unsure' && <Button secondary label={t('pay.didNotPay')} onPress={() =>
       startOver(t('pay.restartTitle'), t('pay.restartText'), t('pay.restartAction'))} />}
     {phase === 'mismatch' && <Button secondary label={t('pay.clearAndRestart')} onPress={() =>

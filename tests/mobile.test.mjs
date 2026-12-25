@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { client, price, checkoutHost, checkoutReturn, inTurn, money, paymentAnswer, paymentPage, paymentRefusal, RequestError, waitMessage } from '../mobile-app/src/api.ts'
+import { client, price, checkoutHost, checkoutReturn, inTurn, money, paymentAnswer, paymentChecks, paymentPage, paymentRefusal, RequestError, supportAddress, supportFallback, supportLink, waitMessage } from '../mobile-app/src/api.ts'
 import { articlePage, coverSource, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
 import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
 import { StudySession } from '../mobile-app/src/course.ts'
@@ -317,6 +317,88 @@ test('mobile payment return waits for a quiet check instead of being lost', asyn
   assert.deepEqual(log, ['quiet', 'return'])
   await assert.rejects(turn(async () => { throw new Error('No') }), /No/)
   assert.equal(await turn(async () => 'next', true), 'next')
+})
+
+/** A server whose answers are given by hand, and what the payment screen would show. */
+function paymentScreen() {
+  const calls = [], shown = []
+  const api = (path, body) => new Promise((resolve, reject) => calls.push({ path, body, resolve, reject }))
+  const ask = paymentChecks({ api, asking: path => shown.push(`asking ${path}`), answered: async answer => { shown.push(answer.kind) }, failed: message => shown.push(message) })
+  const verify = quiet => ask('checkout/verify', () => ({ reference: 'r' }), quiet)
+  /** Lets everything that is not waiting for the server finish. */
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  return { calls, shown, ask, verify, settle }
+}
+const paidOrder = { order: { status: 'completed', items: [{ courseId: 'c' }] } }
+const pendingOrder = { status: 'pending', code: 'payment_pending', reference: 'r' }
+
+test('mobile payment return during a quiet check asks once more and shows the answer', async () => {
+  const { calls, shown, verify, settle } = paymentScreen()
+  const quiet = verify(true), returned = verify()
+  await settle()
+  assert.equal(calls.length, 1)
+  assert.deepEqual(shown, [])
+  calls[0].resolve(pendingOrder)
+  assert.equal(await quiet, 'pending')
+  await settle()
+  assert.equal(calls.length, 2)
+  // The quiet answer itself is not shown.
+  assert.deepEqual(shown, ['asking checkout/verify'])
+  calls[1].resolve(paidOrder)
+  assert.equal(await returned, 'paid')
+  assert.deepEqual(shown, ['asking checkout/verify', 'paid'])
+  // Settled: nothing is asked again.
+  assert.equal(await verify(), undefined)
+  assert.equal(calls.length, 2)
+})
+
+test('mobile payment asks once for two returns during a quiet check', async () => {
+  const { calls, shown, verify, settle } = paymentScreen()
+  const all = [verify(true), verify(), verify(), verify(true)]
+  calls[0].resolve(pendingOrder)
+  await settle()
+  assert.equal(calls.length, 2)
+  calls[1].resolve(pendingOrder)
+  assert.deepEqual(await Promise.all(all), ['pending', 'pending', undefined, undefined])
+  await settle()
+  assert.equal(calls.length, 2)
+  assert.deepEqual(shown, ['asking checkout/verify', 'pending'])
+})
+
+test('mobile payment return survives a quiet check that fails', async () => {
+  const { calls, shown, verify, settle } = paymentScreen()
+  const quiet = verify(true), returned = verify()
+  calls[0].reject(new RequestError(0, 'Offline'))
+  assert.equal(await quiet, 'unknown')
+  await settle()
+  calls[1].reject(new RequestError(409, 'No', { code: 'payment_failed' }))
+  assert.equal(await returned, 'failed')
+  assert.deepEqual(shown, ['asking checkout/verify', 'failed'])
+
+  // Also when what fails is on the phone, such as storing the reference.
+  let first = true
+  const broken = paymentChecks({ api: async () => pendingOrder, asking: () => {}, failed: message => shown.push(message),
+    answered: async answer => { if (first) { first = false; throw new Error('Disk full') } shown.push(answer.kind) } })
+  const one = broken('checkout', () => ({})), two = broken('checkout/verify', () => ({}))
+  assert.deepEqual([await one, await two], [undefined, 'pending'])
+  assert.deepEqual(shown.slice(-2), ['Disk full', 'pending'])
+})
+
+test('mobile payment found by a quiet check is shown once and stops the follow-up', async () => {
+  const { calls, shown, verify } = paymentScreen()
+  const quiet = verify(true), returned = verify()
+  calls[0].resolve(paidOrder)
+  assert.deepEqual([await quiet, await returned], ['paid', undefined])
+  assert.equal(calls.length, 1)
+  assert.deepEqual(shown, ['paid'])
+})
+
+test('mobile support address comes from the settings when it is usable', () => {
+  const read = supportEmail => supportAddress({ settings: { supportEmail } })
+  assert.equal(read(' help@hama.example.com '), 'help@hama.example.com')
+  for (const bad of [undefined, '', 5, 'nonsense', 'a@b.com?bcc=x@evil.test', 'a@b.com,x@evil.test', 'a@b']) assert.equal(read(bad), supportFallback)
+  assert.equal(supportAddress(undefined), supportFallback)
+  assert.equal(supportLink('a@b.com', 'HMA-1'), `mailto:a@b.com?subject=${encodeURIComponent('Biyan kuɗi HMA-1')}`)
 })
 
 test('mobile wording has the same keys and parameters in both languages', t => {

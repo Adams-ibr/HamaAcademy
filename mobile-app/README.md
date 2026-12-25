@@ -57,7 +57,7 @@ These accounts exist only in the mock.
 |---|---|
 | Registration | Open the confirmation link that the mock prints. |
 | Confirmation email not sent (503) | Register an address that starts with `noemail`. |
-| Payment | Buy "Python don Masu Farawa", then **Pay**, **Decline the card** or the bank transfer, which stays pending for 20 seconds. |
+| Payment | Buy "Python don Masu Farawa", then **Pay**, **Decline the card**, the bank transfer, which stays pending for 20 seconds, or **Pay a different amount**, which only support can settle. |
 | The server before its checkout and rate-limit changes | Start the mock with `MOCK_LEGACY=1`. |
 | Too many attempts (429) | Sign in more than ten times with one address. |
 | A course unpublished after enrolling | Open `http://localhost:8787/mock/unpublish?slug=tushen-zane-da-figma`. |
@@ -66,6 +66,7 @@ These accounts exist only in the mock.
 | HTML lessons | "Launi da rubutu" and "Darasin bidiyo a cikin rubutu". |
 | Covers | A photo, the course editor's SVG, none, and a broken link. |
 | Progress that cannot be saved | Open `http://localhost:8787/mock/progress?fail=1`; `fail=0` ends it. |
+| The support address from the server | "Contact support" writes to `support@hama.test`. |
 | Slow network | Start the mock with `MOCK_DELAY_MS=2000`. |
 
 Community, messages, assignments, notifications and teaching are empty in the mock, and

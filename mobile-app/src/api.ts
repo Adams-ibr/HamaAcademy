@@ -151,5 +151,36 @@ export function inTurn() {
   }
 }
 
+/**
+ * Asks the server about a payment, one question at a time. A quiet question runs while the payment page is open: it
+ * changes nothing unless the order is paid, and is dropped when another one is running. A return from Paystack that
+ * arrives during a quiet question waits for it, and is not lost.
+ */
+export function paymentChecks({ api, asking, answered, failed }: {
+  api: Client
+  asking: (path: string) => void
+  answered: (answer: Payment) => Promise<void>
+  failed: (message: string) => void
+}) {
+  const turn = inTurn()
+  let settled = false
+  return (path: 'checkout' | 'checkout/verify', body: () => object, quiet = false) => turn(async () => {
+    if (settled) return
+    if (!quiet) asking(path)
+    try {
+      const answer = await api(path, body()).then(paymentAnswer, paymentRefusal)
+      settled = answer.kind === 'paid'
+      if (!quiet || settled) await answered(answer)
+      return answer.kind
+    } catch (e) { if (!quiet) failed((e as Error).message) }
+  }, quiet)
+}
+
+export const supportFallback = 'info@hamaacademy.com'
+/** The address set by the academy, unless it could not be used in a mail link. */
+export function supportAddress(data: unknown) {
+  const email = (data as { settings?: { supportEmail?: unknown } } | undefined)?.settings?.supportEmail
+  return typeof email === 'string' && /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/.test(email.trim()) ? email.trim() : supportFallback
+}
 export const supportLink = (address: string, reference: string | null) =>
   `mailto:${address}?subject=${encodeURIComponent(t('pay.supportSubject', { reference: reference ?? '' }).trim())}`

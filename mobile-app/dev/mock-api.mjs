@@ -142,6 +142,7 @@ const correct = (q, given) => q.type === 'multi' ?
   typeof given === 'string' && given.trim().toLowerCase() === q.answer.trim().toLowerCase()
 
 const publicRoutes = {
+  'GET /settings': () => [200, { settings: { platformName: 'Hama Academy', tagline: '', primaryColor: '#245C46', supportEmail: 'support@hama.test', defaultCurrency: 'NGN' } }],
   'POST /register': ({ body: { name, email, password } }) => {
     if (typeof name !== 'string' || !name.trim()) fail(422, 'Name is required.')
     if (!isEmail(email)) fail(422, 'A valid email is required.')
@@ -218,6 +219,7 @@ const myRoutes = {
       const arrived = order.answer === 'success' || (order.answer === 'transfer' && Date.now() - order.at > transferTime)
       if (!arrived && legacy) fail(400, 'Payment does not match this order.')
       if (!arrived && order.answer === 'transfer') return [202, { status: 'pending', code: 'payment_pending', reference }]
+      if (order.answer === 'mismatch') fail(400, 'Payment does not match this order.', { code: 'payment_mismatch' })
       if (!arrived && order.answer === 'decline') fail(409, 'The payment failed.', { code: 'payment_failed' })
       if (!arrived) fail(409, 'The payment was not completed.', { code: 'payment_abandoned', authorizationUrl: `${origin}/pay/${reference}` })
       fulfil(user, order)
@@ -309,7 +311,7 @@ const html = (title, body) => `<!doctype html><meta charset="utf-8"><meta name="
 
 /** A pretend Paystack page, the page it returns to, the confirmation link and the progress switch. */
 function webPage(url) {
-  const [, reference, answer] = /^\/pay\/(HMA-[0-9A-F]+)(?:\/(success|decline|transfer))?$/.exec(url.pathname) ?? []
+  const [, reference, answer] = /^\/pay\/(HMA-[0-9A-F]+)(?:\/(success|decline|transfer|mismatch))?$/.exec(url.pathname) ?? []
   const order = reference && orders.find(o => o.reference === reference)
   if (order && answer) {
     Object.assign(order, { answer, at: Date.now() })
@@ -318,7 +320,8 @@ function webPage(url) {
   if (order) return [200, html('Test payment', `<p>No real payment is made. Total: ₦${order.total.toLocaleString('en')}</p>
 <label>Card number<input inputmode="numeric" placeholder="Any value"></label>
 <a href="/pay/${reference}/success">Pay</a><a class="no" href="/pay/${reference}/decline">Decline the card</a>
-<a href="/pay/${reference}/transfer">Bank transfer that arrives in 20 seconds</a>`)]
+<a href="/pay/${reference}/transfer">Bank transfer that arrives in 20 seconds</a>
+<a class="no" href="/pay/${reference}/mismatch">Pay a different amount</a>`)]
   if (/^\/(?:mobile-)?checkout$/.test(url.pathname)) return [200, html('Return to Hama Academy', '<a href="hamaacademy://checkout">Open app</a>')]
   if (url.pathname === '/verify-email') {
     const user = users.find(u => u.token && u.token === url.searchParams.get('token'))
