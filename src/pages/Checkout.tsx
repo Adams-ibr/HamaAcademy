@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, CheckCircle2, Loader2, Lock, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { CheckoutOutcome } from '../lib/checkoutOutcome'
 import { Button, Input } from '../components/ui'
-import { cn, formatAmount, formatPrice } from '../lib/utils'
+import { cn, formatAmount, formatPrice, withNext } from '../lib/utils'
 
 export default function Checkout() {
-  const { currentUser, cart, cartCourses, removeFromCart, checkout, verifyCheckout, toast } = useApp()
+  const { currentUser, cart, cartCourses, removeFromCart, checkout, verifyCheckout, logout, toast } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -17,13 +17,22 @@ export default function Checkout() {
   const [verifying, setVerifying] = useState(Boolean(reference))
   const [outcome, setOutcome] = useState<CheckoutOutcome | null>(null)
   const [attempt, setAttempt] = useState(0)
+  // A reference that checkout just reported on, which needs no check until asked for.
+  const reported = useRef<string>()
 
-  const setReference = (value?: string) => {
+  // Coming back from Paystack can restore this page exactly as it was left.
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) setProcessing(false) }
+    window.addEventListener('pageshow', restore)
+    return () => window.removeEventListener('pageshow', restore)
+  }, [])
+
+  const setReference = (value?: string, replace = true) => {
     const params = new URLSearchParams(searchParams)
     params.delete('reference')
     params.delete('trxref')
     if (value) params.set('reference', value)
-    setSearchParams(params, { replace: true })
+    setSearchParams(params, { replace })
   }
 
   const finish = (result: CheckoutOutcome) => {
@@ -35,6 +44,7 @@ export default function Checkout() {
 
   useEffect(() => {
     if (!reference || !currentUser) return
+    if (reported.current === reference) return
     let cancelled = false
     setVerifying(true)
     void (async () => {
@@ -56,14 +66,16 @@ export default function Checkout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reference, currentUser?.id, attempt])
 
-  const checkAgain = (value: string) => {
-    if (value === reference) setAttempt((n) => n + 1)
-    else setReference(value)
+  const checkAgain = () => {
+    reported.current = undefined
+    setAttempt((n) => n + 1)
   }
 
   const startOver = () => {
+    reported.current = undefined
     setOutcome(null)
-    setReference()
+    // The browser's Back button still leads to the payment that was left.
+    setReference(undefined, false)
   }
 
   // Resolve cart items from stored course snapshots (cartCourses),
@@ -76,7 +88,7 @@ export default function Checkout() {
     return (
       <div className="container-page py-20 text-center">
         <h1 className="font-display text-2xl font-bold text-ink">{t('checkout.signInToCheckout')}</h1>
-        <Button variant="primary" className="mt-4" onClick={() => nav(`/login?next=/checkout`)}>{t('checkout.logIn')}</Button>
+        <Button variant="primary" className="mt-4" onClick={() => nav(withNext('/login', reference ? `/checkout?reference=${encodeURIComponent(reference)}` : '/checkout'))}>{t('checkout.logIn')}</Button>
       </div>
     )
   }
@@ -93,13 +105,15 @@ export default function Checkout() {
     )
   }
 
-  if (outcome?.kind === 'pending' || outcome?.kind === 'abandoned' || outcome?.kind === 'mismatch') {
-    const continueUrl = outcome.kind === 'mismatch' ? undefined : outcome.continueUrl
+  if (outcome?.kind === 'pending' || outcome?.kind === 'abandoned' || outcome?.kind === 'mismatch' || outcome?.kind === 'notFound') {
+    const continueUrl = 'continueUrl' in outcome ? outcome.continueUrl : undefined
+    const canStartOver = outcome.kind === 'abandoned' || outcome.kind === 'notFound'
     const pendingReference = outcome.reference
     const [title, body] = {
       pending: [t('checkout.unconfirmed'), t('checkout.unconfirmedBody')],
       abandoned: [t('checkout.abandoned'), t('checkout.abandonedBody')],
-      mismatch: [t('checkout.mismatch'), t('checkout.mismatchBody')]
+      mismatch: [t('checkout.mismatch'), t('checkout.mismatchBody')],
+      notFound: [t('checkout.notFound'), t('checkout.notFoundBody')]
     }[outcome.kind]
     return (
       <div className="container-page py-16">
@@ -111,10 +125,16 @@ export default function Checkout() {
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             {continueUrl && <a href={continueUrl} className="btn-primary">{t('checkout.continuePayment')}</a>}
             {outcome.kind === 'pending' && pendingReference && (
-              <Button variant={continueUrl ? 'outline' : 'primary'} onClick={() => checkAgain(pendingReference)}>{t('checkout.checkAgain')}</Button>
+              <Button variant={continueUrl ? 'outline' : 'primary'} onClick={checkAgain}>{t('checkout.checkAgain')}</Button>
             )}
-            {outcome.kind === 'abandoned' && <Button variant={continueUrl ? 'outline' : 'primary'} onClick={startOver}>{t('checkout.startOver')}</Button>}
+            {/* Logging out sends the visitor to login and back here with the same reference. */}
+            {outcome.kind === 'notFound' && <Button variant="primary" onClick={() => void logout()}>{t('checkout.switchAccount')}</Button>}
+            {canStartOver && <Button variant={continueUrl || outcome.kind === 'notFound' ? 'outline' : 'primary'} onClick={startOver}>{t('checkout.startOver')}</Button>}
             <Button variant="outline" onClick={() => nav('/support')}>{t('mktg.contactSupport')}</Button>
+          </div>
+          <div className="mt-6 flex justify-center gap-6 text-sm font-medium text-brand-700">
+            {!canStartOver && <button className="hover:underline" onClick={startOver}>{t('checkout.backToCart')}</button>}
+            <Link to="/courses" className="hover:underline">{t('checkout.browseCourses')}</Link>
           </div>
         </div>
       </div>
@@ -146,6 +166,12 @@ export default function Checkout() {
     setProcessing(true)
     setOutcome(null)
     const result = await checkout()
+    // Keep the button busy while the browser leaves, so a second click cannot start another payment.
+    if (result.kind === 'redirect') return
+    if ('reference' in result && result.reference) {
+      reported.current = result.reference
+      setReference(result.reference)
+    }
     finish(result)
     setProcessing(false)
   }

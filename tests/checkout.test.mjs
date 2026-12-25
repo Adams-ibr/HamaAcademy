@@ -39,12 +39,12 @@ test('checking a payment', () => {
   assert.equal(checkoutOutcome(503, { code: 'payment_not_finalized' }, 'r1').retry, true)
 })
 
-test('replies without a code keep the reference unless the order does not exist', () => {
-  for (const status of [0, 400, 401, 409, 429, 500, 502, 503]) {
+test('replies without a code always keep the reference', () => {
+  for (const status of [0, 400, 401, 409, 422, 429, 500, 502, 503]) {
     assert.deepEqual(checkoutOutcome(status, { error: 'x' }, 'r1'), { kind: 'pending', reference: 'r1', continueUrl: undefined }, String(status))
   }
-  assert.equal(kind(404, { error: 'Order not found.' }, 'r1'), 'failed')
-  assert.equal(kind(422, { error: 'x' }, 'r1'), 'failed')
+  // Orders are looked up per account, so this may be a payment made from another one.
+  assert.deepEqual(checkoutOutcome(404, { error: 'Order not found.' }, 'r1'), { kind: 'notFound', reference: 'r1' })
 })
 
 test('payment links must be Paystack checkout pages', () => {

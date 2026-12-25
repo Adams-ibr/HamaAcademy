@@ -11,6 +11,8 @@ export type CheckoutOutcome =
   | { kind: 'abandoned'; reference?: string; continueUrl?: string }
   /** The payment does not match the order, so support has to look at it. */
   | { kind: 'mismatch'; reference?: string }
+  /** Not an order of this account. It may be paid from another one, so the reference is kept. */
+  | { kind: 'notFound'; reference?: string }
   /** Definitely not paid: a new attempt is safe. */
   | { kind: 'failed' }
   | { kind: 'refunded' }
@@ -59,6 +61,6 @@ export function checkoutOutcome(status: number, body: unknown, verifying?: strin
   }
 
   if (!verifying) return { kind: 'rejected', message: data.error }
-  // No such order for this account. Every other reply leaves the payment undecided.
-  return status === 404 || status === 422 ? { kind: 'failed' } : pending
+  // Without a code nothing here proves the payment failed.
+  return status === 404 ? { kind: 'notFound', reference } : pending
 }
