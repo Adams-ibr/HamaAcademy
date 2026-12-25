@@ -44,7 +44,7 @@ export default function MyLearning() {
             return (
               <div key={en.id} className="card flex flex-col overflow-hidden">
                 <div className="relative aspect-video bg-brand-900">
-                  <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover" />
+                  {course.thumbnail && <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover" />}
                   <span className="absolute bottom-2 left-2 rounded-full bg-surface/95 px-2 py-0.5 text-xs font-semibold text-ink">{en.progress}%</span>
                 </div>
                 <div className="flex flex-1 flex-col gap-2 p-4">
@@ -98,7 +98,7 @@ export function Wishlist() {
             return (
               <div key={course.id} className="card flex flex-col overflow-hidden">
                 <button onClick={() => nav(`/courses/${course.slug}`)} className="relative aspect-video bg-brand-900">
-                  <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover" />
+                  {course.thumbnail && <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover" />}
                   <Badge color="brand" className="absolute bottom-2 left-2">{t(`cards.level_${course.level.toLowerCase()}`)}</Badge>
                 </button>
                 <div className="flex flex-1 flex-col gap-2 p-4">

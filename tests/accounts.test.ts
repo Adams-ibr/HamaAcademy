@@ -916,6 +916,9 @@ test('course searches and slugs are taken literally', async () => {
   for (const title of titles) equal(await find(title), [title], title)
   equal(await find(mark), [...titles].sort(), 'substring')
   equal(await find(slug), [titles[3]], 'by slug')
+  const { counts } = (await call('GET', '/admin/courses?status=draft&search=nobody', undefined, admin)).body
+  const [real] = await rows("select count(*)::int as all, count(*) filter (where status='published')::int as published, count(*) filter (where status='pending')::int as pending, count(*) filter (where status='draft')::int as draft from courses")
+  equal(counts, real, 'counts ignore the filters')
   equal((await find('%')).filter((t: string) => !t.includes('%')), [], 'percent')
   for (const hostile of ['nobody,status.eq.published', 'nobody%",status.eq.published,title.ilike."', 'nobody)']) equal(await find(hostile), [], hostile)
 
@@ -1045,6 +1048,7 @@ test('an assessment is timed by the server, and leaving it does not restart the 
   equal([sent.status, sent.body.result.score, sent.body.result.passed], [200, 100, true], 'slow network')
   equal((await exam.submit({}, attempt.id)).body, sent.body, 'sent twice, stored once')
   equal([(await exam.listed()).attemptCount, (await exam.listed()).attempt], [1, null], 'one attempt used')
+  equal((await exam.listed()).timedOut, null, 'handed in')
 })
 
 test('an attempt that runs out is not scored and is used up', async () => {
@@ -1054,6 +1058,7 @@ test('an attempt that runs out is not scored and is used up', async () => {
   await exam.wait(640)
   const { attemptCount, attempt, bestScore, passed } = await exam.listed()
   equal([attemptCount, attempt, bestScore, passed], [1, null, 0, false], 'expired before anything says so')
+  equal((await exam.listed()).timedOut, { score: null, scored: false }, 'the learner is told')
   const attempts = async () => (await call('GET', '/admin/assessment-attempts', undefined, admin)).body.attempts.filter((a: Row) => a.courseId === exam.id || a.id === first)
   equal((await attempts()).map((a: Row) => a.status), ['expired'], 'admin list')
   const late = await exam.submit(right, first)
@@ -1152,6 +1157,7 @@ test('going on with an attempt that has ended never starts another', async () =>
   await exam.wait(640)
   const scored = await exam.start(next)
   equal([scored.body.code, scored.body.result.score, scored.body.result.passed, scored.body.result.fromDraft], ['attempt_expired', 100, true, true], 'with its result')
+  equal((await exam.listed()).timedOut, { score: 100, scored: true }, 'the learner is told')
   const other = await examCourse([mc])
   const sent = (await other.start()).body.assessment.attempt.id
   await other.submit({}, sent)

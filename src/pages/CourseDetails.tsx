@@ -162,7 +162,7 @@ export default function CourseDetails() {
             <div className="min-w-0 lg:order-last">
               <div className="card overflow-hidden shadow-panel lg:sticky lg:top-24">
                 <div className="relative aspect-video bg-brand-900">
-                  <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover" />
+                  {course.thumbnail && <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover" />}
                   <button className="absolute inset-0 flex items-center justify-center bg-black/20 text-white transition-colors hover:bg-black/30" onClick={() => toast(t('course.preview'), t('course.previewBody'), 'info')}>
                     <PlayCircle className="h-14 w-14" />
                   </button>

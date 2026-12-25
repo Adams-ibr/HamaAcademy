@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BarChart3, BookOpen, Clock, Heart, Users } from 'lucide-react'
 import type { Course, User } from '../lib/types'
@@ -37,7 +37,7 @@ export function CourseCard({ course, large, compact }: { course: Course | AdminC
       className="group card flex h-full cursor-pointer flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-lift"
     >
       <div className="relative aspect-[16/9] overflow-hidden bg-brand-900">
-        <img src={course.thumbnail || '/placeholder-course.jpg'} alt={course.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" loading="lazy" />
+        {course.thumbnail && <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" loading="lazy" />}
         <button
           onClick={toggle}
           aria-label={saved ? t('cards.removeFromWishlist') : t('cards.addToWishlist')}
@@ -53,7 +53,7 @@ export function CourseCard({ course, large, compact }: { course: Course | AdminC
 
       <div className={cn('flex flex-1 flex-col gap-2 p-4', large && 'p-5')}>
         <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{'categoryName' in course && course.categoryName || t('cards.course')}</p>
-        <h3 className={cn('line-clamp-2 font-semibold leading-snug text-ink', large ? 'text-lg' : 'text-[15px]')}>{course.title}</h3>
+        <h3 className={cn('line-clamp-2 font-semibold leading-snug text-ink', large ? 'text-lg' : 'text-[15px]')}><Link to={`/courses/${course.slug}`} onClick={(e) => e.stopPropagation()}>{course.title}</Link></h3>
         <p className="line-clamp-1 text-xs text-muted">{course.subtitle}</p>
 
         <div className="flex items-center gap-1.5 text-xs">

@@ -158,6 +158,7 @@ A completed enrolment stays completed when lessons are added to the course later
 - `PUT …/attempt/draft` replaces the draft, up to the same 30 seconds after the deadline. The last device to write wins, so one without changes should not write. Drafts give no score back.
 - `fromDraft: true` instead of `answers` submits the stored draft once the deadline has passed. A device whose clock runs out without newer answers should use it, so that it cannot replace the answers from another device.
 - Submitting the same `attemptId` again returns the stored result.
+- `timedOut` on an assessment is set when the learner's latest attempt ended without being handed in: `scored` says whether a draft was scored, and `score` is `null` if not, or if it awaits review. Otherwise it is `null`.
 - **Older clients** submit without `attemptId`. That ends the attempt in progress, or else stores a new one without checking the time. With `ASSESSMENT_START_REQUIRED=true` it is refused, and `GET /me/assessments/:id` has no `questions` until the attempt has started (`questionCount` is always there).
 
 | Status | `code` | Meaning |
@@ -283,7 +284,7 @@ Refund and dispute events find the order by `transaction_reference`, or else `tr
 | POST | `/admin/instructors` | admin | Create an instructor, or promote the account with that email; see below |
 | PATCH | `/admin/instructors/:id` | admin | Update an instructor's profile or active state; only for role `instructor` |
 | DELETE | `/admin/instructors/:id` | admin | Demote to `student` and deactivate; only for role `instructor`. Nothing is deleted |
-| GET | `/admin/courses` | admin | List courses. Query: `search` (title, slug), `status`, `category`, `page`, `perPage` |
+| GET | `/admin/courses` | admin | List courses. Query: `search` (title, slug), `status`, `category`, `page`, `perPage`. `counts` has `all`, `published`, `pending` and `draft`, whatever the query |
 | POST | `/admin/courses` | admin | Create a course for the owner in `instructorId` |
 | PATCH | `/admin/courses/:id` | admin | Update course fields, including status and owner (`instructorId`) |
 | DELETE | `/admin/courses/:id` | admin | Delete a course; `409` if it has orders, including free ones, or assessment attempts |

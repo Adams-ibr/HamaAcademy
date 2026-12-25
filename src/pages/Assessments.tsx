@@ -95,7 +95,7 @@ export function Assessments() {
                 </div>
 
                 {/* Best score */}
-                {a.bestScore !== null && (
+                {a.bestScore !== null && !a.awaitingReview && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs text-muted">
                       <span>{t('assess.youScored')}</span>
@@ -194,6 +194,7 @@ export function AssessmentPlayer() {
   // True from the moment an attempt is sent until it fails, so one attempt is never sent twice.
   const submittedRef = useRef(false)
   const syncRef = useRef<DraftSync | null>(null)
+  const questionRef = useRef<HTMLParagraphElement>(null)
 
   /** The attempt has ended. Shows what it was worth, or the start page with the reason. */
   const showEnd = useCallback((err: unknown) => {
@@ -319,6 +320,9 @@ export function AssessmentPlayer() {
     if (timeUp) void submitRef.current(true)
   }, [timeUp])
 
+  // The button that was pressed is behind the new question, or gone.
+  useEffect(() => { if (phase === 'playing') questionRef.current?.focus() }, [phase, current, loading])
+
   useEffect(() => {
     const token = getStoredToken()
     if (!id || !token) { setLoading(false); return }
@@ -360,6 +364,8 @@ export function AssessmentPlayer() {
   }
 
   const questions = assessment.questions
+  // The server sends these two in English.
+  const optionText = (q: typeof questions[number], i: number) => q.type === 'truefalse' ? [t('assess.true'), t('assess.false')][i] : q.options[i]
   const totalQ = phase === 'playing' ? questions.length : assessment.questionCount
 
   // ── BRIEFING SCREEN ──────────────────────────────────────────────────────
@@ -405,12 +411,18 @@ export function AssessmentPlayer() {
             </li>
           </ul>
 
-          {assessment.attemptCount < assessment.retakeLimit && timed && !assessment.attempt && (
+          {assessment.timedOut && !assessment.attempt && !submitError && (
+            <p className="mt-4 text-left text-sm text-ink">
+              {t(assessment.timedOut.scored ? 'assess.fromDraft' : 'assess.expired')}
+              {assessment.timedOut.score !== null && ` ${t('assess.youScored')}: ${assessment.timedOut.score}%`}
+            </p>
+          )}
+          {totalQ > 0 && assessment.attemptCount < assessment.retakeLimit && timed && !assessment.attempt && (
             <p className="mt-4 text-left text-sm text-muted">{t('assess.clockNote')}</p>
           )}
           {submitError && <div className="mt-4"><FormError>{submitError}</FormError></div>}
 
-          {assessment.attemptCount >= assessment.retakeLimit ? (
+          {totalQ === 0 ? <p className="mt-6 text-sm text-muted">{t('assess.noQuestions')}</p> : assessment.attemptCount >= assessment.retakeLimit ? (
             <div className="mt-6 rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
               {t('assess.attemptsUsed', { count: assessment.retakeLimit })}
             </div>
@@ -473,7 +485,7 @@ export function AssessmentPlayer() {
                 <span className="text-base">{t('assess.certificateEarned', 'Certificate Earned!')}</span>
               </div>
               {result.passed && <p className="mt-1 text-xs text-muted">
-                {t('assess.certificateEarnedDesc', 'Congratulations! You passed the 70% cutoff requirement and earned your official certificate.')}
+                {t('assess.certificateEarnedDesc', { score: result.passingScore })}
               </p>}
               {result.certificateId && (
                 <Button variant="primary" className="mt-3" onClick={() => nav(`/certificates/${result.certificateId}`)}>
@@ -509,7 +521,7 @@ export function AssessmentPlayer() {
             const answerText = (value: string | string[] | null | undefined) => {
               if (!value?.length) return '—'
               if (!['mc', 'truefalse', 'multi'].includes(q.type)) return Array.isArray(value) ? value.join(', ') : value
-              return (Array.isArray(value) ? value : value.split('|')).map((i) => q.options[Number(i)] ?? i).join(', ')
+              return (Array.isArray(value) ? value : value.split('|')).map((i) => optionText(q, Number(i)) ?? i).join(', ')
             }
             return (
               <div key={q.id} className="px-6 py-4">
@@ -579,7 +591,11 @@ export function AssessmentPlayer() {
             {t('assess.questionOf', { current: current + 1, total: totalQ })}
           </p>
         </div>
-        {timed && <div className={cn(
+        {/* Read out once a minute at the end, not every second. */}
+        {timed && <p role="status" className="sr-only">
+          {timeUp ? t('assess.timeUp') : secondsLeft <= 300 && t('assess.minLeft', { count: Math.ceil(secondsLeft / 60) })}
+        </p>}
+        {timed && <div role="timer" className={cn(
           'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums',
           timeWarning
             ? 'border-danger/40 bg-danger/5 text-danger'
@@ -605,15 +621,16 @@ export function AssessmentPlayer() {
 
       {/* Question card */}
       <div className="card p-6">
-        <p className="font-medium text-ink">{q.question}</p>
+        <p id="question" ref={questionRef} tabIndex={-1} className="scroll-mt-24 font-medium text-ink outline-none">{q.question}</p>
 
-        <div className="mt-5 space-y-2.5">
+        <div role="group" aria-labelledby="question" className="mt-5 space-y-2.5">
           {/* Multiple choice */}
           {(q.type === 'mc' || q.type === 'truefalse') && q.options.map((opt, oi) => {
             const selected = answers[q.id] === String(oi)
             return (
               <button
                 key={oi}
+                aria-pressed={selected}
                 onClick={() => setAnswer(String(oi))}
                 className={cn(
                   'flex w-full items-center gap-3 rounded-control border px-4 py-3 text-left text-sm transition-colors',
@@ -628,7 +645,7 @@ export function AssessmentPlayer() {
                 )}>
                   {selected ? '✓' : String.fromCharCode(65 + oi)}
                 </span>
-                {opt}
+                {optionText(q, oi)}
               </button>
             )
           })}
@@ -639,6 +656,7 @@ export function AssessmentPlayer() {
             return (
               <button
                 key={oi}
+                aria-pressed={sel}
                 onClick={() => toggleMulti(String(oi))}
                 className={cn(
                   'flex w-full items-center gap-3 rounded-control border px-4 py-3 text-left text-sm transition-colors',
@@ -668,6 +686,7 @@ export function AssessmentPlayer() {
                 ? (
                   <textarea
                     rows={5}
+                    aria-labelledby="question"
                     value={(answers[q.id] as string) ?? ''}
                     onChange={(e) => setAnswer(e.target.value)}
                     placeholder={t('assess.yourAnswerPlaceholder')}
@@ -677,6 +696,7 @@ export function AssessmentPlayer() {
                 : (
                   <input
                     type="text"
+                    aria-labelledby="question"
                     value={(answers[q.id] as string) ?? ''}
                     onChange={(e) => setAnswer(e.target.value)}
                     placeholder={t('assess.typeAnswerPlaceholder')}

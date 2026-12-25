@@ -18,6 +18,12 @@ test('every language has the same keys and placeholders', () => {
   }
 })
 
+test('no text with a placeholder is shown without its value', () => {
+  for (const file of readdirSync('src', { recursive: true }).filter(name => name.endsWith('.tsx'))) {
+    for (const [, key] of readFileSync(`src/${file}`, 'utf8').matchAll(/\bt\('([\w.]+)'\)/g)) assert.equal(placeholders(locales.en[key] ?? ''), '', `${file} ${key}`)
+  }
+})
+
 // Values that fill the gap in keys built from a template. Every other gap must match at least one key.
 const TEMPLATE_VALUES = {
   'admin.status_': ['draft', 'pending', 'approved', 'published', 'archived'],

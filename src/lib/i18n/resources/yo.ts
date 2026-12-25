@@ -484,6 +484,9 @@ export default {
   },
 
   assess: {
+    true: "Òótọ́",
+    false: "Irọ́",
+    noQuestions: "Ìdánwò yìí kò tíì ní ìbéèrè. Kò dí ìwé-ẹ̀rí rẹ lọ́wọ́.",
     fromDraft: "Àkókò ti parí, nítorí náà a fún àwọn ìdáhùn tó dé ọ̀dọ̀ wa kẹ́yìn ní máàkì.",
     retrySaved: "Àkókò ti parí. Àwọn ìdáhùn rẹ ti wà ní ìpamọ́ lọ́dọ̀ wa, a ó sì fún wọn ní máàkì, kódà bí o bá pa ojú ìwé yìí dé. À ń mú èsì rẹ wá…",
     retryUnsaved: "Àkókò ti parí, ṣùgbọ́n àwọn àyípadà rẹ tó kẹ́yìn kò tíì dé ọ̀dọ̀ wa. À ń tún gbìyànjú. Bí wọn kò bá dé lásìkò, àwọn ìdáhùn tó wà lọ́wọ́ wa nìkan la ó fún ní máàkì.",
@@ -516,7 +519,7 @@ export default {
     passed: 'Ìdánwò ti kọjá!',
     keepPracticing: 'Máa ṣe ìdánrawọ',
     certificateEarned: 'Gba Ìwé-Ẹ̀rí!',
-    certificateEarnedDesc: 'Eku oriire! O kọjá àmì 70% tó yẹ kí o sì gba ìwé-ẹ̀rí rẹ.',
+    certificateEarnedDesc: 'Eku oriire! O kọjá àmì {{score}}% tó yẹ kí o sì gba ìwé-ẹ̀rí rẹ.',
     viewCertificate: 'Wo Ìwé-Ẹ̀rí',
     youScored: 'O gba',
     scoredOf: '({{correct}} nínú {{total}} tó tọ́)',

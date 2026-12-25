@@ -16,8 +16,9 @@ interface AttemptRow {
   started_at: string | null
   deadline: string | null
   needs_review: boolean
+  from_draft: boolean
 }
-const ATTEMPT_COLUMNS = 'id, assessment_id, score, passed, attempted_at, status, started_at, deadline, needs_review'
+const ATTEMPT_COLUMNS = 'id, assessment_id, score, passed, attempted_at, status, started_at, deadline, needs_review, from_draft'
 
 /** An open attempt whose time is over has expired, also when its row does not say so yet. */
 export function attemptState(row: { status: string; deadline: string | null }): 'open' | 'submitted' | 'expired' {
@@ -42,12 +43,16 @@ function summary(rows: AttemptRow[]) {
   const best = done.filter((a) => !a.needs_review).sort((a, b) => b.score - a.score)[0]
   const review = done.find((a) => a.needs_review)
   const passed = done.some((a) => a.passed)
+  const last = [...done].sort((a, b) => Date.parse(b.attempted_at) - Date.parse(a.attempted_at))[0]
+  const expired = !!last && attemptState(last) === 'expired'
   return {
     attemptCount: done.length,
     bestScore: best?.score ?? null,
     passed,
     awaitingReview: !passed && !!review,
     lastAttemptAt: (best ?? review)?.attempted_at ?? null,
+    // Nobody handed it in, so this may be the first that the learner hears of it.
+    timedOut: expired || last?.from_draft ? { score: expired || last.needs_review ? null : last.score, scored: !expired } : null,
     attempt: open ? {
       id: open.id, startedAt: open.started_at, deadline: open.deadline,
       remainingSeconds: open.deadline ? Math.max(0, Math.ceil((Date.parse(open.deadline) - Date.now()) / 1000)) : null
