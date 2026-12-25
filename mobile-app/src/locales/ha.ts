@@ -56,6 +56,7 @@ export const ha: Record<Key, string> = {
   'account.unsentTitle': 'Za ka fita duk da haka?', // new
   'account.unsentText': 'Ba a adana wasu darussan da ka kammala ba tukuna. Idan ka fita yanzu, za su ɓace.', // new
   'account.stay': 'Kada ka fita', // new
+  'account.expired': 'Zamanka ya ƙare. Ka sake shiga don ci gaba.',
   'account.language': 'Harshe',
   'account.teaching': 'Allon malami',
   'role.student': 'Ɗalibi',
@@ -97,6 +98,7 @@ export const ha: Record<Key, string> = {
   'level.advanced': 'Babban Mataki',
   // Course details
   'course.lessons': 'Darussa: {count}', // new
+  'course.oldPrice': 'tsohon farashi {price}', // new
   'course.signIn': 'Shiga don yin rijista', // new
   'course.willLearn': 'Abin da za ka koya',
   'course.needs': 'Abubuwan buƙata',
@@ -250,6 +252,7 @@ export const ha: Record<Key, string> = {
   'quiz.leaveTitle': 'Za ka fita daga jarrabawar?', // new
   'quiz.leaveText': 'Ba a aika amsoshinka ba, kuma za su ɓace.', // new
   'quiz.stay': 'Ci gaba da jarrabawa', // new
+  'quiz.essay': 'Ba a ba da maki kai tsaye ga dogayen amsoshi, kuma ba sa cikin makin.', // new
   // Assignments
   'work.calendar': 'Kalandar ayyukan aji', // new
   'work.empty': 'Babu ayyukan aji tukuna',
@@ -260,6 +263,9 @@ export const ha: Record<Key, string> = {
   'work.closed': 'An rufe karɓar ayyuka', // new
   'work.link': 'Hanya zuwa aikinka (na zaɓi)',
   'work.submit': 'Ƙaddamar da aiki',
+  'work.leaveTitle': 'Za ka fita ba tare da ka ƙaddamar ba?', // new
+  'work.leaveText': 'Ba a ƙaddamar da abin da ka rubuta ba, kuma zai ɓace.', // new
+  'work.stay': 'Ci gaba da rubutu', // new
   // Community and messages
   'forum.empty': 'Babu tattaunawa tukuna',
   'forum.emptyText': 'Yi rijista a kwas don shiga tattaunawarsa.', // new
@@ -274,6 +280,7 @@ export const ha: Record<Key, string> = {
   'message.emptyText': 'Malamanka za su bayyana a nan bayan ka yi rijista a kwas.', // new
   'message.yours': 'Saƙonka', // new
   'message.send': 'Aika', // new
+  'message.you': 'Kai', // new
   // Notifications
   'notice.markRead': 'Alama duka a matsayin an karanta',
   'notice.empty': 'Babu sanarwa anan',

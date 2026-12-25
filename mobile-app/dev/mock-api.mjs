@@ -2,6 +2,7 @@
 // Usage: node dev/mock-api.mjs   (see README.md)
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
+import { mockSections } from './mock-sections.mjs'
 import { sampleCourses, uuid } from './sample-courses.mjs'
 
 const port = Number(process.env.PORT ?? 8787)
@@ -10,6 +11,8 @@ const delay = Number(process.env.MOCK_DELAY_MS ?? 0)
 const legacy = process.env.MOCK_LEGACY === '1'
 const transferTime = 20000
 let progressDown = false
+/** Set by /mock/fail: how every matching route answers. Status 0 leaves the app waiting. */
+let outage
 
 const users = [], enrollments = [], orders = [], attempts = [], certificates = [], saved = []
 const sessions = new Map()
@@ -190,9 +193,6 @@ const publicRoutes = {
   }
 }
 
-/** The learning.ts routes that the mock keeps empty. A post is accepted and forgotten. */
-const forum = ({ user }) => [200, { courses: enrollments.filter(e => e.userId === user.id).map(e => ({ id: e.courseId, title: findCourse(e.courseId).title })), topics: [] }]
-const empty = value => () => [200, value]
 const myRoutes = {
   'GET /me': ({ user }) => [200, { user: mapUser(user) }],
   'GET /me/enrollments': ({ user }) => [200, { enrollments: enrollments.filter(e => e.userId === user.id).map(mapEnrollment) }],
@@ -246,30 +246,18 @@ const myRoutes = {
     if (!add && index >= 0) saved.splice(index, 1)
     return [200, lists(user)]
   },
-  'GET /me/notifications': empty({ notifications: [] }),
-  'POST /me/notifications/read': empty({ ok: true }),
-  'GET /me/announcements': empty({ announcements: [] }),
-  'GET /me/messages': empty({ contacts: [], messages: [] }),
-  'POST /me/messages': empty({ contacts: [], messages: [] }),
-  'GET /me/forum': forum,
-  'POST /me/forum': forum,
-  'GET /me/assignments': empty([]),
-  'POST /me/assignments': empty([]),
   'GET /me/courses': ({ user }) => [200, { courses: sampleCourses.filter(c => c.instructorId === user.id).map(mapCourse) }]
 }
-const teachingRoutes = {
-  'GET /me/teaching/report': empty({ students: [], sales: [] }),
-  'GET /me/teaching/assignments': empty([]),
-  'POST /me/teaching/assignments': empty([])
-}
+const sections = mockSections({ users, addUser, enroll, enrollments, enrolled, findCourse, mapCourse, sampleCourses, orders, fail })
+Object.assign(myRoutes, sections.routes)
 
 function api(request) {
   const { method, path, token, body } = request
   const key = `${method} ${path}`
+  if (outage && path.includes(outage.path)) fail(outage.status, 'Could not complete this request.')
   if (publicRoutes[key]) return publicRoutes[key](request)
   const user = sessions.get(token) ?? fail(401, 'Not authenticated.')
   if (myRoutes[key]) return myRoutes[key]({ ...request, user })
-  if (teachingRoutes[key]) return user.role === 'instructor' ? teachingRoutes[key]() : fail(403, 'Instructor access required.')
 
   let match = /^GET \/courses\/([^/]+)\/full$/.exec(key)
   if (match) {
@@ -294,12 +282,13 @@ function api(request) {
   if (match) {
     const { course, item, mine } = findAssessment(user, match[1])
     if (mine.length >= item.retakeLimit) fail(409, `You have used all ${item.retakeLimit} attempt(s) for this assessment.`)
-    const right = item.questions.filter(q => correct(q, body.answers?.[q.id])).length
-    const score = Math.round(100 * right / item.questions.length)
+    const right = item.questions.filter(q => q.type !== 'essay' && correct(q, body.answers?.[q.id])).length
+    const total = item.questions.filter(q => q.type !== 'essay').length || fail(422, 'No automatically gradable questions available.')
+    const score = Math.round(100 * right / total)
     const attempt = { id: randomUUID(), assessmentId: item.id, userId: user.id, score, passed: score >= item.passingScore, at: new Date().toISOString() }
     attempts.push(attempt)
     const { certificateId, certificateIssued } = recordProgress(user, course.id)
-    return [200, { result: { attemptId: attempt.id, score, passed: attempt.passed, correct: right, total: item.questions.length,
+    return [200, { result: { attemptId: attempt.id, score, passed: attempt.passed, correct: right, total,
       passingScore: item.passingScore, attemptedAt: attempt.at, gradedAnswers: {}, certificateIssued, certificateId } }]
   }
   return fail(404, 'API endpoint not found.')
@@ -311,6 +300,8 @@ const html = (title, body) => `<!doctype html><meta charset="utf-8"><meta name="
 
 /** A pretend Paystack page, the page it returns to, the confirmation link and the progress switch. */
 function webPage(url) {
+  const section = sections.page(url)
+  if (section) return section
   const [, reference, answer] = /^\/pay\/(HMA-[0-9A-F]+)(?:\/(success|decline|transfer|mismatch))?$/.exec(url.pathname) ?? []
   const order = reference && orders.find(o => o.reference === reference)
   if (order && answer) {
@@ -333,6 +324,23 @@ function webPage(url) {
   if (url.pathname === '/mock/progress') {
     progressDown = url.searchParams.get('fail') === '1'
     return [200, html(`Saving progress ${progressDown ? 'fails' : 'works'}`, '')]
+  }
+  if (url.pathname === '/mock/fail') {
+    const status = url.searchParams.get('status')
+    outage = status === null ? undefined : { status: Number(status), path: url.searchParams.get('path') ?? '' }
+    return [200, html(outage ? `Requests to ${outage.path || 'everything'} answer ${outage.status || 'nothing'}` : 'The server works', '')]
+  }
+  if (url.pathname === '/mock/expire') {
+    sessions.clear()
+    return [200, html('Every sign-in has expired', '')]
+  }
+  if (url.pathname === '/mock/refund') {
+    // A refund takes the enrollment away: the course answers 403, saving progress 422, and it leaves every list.
+    const course = sampleCourses.find(c => c.slug === url.searchParams.get('slug'))
+    if (!course) return [404, html('No such course', '')]
+    for (let i = enrollments.length - 1; i >= 0; i--) if (enrollments[i].courseId === course.id) enrollments.splice(i, 1)
+    orders.filter(o => o.status === 'completed' && o.items.some(item => item.courseId === course.id)).forEach(o => { o.status = 'refunded' })
+    return [200, html(`${course.title} is refunded`, '')]
   }
   if (url.pathname === '/mock/unpublish') {
     // Students who already have the course keep it.
@@ -358,6 +366,7 @@ const server = createServer(async (req, res) => {
   try {
     let body = {}
     try { body = JSON.parse(raw) ?? {} } catch { /* readBody treats this as empty too. */ }
+    await sections.before(req.method, url.pathname)
     ;[status, payload] = api({ method: req.method, path: url.pathname.slice('/api/auth'.length).replace(/\/+$/, ''), query: url.searchParams, body, origin,
       token: /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1] })
   } catch (error) {
@@ -365,6 +374,7 @@ const server = createServer(async (req, res) => {
     status = error.status ?? 500
     payload = { error: error.message, ...error.details }
   }
+  if (!status) return console.log(`--- ${req.method} ${url.pathname} is left waiting`)
   console.log(`${status} ${req.method} ${url.pathname}${url.search}`)
   res.writeHead(status, { 'Content-Type': 'application/json', ...(status === 429 && payload.retryAfter ? { 'Retry-After': String(payload.retryAfter) } : {}) })
   res.end(payload ? JSON.stringify(payload) : undefined)

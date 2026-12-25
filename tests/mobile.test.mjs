@@ -175,6 +175,11 @@ test('mobile back leaves lessons and courses before it leaves the app', () => {
 
   // Signing in returns to the course that asked for it.
   assert.deepEqual(top(run(go('Courses'), go(course), go('Sign in'), { type: 'signedIn' })), course)
+  // An expired sign-in keeps the place, and says why until the student is back in.
+  nav = run(go('Learning'), go({ name: 'Contents', id: 'c' }), go(lesson('2')), { type: 'expired', notice: 'Again' })
+  assert.deepEqual([top(nav), nav.notice], [lesson('2'), 'Again'])
+  nav = navigate(nav, { type: 'signedIn' })
+  assert.deepEqual([names(nav), top(nav), nav.notice], [['Learning', 'Contents', 'Lesson'], lesson('2'), ''])
   // Cart opened twice is one step back, and a second course is a second screen.
   assert.deepEqual(names(run(go('Cart'), go(course), go('Cart'))), ['Home', 'Cart'])
   assert.deepEqual(names(run(go(course), go({ name: 'Course', id: 'd' }))), ['Home', 'Course', 'Course'])
@@ -203,6 +208,17 @@ function studyServer(lessons) {
   }
   return server
 }
+
+test('mobile conversations open above the message list', () => {
+  const go = (nav, to) => navigate(nav, { type: 'go', to })
+  const list = go(start, 'Messages')
+  const chat = go(list, { name: 'Chat', id: 'aisha' })
+  assert.deepEqual(top(chat), { name: 'Chat', id: 'aisha' })
+  assert.deepEqual(top(navigate(chat, { type: 'back' })), { name: 'Messages' })
+  assert.equal(go(chat, { name: 'Chat', id: 'musa' }).stack.length, chat.stack.length + 1)
+  // The same person again is the same screen.
+  assert.equal(go(chat, { name: 'Chat', id: 'aisha' }).stack.length, chat.stack.length)
+})
 
 test('mobile progress survives a failed save and is sent again', async () => {
   const server = studyServer(['1', '2', '3'])
@@ -508,6 +524,18 @@ test('mobile stops sending lessons of a course that the student has lost', async
     for (let i = 0; i < 5; i++) await sendProgress(api, true)
     assert.equal(calls.length, count)
   }
+  // Bought again: the course on this phone opens without the old refusal.
+  let mine = [{ courseId: 'c', completedLessons: [] }]
+  const again = new StudySession(async (path, body) => {
+    if (body || (path !== 'me/enrollments' && !mine.length)) throw Object.assign(new Error('No'), { status: body ? 422 : 403 })
+    return path === 'me/enrollments' ? { enrollments: mine } : { course: { sections: [] } }
+  }, 'c')
+  await again.load(); mine = []
+  again.complete('1'); await again.save(); await again.renew()
+  assert.equal(again.get().closed, true)
+  mine = [{ courseId: 'c', completedLessons: [] }]
+  await again.renew()
+  assert.equal(again.get().closed, false)
   // The server being down says nothing about the enrollment.
   const phone = phoneStorage(), { api } = refusing(500)
   const study = new StudySession(api, 'c', new ProgressStore(phone, 'amina'))

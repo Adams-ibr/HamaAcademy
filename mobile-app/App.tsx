@@ -15,7 +15,7 @@ import { Checkout } from './src/Checkout'
 import { Contents, LessonScreen } from './src/Lesson'
 import { Login } from './src/Login'
 import { Library, Certificates, Assessments, Attempt } from './src/Study'
-import { Assignments, Discussions, Messages } from './src/Community'
+import { Assignments, Chat, Discussions, Messages } from './src/Community'
 import { Teaching, Updates } from './src/Portal'
 import { ProgressStore } from './src/progress'
 
@@ -102,12 +102,13 @@ function Academy() {
     const { id, name, email, role } = next.user
     SecureStore.setItemAsync(userKey, JSON.stringify({ id, name, email, role })).catch(() => {})
   }, [])
-  const forget = useCallback(async () => {
+  /** After an expired sign-in the screens stay where they are, and ask for a new one. */
+  const forget = useCallback(async (expired = false) => {
     active.current = undefined
     guard.current = null
     setSession(undefined)
     setRestoreError(undefined)
-    dispatch({ type: 'reset', tab: 'Home' })
+    dispatch(expired ? { type: 'expired', notice: t('account.expired') } : { type: 'reset', tab: 'Home' })
     try {
       await Promise.all([SecureStore.deleteItemAsync(tokenKey), SecureStore.deleteItemAsync(userKey), AsyncStorage.removeItem(legacyKey)])
     } catch { setRestoreError('account.signOutFailed') }
@@ -117,7 +118,7 @@ function Academy() {
   const { api, progress } = useMemo(() => {
     const api = client(token, () => {
       // Ignore an expired response from an account that has already signed out.
-      if (token && active.current === token) void forget()
+      if (token && active.current === token) void forget(true)
     })
     const progress = userId ? new ProgressStore(AsyncStorage, userId) : undefined
     if (progress) keepProgress(api, progress)
@@ -170,7 +171,7 @@ function Academy() {
       if (active.current === saved) adopt({ token: saved, user })
     } catch (error) {
       if (saved && active.current !== saved) return
-      if (error instanceof RequestError && error.status === 401) await forget()
+      if (error instanceof RequestError && error.status === 401) await forget(true)
       else if (!known) setRestoreError('account.restoreFailed')
     } finally { setReady(true); setRestoring(false) }
   }, [forget, adopt])
@@ -181,7 +182,7 @@ function Academy() {
   const user = session?.user
   const account = !session && (restoreError ? <View style={s.card}><Text style={s.error}>{t(restoreError)}</Text>
     <Button label={t('common.retry')} onPress={restore} />
-    <Button secondary label={t('common.signOut')} onPress={forget} /></View> :
+    <Button secondary label={t('common.signOut')} onPress={() => forget()} /></View> :
     restoring && <Empty title={t('account.restoring')}><ActivityIndicator color={green} /></Empty>)
 
   const render = (to: Route, revision: number) => {
@@ -220,7 +221,8 @@ function Academy() {
       case 'Assignments': case 'Calendar': return <Assignments api={api} calendar={to.name === 'Calendar'} />
       case 'Assessments': return <Assessments api={api} go={go} />
       case 'Community': return <Discussions api={api} />
-      case 'Messages': return <Messages api={api} userId={session.user.id} />
+      case 'Messages': return <Messages api={api} go={go} />
+      case 'Chat': return <Chat api={api} id={to.id} userId={session.user.id} />
       default: return <>
         <Text accessibilityRole="header" style={s.hero}>{session.user.name}</Text>
         <Text style={s.text}>{session.user.email} · {known('role', session.user.role)}</Text>
@@ -232,7 +234,7 @@ function Academy() {
     }
   }
   // These scroll inside themselves and need the whole height.
-  const tall = (name: string) => !!session && (name === 'Lesson' || name === 'Checkout')
+  const tall = (name: string) => !!session && ['Lesson', 'Checkout', 'Quiz', 'Chat'].includes(name)
   const root = nav.stack[0].route.name
   return <LeaveGuard.Provider value={guard}><Frame>{keyboard => <>
     <View style={[s.row, { paddingHorizontal: 6, height: 56 }]}>

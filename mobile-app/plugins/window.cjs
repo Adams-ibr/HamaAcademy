@@ -1,4 +1,4 @@
-const { withMainActivity, withMainApplication } = require('expo/config-plugins')
+const { withAndroidManifest, withMainActivity, withMainApplication } = require('expo/config-plugins')
 
 const insert = (source, anchor, text, after) => {
   if (!source.includes(anchor)) throw new Error(`Expected "${anchor}" in the Android template; check plugins/window.cjs.`)
@@ -31,4 +31,10 @@ const keyboard = config => withMainActivity(config, config => {
   return config
 })
 
-module.exports = config => keyboard(light(config))
+/** Hausa and English both read from left to right, also on a phone in Arabic. */
+const leftToRight = config => withAndroidManifest(config, config => {
+  config.modResults.manifest.application[0].$['android:supportsRtl'] = 'false'
+  return config
+})
+
+module.exports = config => leftToRight(keyboard(light(config)))

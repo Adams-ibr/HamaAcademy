@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Text, View } from 'react-native'
 import { Client, Course, money } from './api'
 import { dateTime, t } from './i18n'
-import { Button, Empty, Field, s, Status, useResource } from './ui'
+import { Button, Empty, Failed, Field, s, Status, useResource } from './ui'
 
 export function Updates({ api }: { api: Client }) {
   type Notice = { id: string; title: string; message: string; read: boolean }
@@ -11,9 +11,9 @@ export function Updates({ api }: { api: Client }) {
   const posts = useResource<{ announcements: Announcement[] }>(api, 'me/announcements')
   const [error, setError] = useState('')
   return <>
-    <Text style={s.hero}>{t('page.Updates')}</Text>
+    <Text accessibilityRole="header" style={s.hero}>{t('page.Updates')}</Text>
     <Status resource={notices} />
-    {!!error && <Text style={s.error}>{error}</Text>}
+    <Failed error={error} />
     {notices.data?.notifications.some(n => !n.read) && <Button label={t('notice.markRead')} onPress={async () => {
       try { await api('me/notifications/read', {}); setError(''); await notices.load() }
       catch (e) { setError((e as Error).message) }
@@ -22,7 +22,7 @@ export function Updates({ api }: { api: Client }) {
     {notices.data?.notifications.map(n => <View style={s.card} key={n.id}>
       <Text style={s.title}>{!n.read && '● '}{n.title}</Text><Text style={s.text}>{n.message}</Text>
     </View>)}
-    <Text style={s.title}>{t('notice.announcements')}</Text>
+    <Text accessibilityRole="header" style={s.title}>{t('notice.announcements')}</Text>
     <Status resource={posts} />
     {posts.data?.announcements.length === 0 && <Empty title={t('notice.noAnnouncements')} />}
     {posts.data?.announcements.map(a => <View key={a.id} style={s.card}>
@@ -44,7 +44,7 @@ export function Teaching({ api }: { api: Client }) {
   const report = useResource<Report>(api, 'me/teaching/report')
   const [query, setQuery] = useState('')
   return <>
-    <Text style={s.hero}>{t('teach.title')}</Text>
+    <Text accessibilityRole="header" style={s.hero}>{t('teach.title')}</Text>
     <View style={[s.row, { flexWrap: 'wrap' }]}>{(['Roster', 'Earnings', 'Coursework'] as const).map(label =>
       <Button key={label} label={t(`teach.${label}`)} selected={label === section} secondary={label !== section} onPress={() => select(label)} />)}</View>
     {section === 'Coursework' ? <Coursework api={api} /> : <>
@@ -72,21 +72,24 @@ function Coursework({ api }: { api: Client }) {
   const [description, setDescription] = useState('')
   const [points, setPoints] = useState('100')
   const [deadline, setDeadline] = useState('')
+  const [error, setError] = useState('')
   const due = deadline ? new Date(deadline) : null
   return <>
     <Status resource={courses} />
     <View style={s.card}>
       <Text style={s.title}>{t('teach.createTitle')}</Text>
-      {courses.data?.courses.map(c => <Button key={c.id} label={c.title} secondary={courseId !== c.id} onPress={() => select(c.id)} />)}
+      {courses.data?.courses.map(c => <Button key={c.id} label={c.title} selected={courseId === c.id} secondary={courseId !== c.id} onPress={() => select(c.id)} />)}
       <Field label={t('teach.name')} placeholder={t('teach.namePlaceholder')} value={title} onChangeText={setTitle} />
       <Field multiline label={t('teach.instructions')} placeholder={t('teach.instructionsPlaceholder')} value={description} onChangeText={setDescription} />
       <Field keyboardType="numeric" label={t('teach.points')} placeholder="100" hint={t('teach.pointsHint')} value={points} onChangeText={setPoints} />
       <Field label={t('teach.due')} placeholder="2027-01-31T17:00" hint={t('teach.dueHint')} autoCapitalize="characters"
         error={due && isNaN(due.getTime()) ? t('teach.dueInvalid') : ''} value={deadline} onChangeText={setDeadline} />
       {due && !isNaN(due.getTime()) && <Text style={s.muted}>{dateTime(due)}</Text>}
+      <Failed error={error} />
       <Button label={t('teach.create')} disabled={!courseId || !title.trim() || !points || assignments.busy || (!!due && isNaN(due.getTime()))}
         onPress={async () => {
-          if (await assignments.load({ action: 'create', courseId, title, description, points, deadline: due?.toISOString() })) {
+          setError('')
+          if (await assignments.load({ action: 'create', courseId, title, description, points, deadline: due?.toISOString() }, setError)) {
             setTitle(''); setDescription(''); setDeadline('')
           }
         }} />
@@ -100,14 +103,20 @@ function Coursework({ api }: { api: Client }) {
   </>
 }
 
-function Grade({ item, busy, save }: { item: Submission; busy: boolean; save: (body: object) => Promise<boolean> }) {
+function Grade({ item, busy, save }: { item: Submission; busy: boolean
+  save: (body: object, fail: (message: string) => void) => Promise<boolean> }) {
   const [grade, setGrade] = useState(String(item.grade ?? ''))
   const [feedback, setFeedback] = useState(item.feedback ?? '')
+  const [error, setError] = useState('')
   return <View style={s.card}>
     <Text style={s.title}>{item.name} · {item.grade ?? t('teach.ungraded')}</Text>
-    <Text selectable style={s.text}>{item.text} {item.link}</Text>
+    <Text selectable style={s.text}>{[item.text, item.link].filter(Boolean).join(' ')}</Text>
     <Field label={t('teach.grade')} placeholder="0" keyboardType="numeric" value={grade} onChangeText={setGrade} />
     <Field label={t('teach.feedback')} placeholder={t('teach.feedbackPlaceholder')} value={feedback} onChangeText={setFeedback} />
-    <Button disabled={busy || !grade} label={t('teach.saveGrade')} onPress={() => save({ action: 'grade', submissionId: item.id, grade, feedback })} />
+    <Failed error={error} />
+    <Button disabled={busy || !grade} label={t('teach.saveGrade')} onPress={() => {
+      setError('')
+      void save({ action: 'grade', submissionId: item.id, grade, feedback }, setError)
+    }} />
   </View>
 }

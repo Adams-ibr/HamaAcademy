@@ -227,7 +227,13 @@ const courses = [
             'Darasin bidiyo a cikin rubutu',
             12,
             'Kalli wannan gajeren bangare, sannan ka karanta bayanin da ke ƙasa.\n<div class="lesson-video"><iframe src="https://youtu.be/pQN-pnXPaVg" title="Lesson video" width="100%" height="420" allowfullscreen></iframe></div>\nBayan kallo, rubuta shafi mai ɗauke da sunanka da hoto ɗaya.\n<figure><img src="https://picsum.photos/seed/hama-html/800/450" alt="Misalin shafi" style="max-width:100%;height:auto;border-radius:12px" /><figcaption>Misalin hoto a shafi</figcaption></figure>'
-          )
+          ),
+          article(
+            'Hoto da tebur',
+            5,
+            '<h2>Hoto</h2>\n<img src="https://picsum.photos/seed/hama-html/800/450" alt="Misalin hoto">\n<h2>Tebur</h2>\n<table><tr><th>Alama</th><th>Aiki</th><th>Misali</th></tr><tr><td>h1</td><td>Kan labari</td><td>Sunan shafi</td></tr><tr><td>p</td><td>Sakin layi</td><td>Bayani</td></tr></table>\n<p><a href="https://example.com/">Misalin mahaɗi</a></p>'
+          ),
+          { title: 'Takardar taimako', type: 'pdf', duration: 2, content: 'Buɗe takardar ka karanta.', resourceUrl: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf' }
         ]
       }
     ]
