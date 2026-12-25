@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Search as SearchIcon, TrendingUp, Users } from 'lucide-react'
 import type { AdminCategory, AdminCourseListResult, PublicInstructor } from '../lib/api/auth'
@@ -10,12 +10,19 @@ import { Avatar, Badge } from '../components/ui'
 export default function Search() {
   const nav = useNavigate()
   const { t } = useTranslation()
-  const [q, setQ] = useState('')
-  const [term, setTerm] = useState('')
+  const [params, setParams] = useSearchParams()
+  const urlQuery = params.get('q') ?? ''
+  const [q, setQ] = useState(urlQuery)
+  const [term, setTerm] = useState(urlQuery.trim())
+  // Follow the address when it changes, for example on back or a new search from the header.
+  useEffect(() => { setQ(q => q.trim() === urlQuery.trim() ? q : urlQuery) }, [urlQuery])
   useEffect(() => {
-    const timer = setTimeout(() => setTerm(q.trim()), 250)
+    const timer = setTimeout(() => {
+      setTerm(q.trim())
+      setParams(q.trim() ? { q: q.trim() } : {}, { replace: true })
+    }, 250)
     return () => clearTimeout(timer)
-  }, [q])
+  }, [q, setParams])
   const { data: categories, error: categoryError } = useLearning<{ categories: AdminCategory[] }>('categories')
   const { data: instructors, error: instructorError } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
   const { data: courses, error } = useLearning<AdminCourseListResult>(`courses?limit=6&search=${encodeURIComponent(term)}`)
@@ -34,6 +41,7 @@ export default function Search() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t('search.placeholder')}
+          aria-label={t('search.placeholder')}
           className="input-base py-3.5 pl-12 text-base"
           autoFocus
         />

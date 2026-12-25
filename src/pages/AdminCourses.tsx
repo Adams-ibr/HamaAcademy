@@ -9,7 +9,7 @@ import {
 import { courseApi, getStoredToken, type AdminCategory, type AdminCourse, type AdminCourseInput, type CourseLevel, type CourseStatus } from '../lib/api/auth'
 import { useApp } from '../lib/store'
 import { Badge, Button, EmptyState, Modal, Skeleton } from '../components/ui'
-import { cn, formatPrice } from '../lib/utils'
+import { cn, formatDuration, formatPrice } from '../lib/utils'
 
 const STATUS_TABS: ('all' | CourseStatus)[] = ['all', 'pending', 'published', 'draft', 'approved', 'archived']
 const LEVELS: CourseLevel[] = ['Beginner', 'Intermediate', 'Advanced']
@@ -144,7 +144,7 @@ export default function AdminCourses() {
           <h1 className="font-display text-2xl font-bold text-ink">{t('admin.courseManagement')}</h1>
           <p className="mt-1 text-sm text-muted">{t('admin.courseManagementDesc')}</p>
         </div>
-        <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newCourse')}</Button>
+        <Button variant="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newCourse')}</Button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-4">
@@ -201,7 +201,7 @@ export default function AdminCourses() {
             icon={<BookOpen className="h-6 w-6" />}
             title={t('admin.noCoursesTitle')}
             message={t('admin.noCoursesMessage')}
-            action={<Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newCourse')}</Button>}
+            action={<Button variant="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newCourse')}</Button>}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -235,7 +235,7 @@ export default function AdminCourses() {
                             {c.isFeatured && <Badge color="brand">{t('admin.featured')}</Badge>}
                           </div>
                           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted">
-                            <span className="flex items-center gap-1"><Clock3 className="h-3 w-3" /> {c.duration}h</span>
+                            <span className="flex items-center gap-1"><Clock3 className="h-3 w-3" /> {formatDuration(c.duration)}</span>
                             <span className="flex items-center gap-1"><Star className="h-3 w-3" /> {c.rating.toFixed(1)}</span>
                             <span className="hidden lg:inline">{c.level}</span>
                           </p>
@@ -418,7 +418,7 @@ function CreateCourseModal({ open, onClose, busy, categories, instructors, onCre
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={busy}>{t('admin.cancel')}</Button>
-          <Button onClick={() => {
+          <Button variant="primary" onClick={() => {
             onCreate({
               title: title.trim(),
               categoryId,
@@ -474,7 +474,7 @@ function CreateCourseModal({ open, onClose, busy, categories, instructors, onCre
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label-base">{t('admin.duration')} (h)</label>
+            <label className="label-base">{t('admin.duration')} (min)</label>
             <div className="relative">
               <Clock3 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input type="number" min="0" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="0" className="input-base pl-9" />
@@ -516,7 +516,7 @@ function EditCourseModal({ course, busy, categories, onClose, onSave }: {
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={busy}>{t('admin.cancel')}</Button>
-          <Button onClick={() => onSave({
+          <Button variant="primary" onClick={() => onSave({
             title: title.trim(),
             categoryId,
             level,
@@ -570,7 +570,7 @@ function EditCourseModal({ course, busy, categories, onClose, onSave }: {
             </div>
           </div>
           <div>
-            <label className="label-base">{t('admin.duration')} (h)</label>
+            <label className="label-base">{t('admin.duration')} (min)</label>
             <div className="relative">
               <Clock3 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input type="number" min="0" value={duration} onChange={(e) => setDuration(e.target.value)} className="input-base pl-9" />

@@ -55,7 +55,7 @@ export function Pricing() {
             </Reveal>
           ))}
         </div>
-        <p className="mt-8 text-center text-sm text-muted">{t('mktg.guaranteeNote')}</p>
+        <p className="mt-8 text-center text-sm text-muted">{t('mktg.pricesNote')}</p>
       </section>
     </div>
   )
@@ -160,7 +160,7 @@ export function InstructorProfile() {
     return (
       <div className="container-page py-20 text-center">
         <h1 className="font-display text-2xl font-bold text-ink">{t('mktg.instructorNotFound')}</h1>
-        <Button className="mt-4" onClick={() => nav('/instructors')}>{t('mktg.allInstructors')}</Button>
+        <Button variant="primary" className="mt-4" onClick={() => nav('/instructors')}>{t('mktg.allInstructors')}</Button>
       </div>
     )
   }
@@ -183,7 +183,7 @@ export function InstructorProfile() {
                 </div>
               </div>
               <div className="flex shrink-0 gap-2">
-                <Button onClick={() => nav(`/messages?peer=${instructor.id}`)}><MessageSquare className="h-4 w-4" /> {t('mktg.message')}</Button>
+                <Button variant="primary" onClick={() => nav(`/messages?peer=${instructor.id}`)}><MessageSquare className="h-4 w-4" /> {t('mktg.message')}</Button>
               </div>
             </div>
           </Reveal>
@@ -284,7 +284,7 @@ export function BlogPost() {
     return (
       <div className="container-page py-20 text-center">
         <h1 className="font-display text-2xl font-bold text-ink">{t('mktg.articleNotFound')}</h1>
-        <Button className="mt-4" onClick={() => nav('/blog')}>{t('mktg.backToBlog')}</Button>
+        <Button variant="primary" className="mt-4" onClick={() => nav('/blog')}>{t('mktg.backToBlog')}</Button>
       </div>
     )
   }
@@ -382,7 +382,7 @@ export function Support() {
                 <option>{t('mktg.courseHelp')}</option><option>{t('mktg.billing')}</option><option>{t('mktg.certificates')}</option><option>{t('mktg.technicalIssue')}</option><option>{t('mktg.other')}</option>
               </select>
               <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} required rows={4} placeholder={t('mktg.howCanWeHelpShort')} className="input-base" />
-              <Button type="submit" className="w-full">Open email app</Button>
+              <Button variant="primary" type="submit" className="w-full">Open email app</Button>
             </form>
           </div>
         </div>

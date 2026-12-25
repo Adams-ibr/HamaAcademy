@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Filter, SlidersHorizontal } from 'lucide-react'
 import { CourseCard } from '../components/cards'
-import { Button, SearchInput, Skeleton } from '../components/ui'
+import { Button, LoadError, SearchInput, Skeleton } from '../components/ui'
 import { cn } from '../lib/utils'
 import { EASE, Reveal } from '../lib/motion'
 import { motion } from 'framer-motion'
@@ -51,6 +51,7 @@ type MappedCourse = {
   level: 'Beginner' | 'Intermediate' | 'Advanced'
   language: string
   lastUpdated: string
+  createdAt: string
   hasCertificate: boolean
   isFeatured?: boolean
   isTrending?: boolean
@@ -75,7 +76,11 @@ export default function Courses() {
 
   const pathId = params.get('path')
   const category = params.get('category') ?? 'all'
-  const [search, setSearch] = useState(params.get('q') ?? '')
+  const urlQuery = params.get('q') ?? ''
+  const [search, setSearch] = useState(urlQuery)
+  // Used for requests, the address and filtering, so typing does not trigger one request per key.
+  const [term, setTerm] = useState(urlQuery)
+  const [attempt, setAttempt] = useState(0)
   const [sort, setSort] = useState('popular')
   const [level, setLevel] = useState('all')
   const [price, setPrice] = useState('all')
@@ -90,7 +95,7 @@ export default function Courses() {
       try {
         const [cats, courseList] = await Promise.all([
           publicApi.listCategories(),
-          publicApi.listCourses({ search, category, pathId: pathId ?? undefined })
+          publicApi.listCourses({ search: term, category, pathId: pathId ?? undefined })
         ])
         if (!active) return
         setCategories((cats?.categories ?? []).map((c: any) => ({ id: c.id, name: c.name, slug: c.slug, description: c.description })))
@@ -114,6 +119,7 @@ export default function Courses() {
           level: c.level ?? 'Beginner',
           language: c.language ?? 'en',
           lastUpdated: c.lastUpdated ?? '',
+          createdAt: c.createdAt ?? c.lastUpdated ?? '',
           hasCertificate: c.hasCertificate ?? false,
           isFeatured: c.isFeatured,
           isTrending: c.isTrending,
@@ -136,15 +142,20 @@ export default function Courses() {
       }
     })()
     return () => { active = false }
-  }, [search, category, pathId])
+  }, [term, category, pathId, attempt])
+
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [search])
 
   useEffect(() => {
     const qs = new URLSearchParams()
     if (pathId) qs.set('path', pathId)
     if (category !== 'all') qs.set('category', category)
-    if (search) qs.set('q', search)
-    setParams(qs.toString())
-  }, [category, search, pathId])
+    if (term) qs.set('q', term)
+    setParams(qs, { replace: true })
+  }, [category, term, pathId, setParams])
 
   const activeCategory = categories.find((c) => c.slug === category)
 
@@ -153,8 +164,8 @@ export default function Courses() {
 
     if (category !== 'all') list = list.filter((c) => c.categoryName === activeCategory?.name)
 
-    if (search.trim()) {
-      const q = search.toLowerCase()
+    if (term) {
+      const q = term.toLowerCase()
       list = list.filter((c) => c.title.toLowerCase().includes(q) || c.subtitle.toLowerCase().includes(q) || c.description.toLowerCase().includes(q))
     }
     if (level !== 'all') list = list.filter((c) => c.level === level)
@@ -167,7 +178,7 @@ export default function Courses() {
     if (sort === 'rating') list.sort((a, b) => b.rating - a.rating)
     if (sort === 'price-asc') list.sort((a, b) => (a.discountPrice ?? a.price) - (b.discountPrice ?? b.price))
     if (sort === 'price-desc') list.sort((a, b) => (b.discountPrice ?? b.price) - (a.discountPrice ?? a.price))
-    if (sort === 'new') list.sort((a, b) => (a.isNew ? 1 : 0) - (b.isNew ? 1 : 0))
+    if (sort === 'new') list.sort((a, b) => Number(b.isNew ?? false) - Number(a.isNew ?? false) || b.createdAt.localeCompare(a.createdAt))
 
     return list
   }
@@ -183,7 +194,7 @@ export default function Courses() {
             </h1>
             <p className="mt-2 max-w-xl text-muted">{activeCategory?.description ?? t('catalog.heroDesc')}</p>
             <div className="mt-6 max-w-2xl">
-              <SearchInput value={search} onChange={(v) => { setSearch(v); if (v) setParams({ q: v }) }} placeholder={t('catalog.searchPlaceholder')} />
+              <SearchInput value={search} onChange={setSearch} placeholder={t('catalog.searchPlaceholder')} />
             </div>
           </Reveal>
         </div>
@@ -241,7 +252,7 @@ export default function Courses() {
                 <label className="label-base">{t('catalog.level')}</label>
                 <select value={level} onChange={(e) => setLevel(e.target.value)} className="input-base">
                   <option value="all">{t('catalog.allLevels')}</option>
-                  {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+                  {LEVELS.map((l) => <option key={l} value={l}>{t(`cards.level_${l.toLowerCase()}`)}</option>)}
                 </select>
               </div>
               <div>
@@ -279,7 +290,7 @@ export default function Courses() {
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-80" />)}
             </div>
-          ) : error ? <p className="card p-5 text-danger" role="alert">{error}</p> : renderCourses().length === 0 ? (
+          ) : error ? <LoadError onRetry={() => setAttempt((n) => n + 1)} /> : renderCourses().length === 0 ? (
             <div className="card p-10 text-center">
               <p className="font-display text-lg font-semibold text-ink">{t('catalog.noResults')}</p>
               <p className="mt-1 text-sm text-muted">{t('catalog.noResultsBody')}</p>
