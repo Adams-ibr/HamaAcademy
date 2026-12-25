@@ -16,7 +16,7 @@ const db = new PGlite({ extensions: { pgcrypto } })
 await db.exec(`
   create role anon; create role authenticated; create role service_role bypassrls;
   create schema auth; create function auth.uid() returns uuid language sql as 'select null::uuid';
-  create schema storage; create table storage.buckets(id text, public boolean);
+  create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
 `)
 await db.exec(await Deno.readTextFile('schema.sql'))
 for (const file of [...Deno.readDirSync('supabase/migrations')].map(f => f.name).sort()) {
