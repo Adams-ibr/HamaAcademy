@@ -1,4 +1,5 @@
 import type { Client, Course, Enrollment, Lesson } from './api'
+import type { ProgressStore } from './progress'
 
 export type Full = Course & { sections: { id: string; title: string; lessons: Lesson[] }[] }
 /** Uploaded media links from the server work for an hour, so older content is fetched again. */
@@ -25,13 +26,27 @@ export class StudySession {
   private loading?: Promise<boolean>
   private saving?: Promise<void>
   private pending = new Set<string>()
+  private store?: ProgressStore
+  /** Set until lessons finished before the app was last closed have been read. */
+  private restoring?: Promise<void>
   private place?: string
   private listeners = new Set<() => void>()
   state: Study = { error: '', loading: false, unsaved: '', done: [] }
 
-  constructor(api: Client, id: string) {
+  constructor(api: Client, id: string, store?: ProgressStore) {
     this.api = api
     this.id = id
+    this.store = store
+    this.restoring = store?.read(id).then(lessons => {
+      lessons.forEach(lesson => this.pending.add(lesson))
+      if (lessons.length) this.set({})
+    }).catch(() => {}).finally(() => { this.restoring = undefined })
+  }
+
+  /** Waits for the older lessons, which would otherwise be overwritten. */
+  private async keep() {
+    await this.restoring
+    await this.store?.write(this.id, [...this.pending]).catch(() => {})
   }
 
   subscribe = (listener: () => void) => {
@@ -97,6 +112,7 @@ export class StudySession {
   complete = (lesson: string) => {
     this.pending.add(lesson)
     this.set({})
+    void this.keep()
     void this.save()
   }
 
@@ -107,6 +123,7 @@ export class StudySession {
   }
 
   private async flush() {
+    if (this.restoring) await this.restoring
     let refetched = false
     while (this.pending.size || this.place) {
       const done = [...this.pending]
@@ -117,6 +134,7 @@ export class StudySession {
         }, 'PATCH')
         done.forEach(lesson => this.pending.delete(lesson))
         if (this.place === place) this.place = undefined
+        if (done.length) void this.keep()
         this.set({ enrollment, unsaved: '' })
       } catch (e) {
         // 422: the instructor changed the course. Forget lessons it no longer has and try once more.
@@ -125,6 +143,7 @@ export class StudySession {
           const known = new Set(this.lessons().map(lesson => lesson.id))
           this.pending.forEach(lesson => { if (!known.has(lesson)) this.pending.delete(lesson) })
           if (this.place && !known.has(this.place)) this.place = undefined
+          void this.keep()
           this.set({ unsaved: '' })
           continue
         }
@@ -136,12 +155,22 @@ export class StudySession {
 }
 
 const sessions = new WeakMap<Client, Map<string, StudySession>>()
+const stores = new WeakMap<Client, ProgressStore>()
+
+/** Call this before the first course is opened with this client. */
+export const keepProgress = (api: Client, store: ProgressStore) => { stores.set(api, store) }
+
+/** Sends what is waiting, also for courses that have not been opened since the app started. */
+export async function sendProgress(api: Client) {
+  const courses = await stores.get(api)?.courses().catch(() => []) ?? []
+  await Promise.all(courses.map(id => studySession(api, id).save()))
+}
 
 /** Kept per signed-in client, so another account never sees them. */
 export function studySession(api: Client, id: string) {
   const mine = sessions.get(api) ?? new Map<string, StudySession>()
   sessions.set(api, mine)
-  const found = mine.get(id) ?? new StudySession(api, id)
+  const found = mine.get(id) ?? new StudySession(api, id, stores.get(api))
   mine.set(id, found)
   return found
 }

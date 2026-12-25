@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { client, price, checkoutHost, checkoutReturn, inTurn, money, paymentAnswer, paymentChecks, paymentPage, paymentRefusal, RequestError, supportAddress, supportFallback, supportLink, waitMessage } from '../mobile-app/src/api.ts'
 import { articlePage, coverSource, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
 import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
-import { StudySession } from '../mobile-app/src/course.ts'
+import { keepProgress, sendProgress, StudySession, studySession } from '../mobile-app/src/course.ts'
 import { date, known, language, pickLanguage, setLanguage, subscribeLanguage, t as say } from '../mobile-app/src/i18n.ts'
 import { en } from '../mobile-app/src/locales/en.ts'
 import { ha } from '../mobile-app/src/locales/ha.ts'
+import { ProgressStore } from '../mobile-app/src/progress.ts'
 
 /** Runs one test in English. The app starts in Hausa. */
 const inEnglish = t => { setLanguage('en'); t.after(() => setLanguage('ha')) }
@@ -399,6 +400,85 @@ test('mobile support address comes from the settings when it is usable', () => {
   for (const bad of [undefined, '', 5, 'nonsense', 'a@b.com?bcc=x@evil.test', 'a@b.com,x@evil.test', 'a@b']) assert.equal(read(bad), supportFallback)
   assert.equal(supportAddress(undefined), supportFallback)
   assert.equal(supportLink('a@b.com', 'HMA-1'), `mailto:a@b.com?subject=${encodeURIComponent('Biyan kuɗi HMA-1')}`)
+})
+
+/** AsyncStorage for the tests. It answers later, as the real one does. */
+function phoneStorage() {
+  const data = new Map()
+  const later = () => new Promise(resolve => setImmediate(resolve))
+  return { data, async getItem(key) { await later(); return data.get(key) ?? null }, async setItem(key, value) { await later(); data.set(key, value) },
+    async removeItem(key) { await later(); data.delete(key) } }
+}
+const settled = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)) }
+
+test('mobile finished lessons outlive the app and are sent at the next start', async () => {
+  const phone = phoneStorage(), server = studyServer(['1', '2', '3'])
+  server.down = true
+  const before = new StudySession(server.api, 'c', new ProgressStore(phone, 'amina'))
+  before.complete('1'); before.complete('2')
+  await settled()
+  assert.deepEqual(JSON.parse(phone.data.get('hama.progress.amina')), { c: ['1', '2'] })
+
+  // The app was closed. Another lesson is finished before the old ones have been read back.
+  const api = (...request) => server.api(...request)
+  keepProgress(api, new ProgressStore(phone, 'amina'))
+  const after = studySession(api, 'c')
+  after.complete('3')
+  await settled()
+  assert.deepEqual([...after.get().done].sort(), ['1', '2', '3'])
+  assert.deepEqual(JSON.parse(phone.data.get('hama.progress.amina')).c.sort(), ['1', '2', '3'])
+  server.down = false
+  await sendProgress(api); await settled()
+  assert.deepEqual(server.done.sort(), ['1', '2', '3'])
+  assert.equal(phone.data.size, 0)
+  const sent = server.sent.length
+  await sendProgress(api)
+  assert.equal(server.sent.length, sent)
+})
+
+test('mobile sends waiting lessons of a course that has not been opened', async () => {
+  const phone = phoneStorage(), server = studyServer(['1', '2'])
+  phone.data.set('hama.progress.amina', JSON.stringify({ c: ['2'] }))
+  phone.data.set('hama.progress.bello', JSON.stringify({ c: ['1'] }))
+  const api = (...request) => server.api(...request)
+  await sendProgress(api)
+  assert.deepEqual(server.sent, [])
+  keepProgress(api, new ProgressStore(phone, 'amina'))
+  await sendProgress(api); await settled()
+  assert.deepEqual(server.done, ['2'])
+  assert.deepEqual([...phone.data.keys()], ['hama.progress.bello'])
+})
+
+test('mobile forgets waiting lessons that the course no longer has', async () => {
+  const phone = phoneStorage(), server = studyServer(['1'])
+  phone.data.set('hama.progress.amina', JSON.stringify({ c: ['gone', '1'] }))
+  await new StudySession(server.api, 'c', new ProgressStore(phone, 'amina')).save()
+  await settled()
+  assert.deepEqual(server.done, ['1'])
+  assert.equal(phone.data.size, 0)
+})
+
+test('mobile waiting lessons are kept apart by course and cleared by signing out', async () => {
+  const phone = phoneStorage(), store = new ProgressStore(phone, 'amina')
+  await Promise.all([store.write('a', ['1']), store.write('b', ['2'])])
+  assert.deepEqual(await store.courses(), ['a', 'b'])
+  await store.write('a', [])
+  assert.deepEqual(await store.courses(), ['b'])
+  const late = store.write('b', ['2', '3'])
+  await store.clear(); await late
+  // A save that ends after signing out brings nothing back.
+  await store.write('b', ['4'])
+  assert.equal(phone.data.size, 0)
+
+  for (const bad of ['not json', 'null', '[]', '{"c":"x"}', '{"c":[1,"2"]}']) {
+    phone.data.set('hama.progress.amina', bad)
+    assert.deepEqual(await new ProgressStore(phone, 'amina').read('c'), bad.includes('"2"') ? ['2'] : [], bad)
+  }
+  // A phone that cannot store anything still sends.
+  const server = studyServer(['1']), fail = async () => { throw new Error('Disk full') }
+  const study = new StudySession(server.api, 'c', new ProgressStore({ getItem: fail, setItem: fail, removeItem: fail }, 'amina'))
+  study.complete('1'); await study.save(); await settled()
+  assert.deepEqual(server.done, ['1'])
 })
 
 test('mobile wording has the same keys and parameters in both languages', t => {

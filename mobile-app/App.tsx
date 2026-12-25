@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
-import { ActivityIndicator, Alert, BackHandler, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, AppState, BackHandler, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as SecureStore from 'expo-secure-store'
 import { StatusBar } from 'expo-status-bar'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { client, RequestError, type Session, type User } from './src/api'
+import { keepProgress, sendProgress } from './src/course'
 import { known, language, languageKey, languages, pickLanguage, setLanguage, subscribeLanguage, t } from './src/i18n'
 import { canGoBack, navigate, start, tabs, tools, top, type Go, type NavAction, type Route } from './src/navigation'
 import { Active, Button, Empty, Frame, green, type Guard, LeaveGuard, s } from './src/ui'
@@ -16,6 +17,7 @@ import { Login } from './src/Login'
 import { Library, Certificates, Assessments, Attempt } from './src/Study'
 import { Assignments, Discussions, Messages } from './src/Community'
 import { Teaching, Updates } from './src/Portal'
+import { ProgressStore } from './src/progress'
 
 const tokenKey = 'hama.session'
 const userKey = 'hama.user'
@@ -109,14 +111,31 @@ function Academy() {
     } catch { setRestoreError('account.signOutFailed') }
   }, [])
   const token = session?.token
-  const api = useMemo(() => client(token, () => {
-    // Ignore an expired response from an account that has already signed out.
-    if (token && active.current === token) void forget()
-  }), [token, forget])
+  const userId = session?.user.id
+  const { api, progress } = useMemo(() => {
+    const api = client(token, () => {
+      // Ignore an expired response from an account that has already signed out.
+      if (token && active.current === token) void forget()
+    })
+    const progress = userId ? new ProgressStore(AsyncStorage, userId) : undefined
+    if (progress) keepProgress(api, progress)
+    return { api, progress }
+  }, [token, userId, forget])
+  /** An expired sign-in keeps unsent lessons for the next one. Signing out does not. */
   const signOut = () => {
+    void progress?.clear().catch(() => {})
     void api('logout', {}).catch(() => {})
     void forget()
   }
+  useEffect(() => {
+    if (!progress) return
+    // Nothing tells the app that it is online again, so what is waiting is tried once a minute.
+    const send = () => void sendProgress(api)
+    send()
+    const timer = setInterval(send, 60000)
+    const state = AppState.addEventListener('change', next => { if (next === 'active') send() })
+    return () => { clearInterval(timer); state.remove() }
+  }, [api, progress])
 
   /** The saved user is shown at once, so the app also opens offline. The server then has the last word. */
   const restore = useCallback(async () => {
