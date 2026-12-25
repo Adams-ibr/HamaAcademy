@@ -359,7 +359,7 @@ export default function LearningPlayer() {
                     placeholder={t('player.notesPlaceholder')}
                     className="input-base mt-3"
                   />
-                  <p className="mt-1 text-xs text-muted">{noteError ? t('player.notesUnsaved') : t('player.privateNotes')}</p>
+                  {noteError && <p role="alert" className="mt-1 text-xs text-danger">{t('player.notesUnsaved')}</p>}
                 </div>
               )}
               {tab === 'resources' && (
