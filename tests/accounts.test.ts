@@ -1,6 +1,6 @@
 // Real handlers against the real schema: PostgREST calls are answered by PGlite,
-// SMTP by an in-memory server. No network access is granted or needed.
-//   deno test --allow-env --allow-read --node-modules-dir=none --no-lock tests/accounts.test.ts
+// SMTP and Paystack by in-memory servers. No network access is granted or needed.
+//   deno test --allow-env --allow-read --node-modules-dir=none --no-lock tests/*.test.ts
 import { PGlite } from 'npm:@electric-sql/pglite@0.6.4'
 import { pgcrypto } from 'npm:@electric-sql/pglite@0.6.4/contrib/pgcrypto'
 
@@ -8,6 +8,7 @@ const HOST = 'https://project.supabase.co' // never contacted: fetch is replaced
 Deno.env.set('SUPABASE_URL', HOST)
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'test-only')
 Deno.env.set('SMTP_PASS', 'test-only')
+Deno.env.set('PAYSTACK_SECRET_KEY', 'test-only')
 Deno.env.set('FRONTEND_URL', 'https://academy.test')
 const { handleRequest } = await import('../supabase/functions/auth/router.ts')
 const { hashPassword, sha256Hex } = await import('../supabase/functions/auth/identity.ts')
@@ -30,7 +31,7 @@ const rows = async (sql: string, params: unknown[] = []) => (await db.query<Row>
 let brokenTable = ''
 let beforePatch: (() => Promise<unknown>) | undefined
 
-/** The subset of PostgREST these handlers use. Embedded relations are dropped. */
+/** The subset of PostgREST these handlers use. Embedded relations are dropped, except order_items. */
 async function rest(req: Request, url: URL): Promise<Response> {
   const name = url.pathname.split('/').at(-1)!
   const params: unknown[] = []
@@ -65,6 +66,9 @@ async function rest(req: Request, url: URL): Promise<Response> {
       POST: () => `insert into ${name}(${fields}) values(${fields.map(f => bind(pack(body[f])))}) returning *`
     }[req.method]!()
     const found = await rows(sql, params)
+    if (name === 'orders' && url.searchParams.get('select')?.includes('order_items')) {
+      for (const order of found) order.order_items = await rows('select * from order_items where order_id=$1', [order.id])
+    }
     const headers = { 'content-range': `*/${found.length}` }
     if (req.method === 'HEAD') return new Response(null, { headers })
     if (req.headers.get('accept')?.includes('pgrst.object')) {
@@ -73,14 +77,27 @@ async function rest(req: Request, url: URL): Promise<Response> {
     }
     return Response.json(found, { headers })
   } catch (e) {
-    const { code, message } = e as { code?: string; message: string }
-    return Response.json({ code, message }, { status: 400 })
+    const { code, message, detail } = e as { code?: string; message: string; detail?: string }
+    return Response.json({ code, message, details: detail }, { status: 400 })
   }
+}
+
+/** Every payment succeeds and every refund is accepted. */
+const charges = new Map<string, Row>()
+async function paystack(url: URL, req: Request): Promise<Response> {
+  if (url.pathname === '/transaction/initialize') {
+    const { reference, amount, currency } = await req.json()
+    charges.set(reference, { status: 'success', reference, amount, currency })
+    return Response.json({ status: true, data: { authorization_url: `https://checkout.paystack.com/${reference}` } })
+  }
+  if (url.pathname === '/refund') return Response.json({ status: true })
+  return Response.json({ status: true, data: charges.get(url.pathname.split('/').at(-1)!) })
 }
 
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const req = new Request(input, init)
   const url = new URL(req.url)
+  if (url.origin === 'https://api.paystack.co') return paystack(url, req)
   if (url.origin !== HOST) throw new Error(`Unexpected request to ${url.origin}`)
   if (url.pathname.startsWith('/storage/v1/object/sign/')) {
     const { paths } = await req.json()
@@ -356,6 +373,68 @@ test('media opens for author, admin and enrolled learner, survives a save, and o
   equal(video(await call('GET', `/admin/courses/${id}/full`, undefined, admin)), signed, 'admin studio')
   for (const who of [stranger, await person('instructor')]) equal((await call('GET', `/courses/${id}/full`, undefined, who)).status, 403, 'others')
   equal((await call('POST', '/me/enrollments', { courseId: id }, stranger)).status, 409, 'new enrolment')
+})
+
+const paidCourse = async (price = 50) => {
+  const { id } = await newCourse(teacher.token)
+  const exam = { id: crypto.randomUUID(), title: 'E', timeLimit: 5, passingScore: 50, retakeLimit: 3,
+    questions: [{ id: crypto.randomUUID(), type: 'mc', question: 'Q', options: ['a', 'b'], answer: '0' }] }
+  const body = { ...content(), assessments: [exam], hasCertificate: true, price }
+  equal((await call('PUT', `/me/courses/${id}/content`, body, teacher)).status, 200, 'content')
+  equal((await call('PATCH', `/admin/courses/${id}`, { status: 'published' }, admin)).status, 200, 'publish')
+  return { id, lesson: body.sections[0].lessons[0].id, exam: exam.id, answers: { [exam.questions[0].id]: '0' } }
+}
+const buy = async (who: { token: string; ip?: string }, courseId: string) => {
+  const started = await call('POST', '/checkout', { courseIds: [courseId] }, who)
+  equal(started.status, 201, 'checkout')
+  const paid = await call('POST', '/checkout/verify', { reference: started.body.reference }, who)
+  equal([paid.status, paid.body.order.status, paid.body.enrollments.length], [200, 'completed', 1], 'paid')
+  return paid.body.order.id as string
+}
+
+test('a refunded learner loses the course, its progress and its certificate, published or not', async () => {
+  for (const unpublished of [false, true]) {
+    const label = unpublished ? 'unpublished' : 'published'
+    const { id, lesson, exam, answers } = await paidCourse()
+    const [learner, kept] = [await person('student'), await person('student')]
+    const order = await buy(learner, id)
+    await buy(kept, id)
+    if (unpublished) equal((await call('PATCH', `/admin/courses/${id}`, { status: 'draft' }, admin)).status, 200, 'unpublish')
+    const use = async (who: { token: string }) => [
+      (await call('GET', `/courses/${id}/full`, undefined, who)).status,
+      (await call('PATCH', `/me/enrollments/${id}`, { completedLessons: [lesson] }, who)).status,
+      (await call('GET', `/me/assessments/${exam}`, undefined, who)).status,
+      (await call('POST', `/me/assessments/${exam}/attempt`, { answers }, who)).status
+    ]
+    equal((await call('GET', `/courses/${id}/full`, undefined, learner)).status, 200, `${label}: before`)
+    equal((await call('POST', `/admin/orders/${order}/refund`, {}, admin)).status, 200, `${label}: refund`)
+    equal(await use(learner), [403, 422, 403, 403], `${label}: refunded`)
+    equal(await use(kept), [200, 200, 200, 200], `${label}: another buyer`)
+    equal((await rows('select user_id from certificates where course_id=$1', [id])).map(c => c.user_id), [kept.id], `${label}: certificates`)
+    equal((await call('GET', '/me/enrollments', undefined, learner)).body.enrollments, [], `${label}: list`)
+  }
+})
+
+test('registration, sign-in and checkout limits are independent', async () => {
+  const ip = '203.0.113.77', email = `${crypto.randomUUID()}@x.co`
+  const { id } = await paidCourse()
+  const counters = () => rows('select key, hits from auth_throttle order by key')
+  const register = (address: string) => call('POST', '/register', { name: 'N', email: address, password: PASSWORD }, { ip })
+  mail.length = 0
+  equal((await register(email)).status, 201, 'register')
+  for (let i = 0; i < 60; i++) await register(teacher.email)
+  equal((await register(`${crypto.randomUUID()}@x.co`)).status, 429, 'registration limit reached')
+  equal((await call('POST', '/verify-email', { token: mail[0].token })).status, 200, 'verify')
+  const signedIn = await login(email, PASSWORD, ip)
+  equal(signedIn.status, 200, 'sign-in is not limited by registrations')
+  for (let i = 0; i < 11; i++) await login(email, 'wrong', ip)
+  equal((await login(email, PASSWORD, ip)).status, 429, 'sign-in limit reached')
+
+  const before = await counters()
+  await buy({ token: signedIn.body.token, ip }, id)
+  equal(await counters(), before, 'checkout neither reads nor adds a counter')
+  equal((await call('POST', '/register', { name: 'N', email: `${crypto.randomUUID()}@x.co`, password: PASSWORD }, { ip: '203.0.113.78' })).status, 201, 'another address')
+  equal((await login(teacher.email, PASSWORD, ip)).status, 200, 'another account')
 })
 
 test('database errors stay on the server, and a missing throttle does not stop sign-in', async () => {
