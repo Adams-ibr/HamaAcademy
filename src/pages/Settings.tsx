@@ -35,7 +35,7 @@ const DEFAULT_PREFS: UserPreferences = {
 }
 
 export default function SettingsPage() {
-  const { currentUser, updateProfile, changePassword, deleteAccount, toast, logout, updatePreferences, changeEmail, uploadAvatar, revokeSessions } = useApp()
+  const { currentUser, updateProfile, changePassword, deleteAccount, toast, signOut: endSession, updatePreferences, changeEmail, uploadAvatar, revokeSessions } = useApp()
   const { t, i18n } = useTranslation()
   const nav = useNavigate()
   const user = currentUser!
@@ -202,8 +202,8 @@ export default function SettingsPage() {
     }
   }
 
-  const signOut = async () => {
-    await logout()
+  const signOut = () => {
+    endSession()
     nav('/')
   }
 

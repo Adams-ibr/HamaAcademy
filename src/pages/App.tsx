@@ -93,18 +93,20 @@ function AuthLoader() {
 }
 
 function SessionError() {
-  const { retrySession, logout } = useApp()
+  const { retrySession, signOut } = useApp()
   const { t } = useTranslation()
   return (
     <main className="container-page py-20 text-center">
       <LoadError message={t('common.networkError')} onRetry={retrySession} />
-      <button className="btn-ghost mt-4" onClick={() => void logout()}>{t('nav.signOut')}</button>
+      <button className="btn-ghost mt-4" onClick={signOut}>{t('nav.signOut')}</button>
     </main>
   )
 }
 
 function LoginRedirect() {
+  const { signedOut } = useApp()
   const { pathname, search, hash } = useLocation()
+  if (signedOut) return <Navigate to="/" replace />
   return <Navigate to={withNext('/login', pathname + search + hash)} replace />
 }
 
@@ -139,6 +141,9 @@ function PublicOnly() {
 }
 
 function PublicLayout() {
+  const { signedOut, clearSignedOut } = useApp()
+  // They have left the guarded page, so later visits ask for a login as usual.
+  useEffect(() => { if (signedOut) clearSignedOut() }, [signedOut, clearSignedOut])
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />

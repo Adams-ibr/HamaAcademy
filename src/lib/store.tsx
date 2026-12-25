@@ -57,6 +57,10 @@ interface AppState {
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; user?: AuthUser }>
   register: (name: string, email: string, password: string) => Promise<{ ok: boolean; error?: string; user?: AuthUser; pendingConfirmation?: boolean }>
   logout: () => Promise<void>
+  /** The visitor chose to leave: the auth guard sends them home instead of to a login that returns here. */
+  signOut: () => void
+  signedOut: boolean
+  clearSignedOut: () => void
   forgotPassword: (email: string) => Promise<{ ok: boolean; error?: string }>
   resetPassword: (token: string, password: string) => Promise<{ ok: boolean; error?: string }>
   verifyEmail: (token: string) => Promise<{ ok: boolean; error?: string }>
@@ -286,6 +290,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [clearSession])
 
+  const [signedOut, setSignedOut] = useState(false)
+  const clearSignedOut = useCallback(() => setSignedOut(false), [])
+  const signOut = useCallback(() => {
+    setSignedOut(true)
+    void logout()
+  }, [logout])
+
   const forgotPassword = useCallback(async (email: string) => {
     try {
       await authApi.forgotPassword(email)
@@ -492,6 +503,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!currentUser || !token) return { ok: false, error: i18n.t('common.loginRequired') }
     try {
       await authApi.deleteAccount(token)
+      setSignedOut(true)
       clearStoredToken()
       setCurrentUser(null)
       setAuthStatus('unauthenticated')
@@ -556,7 +568,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value: AppState = {
     authStatus, retrySession, studentData, reloadStudentData, listsStatus, reloadLists, currentUser, savedCourses, enrollments, wishlist, cart, cartCourses, notifications,
     unreadMsg, setUnreadMsg, orders, certificates, toasts,
-    login, register, logout, forgotPassword, resetPassword, verifyEmail, enroll, completeLesson,
+    login, register, logout, signOut, signedOut, clearSignedOut, forgotPassword, resetPassword, verifyEmail, enroll, completeLesson,
     setCurrentLesson, toggleWishlist, addToCart, removeFromCart, checkout, verifyCheckout, markNotificationsRead,
     toast, dismissToast, updateProfile, changePassword, deleteAccount,
     updatePreferences, changeEmail, uploadAvatar, revokeSessions,

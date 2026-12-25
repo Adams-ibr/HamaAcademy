@@ -18,7 +18,7 @@ function Logo() {
 }
 
 export function Navbar() {
-  const { currentUser, logout, cart } = useApp()
+  const { currentUser, signOut, cart } = useApp()
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
@@ -77,7 +77,7 @@ export function Navbar() {
                       <Link to={portal} onClick={() => setProfileOpen(false)} className="block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{portalLabel}</Link>
                       <Link to="/profile" onClick={() => setProfileOpen(false)} className="block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.profile')}</Link>
                       <Link to="/settings" onClick={() => setProfileOpen(false)} className="block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.settings')}</Link>
-                      <button onClick={() => { logout(); setProfileOpen(false); nav('/') }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-danger/5">
+                      <button onClick={() => { signOut(); setProfileOpen(false); nav('/') }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-danger/5">
                         <LogOut className="h-4 w-4" /> {t('nav.signOut')}
                       </button>
                     </div>
@@ -116,7 +116,7 @@ export function Navbar() {
               {currentUser ? (
                 <>
                   <Link to={portal} onClick={() => setOpen(false)} className="rounded px-3 py-2.5 text-sm font-medium text-brand-700">{t('nav.dashboard')}</Link>
-                  <button onClick={() => { logout(); setOpen(false); nav('/') }} className="rounded px-3 py-2.5 text-left text-sm text-danger">{t('nav.signOut')}</button>
+                  <button onClick={() => { signOut(); setOpen(false); nav('/') }} className="rounded px-3 py-2.5 text-left text-sm text-danger">{t('nav.signOut')}</button>
                 </>
               ) : (
                 <div className="flex gap-2 px-3 pb-2">

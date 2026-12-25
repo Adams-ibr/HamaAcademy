@@ -56,7 +56,7 @@ const MOBILE_NAV: NavItem[] = [
 ]
 
 export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
-  const { currentUser, logout, notifications, studentData, reloadStudentData, unreadMsg, cart } = useApp()
+  const { currentUser, signOut, notifications, studentData, reloadStudentData, unreadMsg, cart } = useApp()
   const { t } = useTranslation()
   const [mobileNav, setMobileNav] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -152,7 +152,7 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
                       </div>
                       <Link to="/profile" onClick={() => setProfileOpen(false)} className="mt-1 block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.profile')}</Link>
                       <Link to="/settings" onClick={() => setProfileOpen(false)} className="block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.settings')}</Link>
-                      <button onClick={() => { logout(); navTo('/') }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-danger/5">
+                      <button onClick={() => { signOut(); navTo('/') }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-danger/5">
                         <LogOut className="h-4 w-4" />{t('nav.signOut')}
                       </button>
                     </div>
