@@ -1,26 +1,30 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, CheckCircle2, Clock, GraduationCap, Trophy, Award, ArrowRight, Megaphone } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { studentApi, getStoredToken } from '../lib/api/auth'
-import { Avatar, Badge, ProgressBar, StatCard } from '../components/ui'
-import { greeting, timeAgo } from '../lib/utils'
+import { LoadError, Loading, ProgressBar, StatCard } from '../components/ui'
+import { greeting, timeAgo } from '../lib/localFormat'
 
 function Announcements() {
   const { t } = useTranslation()
   const [items, setItems] = useState<{ id: string; title: string; body: string; authorName: string; createdAt: string }[]>([])
-  useEffect(() => {
+  const [failed, setFailed] = useState(false)
+  const load = useCallback(() => {
     const token = getStoredToken()
     if (!token) return
+    setFailed(false)
     studentApi.listAnnouncements(token)
       .then((res) => setItems(res?.announcements ?? []))
-      .catch(() => {})
+      .catch(() => setFailed(true))
   }, [])
-  if (!items || items.length === 0) return null
+  useEffect(load, [load])
+  if (!failed && items.length === 0) return null
   return (
     <div>
       <h2 className="mb-3 text-lg font-semibold text-ink">{t('sdash.announcements')}</h2>
+      {failed && <LoadError onRetry={load} />}
       <div className="space-y-3">
         {items.map((a) => (
           <div key={a.id} className="card flex items-start gap-3 p-4">
@@ -38,7 +42,7 @@ function Announcements() {
 }
 
 export default function StudentDashboard() {
-  const { currentUser, enrollments = [], certificates = [] } = useApp()
+  const { currentUser, enrollments = [], certificates = [], studentData, reloadStudentData } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
   const user = currentUser
@@ -56,12 +60,14 @@ export default function StudentDashboard() {
     <div className="space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">{greeting()}, {user?.name ? user.name.split(' ')[0] : 'Learner'}</h1>
+          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">{greeting()}, {user?.name ? user.name.split(' ')[0] : t('profile.learner')}</h1>
           <p className="mt-1 text-sm text-muted">{t('sdash.today')}</p>
         </div>
       </div>
 
       <Announcements />
+
+      {mine.length === 0 && studentData.enrollments !== 'ready' ? (studentData.enrollments === 'error' ? <LoadError onRetry={reloadStudentData} /> : <Loading />) : <>
 
       <div className="card overflow-hidden">
         <div className="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-center">
@@ -117,7 +123,7 @@ export default function StudentDashboard() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t('sdash.coursesInProgress')} value={inProgress.length} sub={t('sdash.keepGoingSub')} icon={<BookOpen className="h-5 w-5" />} />
         <StatCard label={t('sdash.completedCourses')} value={completed.length} sub={t('sdash.completionPct', { pct: (completed.length / Math.max(1, mine.length) * 100).toFixed(0) })} icon={<CheckCircle2 className="h-5 w-5" />} />
-        <StatCard label={t('sdash.certificates')} value={(certificates ?? []).filter((c) => c.userId === user?.id).length} sub={t('sdash.verifiedCredentials')} icon={<Award className="h-5 w-5" />} />
+        <StatCard label={t('sdash.certificates')} value={studentData.certificates === 'ready' ? (certificates ?? []).filter((c) => c.userId === user?.id).length : '—'} sub={t('sdash.verifiedCredentials')} icon={<Award className="h-5 w-5" />} />
         <StatCard label={t('sdash.learningHours')} value={learningHours} sub={t('sdash.totalThisMonth')} icon={<Clock className="h-5 w-5" />} />
       </div>
 
@@ -190,6 +196,7 @@ export default function StudentDashboard() {
           </div>
         </div>
       </div>
+      </>}
     </div>
   )
 }

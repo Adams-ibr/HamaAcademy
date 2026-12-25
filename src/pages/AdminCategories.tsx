@@ -277,7 +277,7 @@ function EditCategoryModal({ category, busy, onClose, onSave }: {
           </div>
           <div className="min-w-0">
             <p className="font-semibold text-ink">{category.name}</p>
-            <p className="text-xs text-muted">/{category.slug} · {category.courseCount} courses</p>
+            <p className="text-xs text-muted">/{category.slug} · {t('cards.coursesCount', { count: category.courseCount })}</p>
           </div>
         </div>
         <div>

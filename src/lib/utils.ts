@@ -30,14 +30,19 @@ export function withNext(path: string, next?: string | null): string {
   return next ? `${path}?next=${encodeURIComponent(next)}` : path
 }
 
+/** False for a missing or placeholder address such as "#", so no dead link is shown. */
+export function isWebLink(url?: string | null): url is string {
+  return /^https?:\/\/[^\s/]+/i.test(url?.trim() ?? '')
+}
+
 export function escapeHtml(value: unknown): string {
   const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
   return String(value ?? '').replace(/[&<>"']/g, (c) => entities[c])
 }
 
 /** For course prices, where nothing to pay means the course is free. Use formatAmount for sums of money. */
-export function formatPrice(price?: number) {
-  if (price === undefined || price === null || price === 0 || isNaN(price)) return 'Free'
+export function formatPrice(price?: number, free = 'Free') {
+  if (price === undefined || price === null || price === 0 || isNaN(price)) return free
   return formatAmount(price)
 }
 
@@ -50,30 +55,33 @@ export function formatAmount(amount: number) {
   }).format(amount || 0)
 }
 
-export function formatDuration(minutes?: number) {
-  const safeMinutes = typeof minutes === 'number' && !isNaN(minutes) ? minutes : 0
-  if (safeMinutes < 60) return `${safeMinutes} min`
-  const h = Math.floor(safeMinutes / 60)
-  const m = safeMinutes % 60
-  if (m === 0) return `${h}h`
-  return `${h}h ${m}m`
+type DurationUnit = 'durationMinutes' | 'durationHours' | 'durationHoursMinutes'
+type DurationLabel = (unit: DurationUnit, values: { hours: number; minutes: number }) => string
+
+const englishDuration: DurationLabel = (unit, { hours, minutes }) =>
+  unit === 'durationMinutes' ? `${minutes} min` : unit === 'durationHours' ? `${hours}h` : `${hours}h ${minutes}m`
+
+export function formatDuration(total?: number, label: DurationLabel = englishDuration) {
+  const safeMinutes = typeof total === 'number' && !isNaN(total) ? total : 0
+  const hours = Math.floor(safeMinutes / 60)
+  const minutes = safeMinutes % 60
+  return label(!hours ? 'durationMinutes' : minutes ? 'durationHoursMinutes' : 'durationHours', { hours, minutes })
 }
 
-export function timeAgo(date?: string) {
-  if (!date) return ''
-  const parsed = new Date(date).getTime()
-  if (isNaN(parsed)) return ''
-  const seconds = Math.floor((Date.now() - parsed) / 1000)
-  if (seconds < 60) return 'just now'
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ago`
+/** How long ago `date` was, as a locale key and a count. Null when there is no valid date. */
+export function timeAgoParts(date?: string, now = Date.now()) {
+  const parsed = date ? new Date(date).getTime() : NaN
+  if (isNaN(parsed)) return null
+  const minutes = Math.floor((now - parsed) / 60_000)
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
   const days = Math.floor(hours / 24)
-  if (days < 30) return `${days}d ago`
   const months = Math.floor(days / 30)
-  if (months < 12) return `${months}mo ago`
-  return `${Math.floor(months / 12)}y ago`
+  if (minutes < 1) return { key: 'justNow', count: 0 }
+  if (minutes < 60) return { key: 'minutesAgo', count: minutes }
+  if (hours < 24) return { key: 'hoursAgo', count: hours }
+  if (days < 30) return { key: 'daysAgo', count: days }
+  if (months < 12) return { key: 'monthsAgo', count: months }
+  return { key: 'yearsAgo', count: Math.floor(months / 12) }
 }
 
 export function formatDate(date?: string) {
@@ -87,11 +95,8 @@ export function formatDate(date?: string) {
   })
 }
 
-export function greeting() {
-  const h = new Date().getHours()
-  if (h < 12) return 'Good morning'
-  if (h < 18) return 'Good afternoon'
-  return 'Good evening'
+export function greetingKey(hour: number) {
+  return hour < 12 ? 'goodMorning' : hour < 18 ? 'goodAfternoon' : 'goodEvening'
 }
 
 export function slugify(s: string) {

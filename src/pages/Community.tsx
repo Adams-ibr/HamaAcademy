@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router'
 import { type Forum, useLearning } from '../lib/api/learning'
-import { Button, SearchInput } from '../components/ui'
-import { timeAgo } from '../lib/utils'
+import { Button, FormError, LoadError, Loading, SearchInput } from '../components/ui'
+import { timeAgo } from '../lib/localFormat'
 
 export default function Community() {
   const { t } = useTranslation()
@@ -22,21 +22,21 @@ export default function Community() {
     <h1 className="font-display text-2xl font-bold">{t('community.title')}</h1>
     <div className="grid gap-3 sm:grid-cols-2">
       <SearchInput value={search} onChange={setSearch} placeholder={t('community.search')} />
-      <select aria-label="Filter course" className="input-base" value={filter} onChange={e => setParams(e.target.value ? { course: e.target.value } : {})}>
+      <select aria-label={t('community.filterCourse')} className="input-base" value={filter} onChange={e => setParams(e.target.value ? { course: e.target.value } : {})}>
         <option value="">{t('community.allDiscussions')}</option>
         {data?.courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
       </select>
     </div>
-    {error && <p role="alert" className="text-danger">{error}</p>}
-    {!data && !error && <p>Loading…</p>}
-    {data && !data.courses.length && <p>Enroll in a course or publish one to join its discussion.</p>}
+    {error && (data ? <FormError>{error}</FormError> : <LoadError message={error} onRetry={() => void request()} />)}
+    {!data && !error && <Loading />}
+    {data && !data.courses.length && <p>{t('community.joinHint')}</p>}
     {!!data?.courses.length && <form key={filter} className="card space-y-3 p-5" onSubmit={post()}>
-      <select name="courseId" aria-label="Post to course" defaultValue={filter} className="input-base" required>
-        <option value="">Choose a course</option>
+      <select name="courseId" aria-label={t('community.postTo')} defaultValue={filter} className="input-base" required>
+        <option value="">{t('asgn.selectCourse')}</option>
         {data.courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
       </select>
-      <input className="input-base" name="title" placeholder="Question title" required />
-      <textarea className="input-base" name="body" placeholder="Describe your question" required />
+      <input className="input-base" name="title" placeholder={t('community.questionTitle')} required />
+      <textarea className="input-base" name="body" placeholder={t('community.questionBody')} required />
       <Button variant="primary" type="submit" disabled={saving}>{t('community.ask')}</Button>
     </form>}
     {topics?.length === 0 && <p className="text-muted">{t('community.emptyTitle')}</p>}
@@ -49,8 +49,8 @@ export default function Community() {
         <p className="whitespace-pre-wrap">{a.text}</p>
       </div>)}
       <form className="flex gap-2" onSubmit={post(d.id)}>
-        <input className="input-base flex-1" required name="body" placeholder="Your reply" />
-        <Button variant="primary" type="submit" disabled={saving}>Reply</Button>
+        <input className="input-base flex-1" required name="body" placeholder={t('community.yourReply')} />
+        <Button variant="primary" type="submit" disabled={saving}>{t('community.reply')}</Button>
       </form>
     </article>)}
   </div>

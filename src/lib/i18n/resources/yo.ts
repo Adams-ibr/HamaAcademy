@@ -5,6 +5,20 @@ export default {
   },
 
   common: {
+    offline: "A kò lè kàn sí sáfà. Yẹ ìsopọ̀ íńtánẹ́ẹ̀tì rẹ wò kí o sì tún gbìyànjú.",
+    loginRequired: "Wọlé láti tẹ̀síwájú.",
+    goodMorning: "Ẹ káàárọ̀",
+    goodAfternoon: "Ẹ káàsán",
+    goodEvening: "Ẹ káalẹ́",
+    justNow: "nísinsìnyí",
+    minutesAgo: "ìṣẹ́jú {{count}} sẹ́yìn",
+    hoursAgo: "wákàtí {{count}} sẹ́yìn",
+    daysAgo: "ọjọ́ {{count}} sẹ́yìn",
+    monthsAgo: "oṣù {{count}} sẹ́yìn",
+    yearsAgo: "ọdún {{count}} sẹ́yìn",
+    durationMinutes: "ìṣẹ́jú {{minutes}}",
+    durationHours: "wákàtí {{hours}}",
+    durationHoursMinutes: "wákàtí {{hours}} àti ìṣẹ́jú {{minutes}}",
     sessionEnded: "Àkókò ìwọlé rẹ ti parí. Tún wọlé láti tẹ̀síwájú.",
     somethingWrong: "Àṣìṣe kan ṣẹlẹ̀. Jọ̀wọ́ tún gbìyànjú.",
     rateLimited: "O ti gbìyànjú púpọ̀ jù. Tún gbìyànjú lẹ́yìn ìṣẹ́jú {{minutes}}.",
@@ -78,6 +92,10 @@ export default {
   },
 
   nav: {
+    cartCount: "Kẹ̀kẹ́ ìrajà ({{count}})",
+    unreadMessages: "Àwọn ifiranṣẹ́ tí a kò tíì kà ({{count}})",
+    signInToSave: "Wọlé láti fi àwọn ẹ̀kọ́ pamọ́",
+    listsFailed: "A kò lè ṣe àfikún sí àwọn ẹ̀kọ́ tí o fi pamọ́",
     home: 'Ilé',
     learn: 'Kẹ́kọ̀ọ́',
     courses: 'Àwọn ẹ̀kọ́',
@@ -193,7 +211,7 @@ export default {
       welcomeBody: 'Káàbọ̀ sí HamaAcademy, {{name}}!',
       checkEmailTitle: 'Ṣàyẹ̀wò apoti ifiranṣẹ rẹ',
       checkEmailBody: 'A ti fi ọ̀nà ìfẹ̀sí rán sí {{email}}. Tẹ ibẹ̀ láti mú àkọ́lé rẹ ṣiṣẹ́ — o lè wọlé nígbà tí a bá fẹ̀sí.',
-      checkEmailHint: 'Ọ̀nà náà tópin lẹ́yìn ìṣẹ́jú 30. Bí o kò bá rí i, ṣàyẹ̀wò ìwọ̀n àìfẹ́.',
+      checkEmailHint: 'Ọ̀nà náà tópin lẹ́yìn wákàtí 24. Bí o kò bá rí i, ṣàyẹ̀wò ìwọ̀n àìfẹ́.',
       backToForm: 'Padà sí ìforúkọsílẹ̀',
 
     },
@@ -204,7 +222,7 @@ export default {
       send: 'Rán ọ̀nà ìmúdójúi',
       sending: 'Ń rán…',
       sentTitle: 'Ṣàgbéwò àpótí ìwé rẹ',
-      sentBody: 'A ti rán ọ̀nà ìmúdójúi ọ̀rọ̀ àsìírí sí {{email}}. Ọ̀nà náà á parí ní ọgbọ̀n ìṣẹ́jú.',
+      sentBody: 'A ti rán ọ̀nà ìmúdójúi ọ̀rọ̀ àsìírí sí {{email}}. Ọ̀nà náà á parí lẹ́yìn wákàtí 24.',
       backToLogin: 'Pàdà sí ìwọlé',
       failed: 'Ohun kan ti ṣẹlẹ̀.',
       sentToast: 'A ti rán ímèèlì ìmúdójúi',
@@ -426,6 +444,20 @@ export default {
   },
 
   asgn: {
+    selectCourse: "Yan ẹ̀kọ́",
+    titlePlaceholder: "Àkọlé iṣẹ́-ílé",
+    instructions: "Àwọn ìtọ́ni",
+    dueLabel: "Gbèdéke (àkókò ìbílẹ̀, kò pọndandan)",
+    pointsLabel: "Ojú àmì",
+    create: "Ṣẹ̀dá iṣẹ́-ílé",
+    noDeadline: "Kò sí gbèdéke",
+    openSubmission: "Ṣí iṣẹ́ tí a fi lọ",
+    awaitingGrade: "Ó ń dúró fún máàkì",
+    gradeLabel: "Máàkì",
+    feedbackLabel: "Èsì",
+    saveGrade: "Fi máàkì pamọ́",
+    noSubmissions: "Kò tíì sí iṣẹ́ tí a fi lọ.",
+    closed: "A ti ti ìgbà ìfiṣẹ́lọ.",
     title: 'Àwọn Iṣẹ́-ílé',
     subtitle: 'Parí kí o sì fi iṣẹ́-ẹ̀kọ́ rẹ lọ kí o tó kọjá àkókò.',
     emptyTitle: 'Kò tíì sí iṣẹ́-ílé',
@@ -452,6 +484,8 @@ export default {
   },
 
   assess: {
+    attemptsLeft: "Ìgbìyànjú tó kù: {{count}}",
+    attemptsUsed: "O ti lo gbogbo ìgbìyànjú rẹ ({{count}}).",
     untimed: "Kò sí òdiwọ̀n àkókò",
     timeUp: "Àkókò ti parí",
     submitFailed: "A kò tíì fi àwọn ìdáhùn rẹ ránṣẹ́. Wọ́n ṣì wà níbí — tún gbìyànjú.",
@@ -496,6 +530,13 @@ export default {
   },
 
   community: {
+    filterCourse: "Ṣàlẹ̀mọ́ nípa ẹ̀kọ́",
+    joinHint: "Forúkọ sí ẹ̀kọ́ kan tàbí tẹ ọ̀kan jáde láti dara pọ̀ mọ́ ìjíròrò rẹ̀.",
+    postTo: "Fi sí ẹ̀kọ́",
+    questionTitle: "Àkọlé ìbéèrè",
+    questionBody: "Ṣàlàyé ìbéèrè rẹ",
+    yourReply: "Èsì rẹ",
+    reply: "Fèsì",
     title: 'Àgbègbè',
     subtitle: 'Ẹ kọ́ papọ̀. Ẹ béèrè, ẹ pín ìtẹ̀síwájú, ẹ sì ràn àwọn ẹlẹgbẹ́ lọ́wọ́.',
     ask: 'Béèrè ìbéèrè',
@@ -565,6 +606,7 @@ export default {
   },
 
   mycert: {
+    refreshFailed: "A kò lè tún àwọn ìwé ẹ̀rí rẹ ṣí",
     title: 'Àwọn Ìwé ẹ̀rí Mi',
     subtitle: 'Ẹ̀rí tí a lè pín fún gbogbo ohun tí o ti parí.',
     emptyTitle: 'Kò tíì sí ìwé ẹ̀rí',
@@ -578,6 +620,9 @@ export default {
   },
 
   msg: {
+    viewContacts: "Wo àwọn olùbásọ̀rọ̀",
+    noContacts: "Àwọn olùbásọ̀rọ̀ yóò hàn nígbà tí akẹ́kọ̀ọ́ bá forúkọ sí ẹ̀kọ́.",
+    send: "Fi ránṣẹ́",
     title: 'Àwọn Ifiranṣẹ́',
     subtitle: 'Àwọn ìjíròrò pẹ̀lú àwọn olùkọ́ àti ìrànlọ́wọ́.',
     search: 'Ṣàwárí àwọn ifiranṣẹ́…',
@@ -626,6 +671,8 @@ export default {
   },
 
   player: {
+    playbackSpeed: "Ìyára fídíò",
+    progressFailed: "A kò fi ìtẹ̀síwájú pamọ́",
     noResources: "Ẹ̀kọ́ yìí kò ní àfikún ohun èlò.",
     noVideo: "A kò tíì fi fídíò sí ẹ̀kọ́ yìí.",
     videoFailed: "Fídíò yìí kò lè ṣí.",
@@ -682,6 +729,9 @@ export default {
   },
 
   checkout: {
+    returnTitle: "Padà sí Hama Academy",
+    returnBody: "Ṣí kẹ̀kẹ́ ìrajà rẹ nínú áàpù láti yẹ ìsanwó náà wò kí o sì ṣe àfikún sí àwọn ẹ̀kọ́ rẹ.",
+    openApp: "Ṣí áàpù",
     notFound: "A kò rí ìsanwó yìí nínú àkántì yìí",
     notFoundBody: "Wọlé pẹ̀lú àkántì tí o fi sanwó. Tí o bá bẹ̀rẹ̀ láti ìbẹ̀rẹ̀, o lè sanwó lẹ́ẹ̀méjì.",
     switchAccount: "Lo àkántì mìíràn",
@@ -740,6 +790,7 @@ export default {
   },
 
   search: {
+    searching: "Ń ṣàwárí…",
     placeholder: 'Ṣàwárí àwọn ẹ̀kọ́, olùkọ́, àwọn ẹ̀ka…',
     popular: 'Àwọn ìṣàwárí tó gbajúmọ̀',
     recent: 'Àwọn ìṣàwárí tó ṣẹ̀ṣẹ̀ wáyé',
@@ -803,6 +854,7 @@ export default {
   },
 
   course: {
+    enrollFailed: "Ìforúkọsílẹ̀ kùnà",
     loading: "Ẹ̀kọ́ ń ṣí…",
     notFound: 'A kò rí ẹ̀kọ́',
     browseAll: 'Ṣàwárí gbogbo àwọn ẹ̀kọ́',
@@ -852,6 +904,48 @@ export default {
   },
 
   instrCourses: {
+    updateFailed: "A kò lè ṣe àfikún sí ẹ̀kọ́ náà",
+    changedElsewhere: "Ẹ̀kọ́ yìí ti yí padà láti ìgbà tí o ti ṣí i — tún un ṣí láti rí ẹ̀dà tuntun kí o tó fi pamọ́ mọ́. Kọ́kọ́ gbé àkọsílẹ̀ rẹ jáde tí o bá fẹ́ tọ́jú ẹ̀dà kan.",
+    reloadCourse: "Tún ṣí",
+    untitledSection: "Apá {{n}}",
+    untitledLesson: "Ẹ̀kọ́ {{n}}",
+    untitledAssessment: "Ìdánwò {{n}}",
+    untitledQuestion: "Ìbéèrè {{n}}",
+    untitledCourse: "Ẹ̀kọ́ aláìlákọlé",
+    copyOf: "{{title}} (ẹ̀dà)",
+    categoriesFailed: "A kò lè ṣí àwọn ẹ̀ka",
+    promptImage: "URL àwòrán",
+    promptVideo: "URL fídíò (MP4, YouTube, tàbí Vimeo)",
+    promptPdf: "URL PDF",
+    promptQuestion: "Ìbéèrè ìgbàdánwò ìmọ̀",
+    promptAnswer: "Ìdáhùn tí a máa fi hàn",
+    saveFirst: "Kọ́kọ́ fi ẹ̀kọ́ náà pamọ́",
+    saveFirstBody: "Fi àkọsílẹ̀ ẹ̀kọ́ náà pamọ́ lẹ́ẹ̀kan kí o tó gbé àwọn fáìlì sókè.",
+    fileUploaded: "A ti gbé fáìlì sókè",
+    fileUploadedBody: "{{name}} ti wà nínú ẹ̀kọ́ yìí.",
+    uploadFailed: "Ìgbésókè kùnà",
+    uploadFailedBody: "A kò lè gbé fáìlì yìí sókè.",
+    draftInvalid: "Fáìlì yìí kì í ṣe àkọsílẹ̀ ẹ̀kọ́ Hama tó tọ́.",
+    draftImported: "A ti gbé àkọsílẹ̀ wọlé",
+    draftImportedBody: "A ti dá ètò ẹ̀kọ́ rẹ padà.",
+    importFailed: "A kò lè gbé àkọsílẹ̀ náà wọlé",
+    importFailedBody: "Rí i dájú pé fáìlì tí o yàn jẹ́ JSON tó tọ́.",
+    signInToSave: "Wọlé láti fi ẹ̀kọ́ náà pamọ́.",
+    import: "Gbé wọlé",
+    export: "Gbé jáde",
+    duplicateSection: "Dá apá yìí kọ",
+    duplicateLesson: "Dá ẹ̀kọ́ yìí kọ",
+    heading: "Àkọlé",
+    bold: "Nínípọn",
+    italic: "Dídagun",
+    list: "Àkójọ",
+    addImage: "Fi àwòrán kún un",
+    addVideo: "Fi fídíò kún un",
+    addPdf: "Fi PDF kún un",
+    uploading: "Ń gbé e sókè…",
+    uploadMedia: "Gbé fáìlì sókè",
+    editorPlaceholder: "Kọ àkóónú ẹ̀kọ́ síbí. Lo àwọn bọ́tìnì tó wà lókè láti fi àwòrán, fídíò àti ọ̀rọ̀ tí a ṣètò kún un.",
+    editorHint: "O lè lo ìlànà HTML. A máa ń fi URL gbé àwòrán, fídíò àti PDF wọlé; lo àwọn ọ̀nà tí àwọn akẹ́kọ̀ọ́ rẹ lè ṣí.",
     liveAdminOnly: "Alábòójútó nìkan ló lè yọ ẹ̀kọ́ tó ti jáde kúrò.",
     myCourses: 'Àwọn Ẹ̀kọ́ Mi',
     myCoursesDesc: 'Dá, ṣàkóso, kí o sì tẹ àwọn ẹ̀kọ́ rẹ jáde.',
@@ -1074,6 +1168,7 @@ export default {
 
   admin: {
     archive: "Fi sí àpamọ́",
+    currentOwner: 'ẹni tó ni ín lọ́wọ́lọ́wọ́',
     platformDashboard: 'Iṣẹ́ orí pèpéle',
     platformDesc: 'Rí i pé HamaAcademy ń dàgbà dáradára.',
     totalUsers: 'Àpapọ̀ àwọn olùlò',
@@ -1565,6 +1660,10 @@ export default {
   },
 
   mktg: {
+    noPlans: "Kò sí ètò ní báyìí.",
+    noInstructors: "Kò sí olùkọ́ ní báyìí.",
+    noPosts: "Kò sí àpilẹ̀kọ ní báyìí.",
+    openEmailApp: "Ṣí áàpù ímèèlì",
     simpleFlexible: 'Ìdíyelé rọrùn, tó ń ṣe àyípadà',
     investFuture: 'Fi sí ìwájú ìgbésí ayé rẹ',
     pricingDesc: 'Bẹ̀rẹ̀ lọ́fẹ̀ẹ́, ṣàgbéga nígbà tó o bá ti ṣetán. Gbogbo ètò kún ìwọ̀nú sí àgbègbè wa àti ìtọ́kasílẹ̀ ìlọsíwájú.',

@@ -5,6 +5,20 @@ export default {
   },
 
   common: {
+    offline: "Ba mu iya haɗuwa da sabar ba. Duba haɗin intanet ɗinka ka sake gwadawa.",
+    loginRequired: "Shiga don ci gaba.",
+    goodMorning: "Ina kwana",
+    goodAfternoon: "Barka da rana",
+    goodEvening: "Barka da yamma",
+    justNow: "yanzu-yanzu",
+    minutesAgo: "minti {{count}} da suka wuce",
+    hoursAgo: "sa'o'i {{count}} da suka wuce",
+    daysAgo: "kwanaki {{count}} da suka wuce",
+    monthsAgo: "watanni {{count}} da suka wuce",
+    yearsAgo: "shekaru {{count}} da suka wuce",
+    durationMinutes: "minti {{minutes}}",
+    durationHours: "sa'a {{hours}}",
+    durationHoursMinutes: "sa'a {{hours}} da minti {{minutes}}",
     sessionEnded: "Zamanka ya ƙare. Ka sake shiga don ci gaba.",
     somethingWrong: "An sami matsala. Don Allah ka sake gwadawa.",
     rateLimited: "Ka gwada sau da yawa. Ka sake gwadawa bayan minti {{minutes}}.",
@@ -78,6 +92,10 @@ export default {
   },
 
   nav: {
+    cartCount: "Kwando ({{count}})",
+    unreadMessages: "Saƙonnin da ba a karanta ba ({{count}})",
+    signInToSave: "Shiga don adana kwasa-kwasai",
+    listsFailed: "Ba mu iya sabunta kwasa-kwasan da ka adana ba",
     home: 'Gida',
     learn: 'Koyi',
     courses: 'Kwasa-kwasai',
@@ -193,7 +211,7 @@ export default {
       welcomeBody: 'Barka da zuwa HamaAcademy, {{name}}!',
       checkEmailTitle: 'Duba akwatin saƙonninka',
       checkEmailBody: 'Mun aika muku da hanyar tabbatarwa zuwa {{email}}. Danna ta don kunna asusunku — za ku iya shiga bayan an tabbatar.',
-      checkEmailHint: 'Hanyar ta ƙare cikin mintuna 30. Idan ba ku gan ta ba, duba spam ko akwatin talla.',
+      checkEmailHint: 'Hanyar ta ƙare cikin sa’o’i 24. Idan ba ku gan ta ba, duba spam ko akwatin talla.',
       backToForm: 'Koma ga rajista',
 
     },
@@ -204,7 +222,7 @@ export default {
       send: 'Aika hanyar sake saita',
       sending: 'Ana aikawa…',
       sentTitle: 'Duba akwatin saƙonka',
-      sentBody: 'Mun aika hanyar sake saita kalmar sirri zuwa {{email}}. Hanyar tana ƙarewa cikin mintuna 30.',
+      sentBody: 'Mun aika hanyar sake saita kalmar sirri zuwa {{email}}. Hanyar tana ƙarewa cikin sa’o’i 24.',
       backToLogin: 'Komawa zuwa shiga',
       failed: 'Wani abu ya ɓace.',
       sentToast: 'An aika imel ɗin sake saita',
@@ -427,6 +445,20 @@ export default {
   },
 
   asgn: {
+    selectCourse: "Zaɓi kwas",
+    titlePlaceholder: "Sunan aikin aji",
+    instructions: "Umarni",
+    dueLabel: "Lokacin ƙarewa (lokacin gida, na zaɓi)",
+    pointsLabel: "Maki",
+    create: "Ƙirƙiri aikin aji",
+    noDeadline: "Babu lokacin ƙarewa",
+    openSubmission: "Buɗe aikin da aka ƙaddamar",
+    awaitingGrade: "Ana jiran maki",
+    gradeLabel: "Maki",
+    feedbackLabel: "Ra'ayi",
+    saveGrade: "Ajiye maki",
+    noSubmissions: "Ba a ƙaddamar da komai ba tukuna.",
+    closed: "An rufe karɓar aiki.",
     title: 'Ayyukan aji',
     subtitle: 'Kammala kuma ƙaddamar da aikin karatu ka kafin lokacin ƙarewa.',
     emptyTitle: 'Babu ayyukan aji tukuna',
@@ -453,6 +485,8 @@ export default {
   },
 
   assess: {
+    attemptsLeft: "Sauran gwaji: {{count}}",
+    attemptsUsed: "Ka yi amfani da duk damar gwajinka ({{count}}).",
     untimed: "Babu iyakar lokaci",
     timeUp: "Lokaci ya ƙare",
     submitFailed: "Ba a aika amsoshinka ba. Suna nan har yanzu — ka sake gwadawa.",
@@ -497,6 +531,13 @@ export default {
   },
 
   community: {
+    filterCourse: "Tace bisa kwas",
+    joinHint: "Yi rijista a kwas ko ka buga ɗaya don shiga tattaunawarsa.",
+    postTo: "Buga a kwas",
+    questionTitle: "Taken tambaya",
+    questionBody: "Bayyana tambayarka",
+    yourReply: "Amsarka",
+    reply: "Amsa",
     title: 'Al\'umma',
     subtitle: 'Ku koyi tare. Ku yi tambayoyi, ku raba ci gaba, ku taimaki abokan karatu.',
     ask: 'Yi tambaya',
@@ -566,6 +607,7 @@ export default {
   },
 
   mycert: {
+    refreshFailed: "Ba mu iya sabunta shaidun kammalawarka ba",
     title: 'Shaidun Kammalawa Na',
     subtitle: 'Shaidar da ake iya raba wa duk abin da ka kammala.',
     emptyTitle: 'Babu Shaidun Kammalawa tukuna',
@@ -579,6 +621,9 @@ export default {
   },
 
   msg: {
+    viewContacts: "Duba abokan hulɗa",
+    noContacts: "Abokan hulɗa suna bayyana idan ɗalibai suka yi rijista a kwas.",
+    send: "Aika",
     title: 'Saƙonni',
     subtitle: 'Tattaunawa da malamai da tallafi.',
     search: 'Bincika saƙonni…',
@@ -627,6 +672,8 @@ export default {
   },
 
   player: {
+    playbackSpeed: "Saurin bidiyo",
+    progressFailed: "Ba a ajiye ci gaban ba",
     noResources: "Wannan darasin ba shi da ƙarin abubuwan taimako.",
     noVideo: "Ba a ƙara bidiyo a wannan darasin ba.",
     videoFailed: "Ba za a iya kunna wannan bidiyon ba.",
@@ -683,6 +730,9 @@ export default {
   },
 
   checkout: {
+    returnTitle: "Koma Hama Academy",
+    returnBody: "Buɗe kwandonka a cikin manhajar don duba biyan kuɗin da sabunta kwasa-kwasanka.",
+    openApp: "Buɗe manhaja",
     notFound: "Ba mu sami wannan biyan kuɗin a wannan asusun ba",
     notFoundBody: "Shiga da asusun da ka biya da shi. Idan ka fara daga farko, za ka iya biya sau biyu.",
     switchAccount: "Yi amfani da wani asusu",
@@ -741,6 +791,7 @@ export default {
   },
 
   search: {
+    searching: "Ana bincike…",
     placeholder: 'Bincika kwasa-kwasai, malamai, rukunoni…',
     popular: 'Binciken da aka fi yi',
     recent: 'Binciken kwanan nan',
@@ -804,6 +855,7 @@ export default {
   },
 
   course: {
+    enrollFailed: "Rijistar ba ta yi nasara ba",
     loading: "Ana loda kwas ɗin…",
     notFound: 'Ba a sami kwas ba',
     browseAll: 'Bincika duk kwasa-kwasai',
@@ -853,6 +905,48 @@ export default {
   },
 
   instrCourses: {
+    updateFailed: "Ba a iya sabunta kwas ɗin ba",
+    changedElsewhere: "Wannan kwas ya canza tun da ka buɗe shi — sake lodawa don ganin sabon sigar kafin ka sake ajiyewa. Fitar da daftarinka tukuna idan kana son ajiye kwafi.",
+    reloadCourse: "Sake lodawa",
+    untitledSection: "Sashe {{n}}",
+    untitledLesson: "Darasi {{n}}",
+    untitledAssessment: "Jarrabawa {{n}}",
+    untitledQuestion: "Tambaya {{n}}",
+    untitledCourse: "Kwas mara suna",
+    copyOf: "{{title}} (kwafi)",
+    categoriesFailed: "Ba a iya loda rukunoni ba",
+    promptImage: "Adireshin hoto (URL)",
+    promptVideo: "Adireshin bidiyo (MP4, YouTube, ko Vimeo)",
+    promptPdf: "Adireshin PDF (URL)",
+    promptQuestion: "Tambayar gwajin ilimi",
+    promptAnswer: "Amsar da za a nuna",
+    saveFirst: "Fara ajiye kwas ɗin",
+    saveFirstBody: "Ajiye daftarin kwas sau ɗaya kafin ka ɗora fayilolin darasi.",
+    fileUploaded: "An ɗora fayil",
+    fileUploadedBody: "{{name}} ya shirya a wannan darasin.",
+    uploadFailed: "Ɗorawa ta gaza",
+    uploadFailedBody: "Ba a iya ɗora wannan fayil ba.",
+    draftInvalid: "Wannan fayil ba ingantaccen daftarin kwas na Hama ba ne.",
+    draftImported: "An shigo da daftari",
+    draftImportedBody: "An dawo da tsarin kwas ɗinka.",
+    importFailed: "Ba a iya shigo da daftarin ba",
+    importFailedBody: "Tabbatar cewa fayil ɗin da ka zaɓa ingantaccen JSON ne.",
+    signInToSave: "Shiga don ajiye kwas ɗin.",
+    import: "Shigo da shi",
+    export: "Fitar da shi",
+    duplicateSection: "Kwafa sashe",
+    duplicateLesson: "Kwafa darasi",
+    heading: "Babban take",
+    bold: "Mai kauri",
+    italic: "Mai karkata",
+    list: "Jeri",
+    addImage: "Ƙara hoto",
+    addVideo: "Ƙara bidiyo",
+    addPdf: "Ƙara PDF",
+    uploading: "Ana ɗorawa…",
+    uploadMedia: "Ɗora fayil",
+    editorPlaceholder: "Rubuta abin da ke cikin darasi a nan. Yi amfani da maɓallan sama don ƙara tsararrun rubutu, hotuna da bidiyo.",
+    editorHint: "Ana iya amfani da tsarin HTML. Ana saka hotuna, bidiyo da PDF ta adireshin URL; yi amfani da hanyoyin da ɗalibanka za su iya buɗewa.",
     liveAdminOnly: "Admin ne kaɗai zai iya cire kwas ɗin da aka buga.",
     myCourses: 'Kwasa-kwasaina',
     myCoursesDesc: 'Ƙirƙiri, sarrafa, kuma buga kwasa-kwasanka.',
@@ -1075,6 +1169,7 @@ export default {
 
   admin: {
     archive: "Adana a rumbu",
+    currentOwner: 'mai kwas na yanzu',
     platformDashboard: 'Gurin aikin dandali',
     platformDesc: 'Kula da lafiya da ci gaban HamaAcademy.',
     totalUsers: 'Jimillar masu amfani',
@@ -1566,6 +1661,10 @@ export default {
   },
 
   mktg: {
+    noPlans: "Babu tsare-tsare a halin yanzu.",
+    noInstructors: "Babu malamai a halin yanzu.",
+    noPosts: "Babu rubutu a halin yanzu.",
+    openEmailApp: "Buɗe manhajar imel",
     simpleFlexible: 'Farashi mai sauki, mai sassauci',
     investFuture: 'Saka hannun jari a makomarka',
     pricingDesc: 'Fara kyauta, haɓaka lokacin da kake shirye. Kowane shiri ya ƙunshi damar shiga ƙungiyarmu da bin ci gaba.',

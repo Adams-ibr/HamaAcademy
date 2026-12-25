@@ -1,5 +1,4 @@
-import { useParams } from 'react-router-dom'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router'
 import {
   ArrowRight, BookOpen, CheckCircle2, Clock, Compass, GraduationCap, HelpCircle,
   LifeBuoy, Mail, MessageSquare, Search, ShieldCheck, Sparkles, Star, Users
@@ -10,12 +9,13 @@ import { useLearning, type Editorial } from '../lib/api/learning'
 import type { PublicInstructor, AdminCourseListResult } from '../lib/api/auth'
 import { useTranslation } from 'react-i18next'
 import { CourseCard, InstructorCard } from '../components/cards'
-import { Accordion, Avatar, Badge, Button, Rating } from '../components/ui'
-import { cn, formatPrice } from '../lib/utils'
+import { Accordion, Avatar, Badge, Button, LoadError, Loading, Rating } from '../components/ui'
+import { formatPrice } from '../lib/localFormat'
+import { cn } from '../lib/utils'
 import { Reveal } from '../lib/motion'
 
 export function Pricing() {
-  const { data, error } = useLearning<Editorial>('editorial')
+  const { data, error, request } = useLearning<Editorial>('editorial')
   const PLANS = data?.plans ?? []
   const nav = useNavigate()
   const { t } = useTranslation()
@@ -32,7 +32,7 @@ export function Pricing() {
       </section>
       <section className="container-page py-16">
         <div className="grid gap-5 lg:grid-cols-3">
-          {!PLANS.length && <p>{error || (data ? 'No plans available.' : 'Loading…')}</p>}
+          {!PLANS.length && (error ? <LoadError className="col-span-full" message={error} onRetry={() => void request()} /> : data ? <p>{t('mktg.noPlans')}</p> : <Loading />)}
           {PLANS.map((p, i) => (
             <Reveal key={p.id} delay={Math.min(i * 0.08, 0.24)}>
               <div className={cn('card relative flex h-full flex-col p-7 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift', p.highlight && 'border-brand-500 ring-1 ring-brand-500')}>
@@ -120,7 +120,7 @@ export function About() {
 }
 
 export function Instructors() {
-  const { data, error } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
+  const { data, error, request } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
   const INSTRUCTORS = data?.instructors ?? []
   const { t } = useTranslation()
   return (
@@ -136,7 +136,7 @@ export function Instructors() {
       </section>
       <section className="container-page py-14">
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {!INSTRUCTORS.length && <p>{error || (data ? 'No instructors available.' : 'Loading…')}</p>}
+          {!INSTRUCTORS.length && (error ? <LoadError className="col-span-full" message={error} onRetry={() => void request()} /> : data ? <p>{t('mktg.noInstructors')}</p> : <Loading />)}
           {INSTRUCTORS.map((i, idx) => (
             <Reveal key={i.id} delay={Math.min(idx * 0.06, 0.3)}>
               <InstructorCard instructor={i} />
@@ -152,9 +152,9 @@ export function InstructorProfile() {
   const { id } = useParams()
   const nav = useNavigate()
   const { t } = useTranslation()
-  const { data, error } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
+  const { data, error, request } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
   const catalogue = useLearning<AdminCourseListResult>(`courses?instructor=${encodeURIComponent(id ?? '')}`)
-  if (!data) return <p className="container-page py-12">{error || 'Loading…'}</p>
+  if (!data) return <div className="container-page py-12">{error ? <LoadError message={error} onRetry={() => void request()} /> : <Loading />}</div>
   const instructor = data.instructors.find((i) => i.id === id)
   if (!instructor) {
     return (
@@ -220,7 +220,7 @@ export function InstructorProfile() {
 }
 
 export function Blog() {
-  const { data, error } = useLearning<Editorial>('editorial')
+  const { data, error, request } = useLearning<Editorial>('editorial')
   const BLOG_POSTS = data?.posts ?? []
   const nav = useNavigate()
   const { t } = useTranslation()
@@ -245,7 +245,7 @@ export function Blog() {
           ))}
         </div>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-2">
-          {!list.length && <p>{error || (data ? 'No posts available.' : 'Loading…')}</p>}
+          {!list.length && (error ? <LoadError className="col-span-full" message={error} onRetry={() => void request()} /> : data ? <p>{t('mktg.noPosts')}</p> : <Loading />)}
           {list.map((p, i) => (
             <Reveal key={p.id} delay={Math.min(i * 0.06, 0.24)}>
               <button onClick={() => nav(`/blog/${p.slug}`)} className="card group flex h-full w-full flex-col overflow-hidden text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">
@@ -275,11 +275,11 @@ export function Blog() {
 
 export function BlogPost() {
   const { slug } = useParams()
-  const { data, error } = useLearning<Editorial>('editorial')
+  const { data, error, request } = useLearning<Editorial>('editorial')
   const post = data?.posts.find((p) => p.slug === slug)
   const nav = useNavigate()
   const { t } = useTranslation()
-  if (!data) return <p className="container-page py-12">{error || 'Loading…'}</p>
+  if (!data) return <div className="container-page py-12">{error ? <LoadError message={error} onRetry={() => void request()} /> : <Loading />}</div>
   if (!post) {
     return (
       <div className="container-page py-20 text-center">
@@ -382,7 +382,7 @@ export function Support() {
                 <option>{t('mktg.courseHelp')}</option><option>{t('mktg.billing')}</option><option>{t('mktg.certificates')}</option><option>{t('mktg.technicalIssue')}</option><option>{t('mktg.other')}</option>
               </select>
               <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} required rows={4} placeholder={t('mktg.howCanWeHelpShort')} className="input-base" />
-              <Button variant="primary" type="submit" className="w-full">Open email app</Button>
+              <Button variant="primary" type="submit" className="w-full">{t('mktg.openEmailApp')}</Button>
             </form>
           </div>
         </div>

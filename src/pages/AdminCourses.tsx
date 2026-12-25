@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Banknote,
@@ -9,7 +9,8 @@ import {
 import { courseApi, getStoredToken, type AdminCategory, type AdminCourse, type AdminCourseInput, type CourseLevel, type CourseStatus } from '../lib/api/auth'
 import { useApp } from '../lib/store'
 import { Badge, Button, EmptyState, Modal, Skeleton } from '../components/ui'
-import { cn, formatDuration, formatPrice } from '../lib/utils'
+import { formatDuration, formatPrice } from '../lib/localFormat'
+import { cn } from '../lib/utils'
 
 const STATUS_TABS: ('all' | CourseStatus)[] = ['all', 'pending', 'published', 'draft', 'approved', 'archived']
 const LEVELS: CourseLevel[] = ['Beginner', 'Intermediate', 'Advanced']
@@ -475,7 +476,7 @@ function CreateCourseModal({ open, onClose, busy, categories, instructors, onCre
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label-base">{t('admin.duration')} (min)</label>
+            <label className="label-base">{t('instrCourses.durationMinutes')}</label>
             <div className="relative">
               <Clock3 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input type="number" min="0" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="0" className="input-base pl-9" />
@@ -512,7 +513,7 @@ function EditCourseModal({ course, busy, categories, instructors, onClose, onSav
   // A suspended owner is not offered to other courses, but this one may keep them.
   const owners = instructors.some((i) => i.id === course.instructorId)
     ? instructors
-    : [{ id: course.instructorId, name: `${course.instructorName ?? course.instructorId} (${t('admin.currentOwner', 'current owner')})` }, ...instructors]
+    : [{ id: course.instructorId, name: `${course.instructorName ?? course.instructorId} (${t('admin.currentOwner')})` }, ...instructors]
 
   const valid = title.trim().length > 0 && categoryId !== ''
 
@@ -585,7 +586,7 @@ function EditCourseModal({ course, busy, categories, instructors, onClose, onSav
             </div>
           </div>
           <div>
-            <label className="label-base">{t('admin.duration')} (min)</label>
+            <label className="label-base">{t('instrCourses.durationMinutes')}</label>
             <div className="relative">
               <Clock3 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input type="number" min="0" value={duration} onChange={(e) => setDuration(e.target.value)} className="input-base pl-9" />

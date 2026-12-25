@@ -1,58 +1,66 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Award, Banknote, BookOpen, CheckCircle2, GraduationCap, Megaphone, ShoppingBag, TrendingUp, UserCog, Users } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../lib/store'
 import { adminApi, courseApi, getStoredToken, studentApi } from '../lib/api/auth'
-import { Avatar, Badge, ProgressBar, StatCard } from '../components/ui'
+import { Avatar, Badge, LoadError, Loading, ProgressBar, StatCard } from '../components/ui'
 import { formatAmount } from '../lib/utils'
+
+interface Stats {
+  users: number
+  students: number
+  instructors: number
+  revenue: number
+  courses: number
+  certificates: number
+  monthly: { m: string; revenue: number }[]
+}
+
+const SOURCES = {
+  payments: (token: string) => adminApi.getPayments(token).then((r) => ({ revenue: r?.netRevenue ?? 0, monthly: r?.monthly ?? [] })),
+  users: (token: string) => adminApi.listUsers(token, { page: 1, perPage: 1 }).then((r) => ({ users: r?.total ?? 0 })),
+  students: (token: string) => adminApi.listUsers(token, { page: 1, perPage: 1, role: 'student' }).then((r) => ({ students: r?.total ?? 0 })),
+  instructors: (token: string) => adminApi.listUsers(token, { page: 1, perPage: 1, role: 'instructor' }).then((r) => ({ instructors: r?.total ?? 0 })),
+  courses: (token: string) => courseApi.listCourses(token, { page: 1, perPage: 1, status: 'all' }).then((r) => ({ courses: r?.total ?? 0 })),
+  certificates: (token: string) => adminApi.listCertificates(token).then((r) => ({ certificates: r?.certificates?.length ?? 0 }))
+} satisfies Record<string, (token: string) => Promise<Partial<Stats>>>
+type Source = keyof typeof SOURCES
 
 export function AdminDashboard() {
   const { enrollments } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
-  const [stats, setStats] = useState<{
-    users: number
-    students: number
-    instructors: number
-    revenue: number
-    courses: number
-    certificates: number
-    orders: number
-    monthly: { m: string; revenue: number }[]
-  } | null>(null)
+  // Each request fills its own cards, so one failure leaves the rest of the page working.
+  const [stats, setStats] = useState<Partial<Stats>>({})
+  const [failed, setFailed] = useState<Partial<Record<Source, boolean>>>({})
+  const mounted = useRef(true)
 
-  useEffect(() => {
+  const load = useCallback((source: Source) => {
     const token = getStoredToken()
     if (!token) return
-    let cancelled = false
-    Promise.all([
-      adminApi.getPayments(token),
-      adminApi.listUsers(token, { page: 1, perPage: 1 }),
-      adminApi.listUsers(token, { page: 1, perPage: 1, role: 'student' }),
-      adminApi.listUsers(token, { page: 1, perPage: 1, role: 'instructor' }),
-      courseApi.listCourses(token, { page: 1, perPage: 1, status: 'all' }),
-      adminApi.listCertificates(token)
-    ]).then(([pay, users, students, instructors, courses, certs]) => {
-      if (cancelled) return
-      setStats({
-        users: users?.total ?? 0,
-        students: students?.total ?? 0,
-        instructors: instructors?.total ?? 0,
-        revenue: pay?.netRevenue ?? 0,
-        courses: courses?.total ?? 0,
-        certificates: certs?.certificates?.length ?? 0,
-        orders: pay?.orderCount ?? 0,
-        monthly: pay?.monthly ?? []
-      })
-    }).catch(() => {})
-    return () => { cancelled = true }
+    setFailed((f) => ({ ...f, [source]: false }))
+    SOURCES[source](token)
+      .then((part) => { if (mounted.current) setStats((s) => ({ ...s, ...part })) })
+      .catch(() => { if (mounted.current) setFailed((f) => ({ ...f, [source]: true })) })
   }, [])
+
+  useEffect(() => {
+    mounted.current = true
+    ;(Object.keys(SOURCES) as Source[]).forEach(load)
+    return () => { mounted.current = false }
+  }, [load])
+
+  const card = (source: Source, value: number | undefined, props: { label: string; sub: string; icon: ReactNode }, format = (n: number) => n.toLocaleString()) =>
+    failed[source]
+      ? <LoadError compact message={`${props.label}: ${t('common.loadFailed')}`} onRetry={() => load(source)} />
+      : <StatCard {...props} value={value === undefined ? '—' : format(value)} />
 
   const completed = (enrollments ?? []).filter((e) => e.status === 'completed').length
   const completionRate = (enrollments ?? []).length ? Math.round(completed / (enrollments ?? []).length * 100) : 0
-  const growth = useMemo(() => stats?.monthly?.map((m) => ({ month: m.m, users: Math.round(m.revenue) })) ?? [], [stats])
+  const growth = useMemo(() => stats.monthly?.map((m) => ({ month: m.m, users: Math.round(m.revenue) })) ?? [], [stats.monthly])
 
   return (
     <div className="space-y-8">
@@ -62,22 +70,22 @@ export function AdminDashboard() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label={t('admin.totalUsers')} value={(stats?.users ?? 0).toLocaleString()} sub={t('admin.registered')} icon={<Users className="h-5 w-5" />} />
-        <StatCard label={t('admin.students')} value={(stats?.students ?? 0).toLocaleString()} sub={t('admin.activeLearners')} icon={<GraduationCap className="h-5 w-5" />} />
-        <StatCard label={t('admin.instructors')} value={(stats?.instructors ?? 0).toLocaleString()} sub={t('admin.plusNewThisMonth')} icon={<UserCog className="h-5 w-5" />} />
-        <StatCard label={t('admin.revenue')} value={formatAmount(stats?.revenue ?? 0)} sub={t('admin.allTime')} icon={<Banknote className="h-5 w-5" />} />
+        {card('users', stats.users, { label: t('admin.totalUsers'), sub: t('admin.registered'), icon: <Users className="h-5 w-5" /> })}
+        {card('students', stats.students, { label: t('admin.students'), sub: t('admin.activeLearners'), icon: <GraduationCap className="h-5 w-5" /> })}
+        {card('instructors', stats.instructors, { label: t('admin.instructors'), sub: t('admin.plusNewThisMonth'), icon: <UserCog className="h-5 w-5" /> })}
+        {card('payments', stats.revenue, { label: t('admin.revenue'), sub: t('admin.allTime'), icon: <Banknote className="h-5 w-5" /> }, formatAmount)}
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label={t('admin.courses')} value={(stats?.courses ?? 0).toLocaleString()} sub={t('admin.publishedCount')} icon={<BookOpen className="h-5 w-5" />} />
+        {card('courses', stats.courses, { label: t('admin.courses'), sub: t('admin.publishedCount'), icon: <BookOpen className="h-5 w-5" /> })}
         <StatCard label={t('admin.enrollments')} value={enrollments.length.toLocaleString()} sub={t('admin.platformWide')} icon={<TrendingUp className="h-5 w-5" />} />
-        <StatCard label={t('admin.certificatesIssued')} value={(stats?.certificates ?? 0).toLocaleString()} sub={t('admin.issuedAllTime')} icon={<Award className="h-5 w-5" />} />
+        {card('certificates', stats.certificates, { label: t('admin.certificatesIssued'), sub: t('admin.issuedAllTime'), icon: <Award className="h-5 w-5" /> })}
         <StatCard label={t('admin.completionRate')} value={`${completionRate}%`} sub={t('admin.acrossAll')} icon={<CheckCircle2 className="h-5 w-5" />} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="card p-5 lg:col-span-2">
           <h2 className="mb-4 font-semibold text-ink">{t('admin.userGrowth')}</h2>
-          {growth.length === 0 ? (
+          {failed.payments ? <LoadError onRetry={() => load('payments')} /> : !stats.monthly ? <Loading /> : growth.length === 0 ? (
             <p className="py-16 text-center text-sm text-muted">{t('admin.noData')}</p>
           ) : (
             <ResponsiveContainer width="100%" height={260}>
@@ -139,22 +147,25 @@ export function AdminEnrollments() {
     pricePaid: number
   }[] | null>(null)
 
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const token = getStoredToken()
     if (!token) return
     let cancelled = false
+    setFailed(false)
     studentApi.listAdminEnrollments(token)
       .then((res) => { if (!cancelled) setRemote(res.enrollments) })
-      .catch(() => { if (!cancelled) toast(t('admin.errorGeneric'), t('admin.loadFailed'), 'error') })
+      .catch(() => { if (!cancelled) setFailed(true) })
     return () => { cancelled = true }
-  }, [t, toast])
+  }, [attempt])
 
   const rows = remote ?? []
 
   return (
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-ink">{t('admin.enrollments')}</h1>
-      {rows.length === 0 ? (
+      {failed ? <LoadError onRetry={() => setAttempt((n) => n + 1)} /> : !remote ? <Loading /> : rows.length === 0 ? (
         <div className="card p-12 text-center text-sm text-muted">{t('admin.noData')}</div>
       ) : (
         <div className="card overflow-hidden">
@@ -186,7 +197,7 @@ export function AdminEnrollments() {
                         <span className="text-xs text-muted">{en.progress}%</span>
                       </div>
                     </td>
-                    <td className="px-5 py-3"><Badge color={en.status === 'completed' ? 'success' : 'brand'}>{en.status}</Badge></td>
+                    <td className="px-5 py-3"><Badge color={en.status === 'completed' ? 'success' : 'brand'}>{t(en.status === 'completed' ? 'common.completed' : 'common.active')}</Badge></td>
                   </tr>
                 ))}
               </tbody>

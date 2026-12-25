@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, CheckCircle2, Loader2, Lock, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { CheckoutOutcome } from '../lib/checkoutOutcome'
-import { Button, Input } from '../components/ui'
-import { cn, formatAmount, formatPrice, withNext } from '../lib/utils'
+import { Button, Input, LoadError, Loading } from '../components/ui'
+import { formatPrice } from '../lib/localFormat'
+import { cn, formatAmount, withNext } from '../lib/utils'
 
 export default function Checkout() {
-  const { currentUser, cart, cartCourses, removeFromCart, checkout, verifyCheckout, logout, toast } = useApp()
+  const { currentUser, cart, cartCourses, removeFromCart, checkout, verifyCheckout, logout, toast, listsStatus, reloadLists } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -216,7 +217,9 @@ export default function Checkout() {
           <div className="card p-6 lg:sticky lg:top-20">
             <h2 className="mb-4 font-semibold text-ink">{t('checkout.orderSummary')}</h2>
             <div className="space-y-4">
-              {items.length === 0 ? (
+              {items.length === 0 && listsStatus === 'loading' ? <Loading /> : items.length === 0 && listsStatus === 'error' ? (
+                <LoadError className="border-0 p-4 shadow-none" onRetry={() => void reloadLists()} />
+              ) : items.length === 0 ? (
                 <div className="flex flex-col items-center gap-3 py-6 text-center">
                   <ShoppingBag className="h-8 w-8 text-muted" />
                   <p className="text-sm text-muted">{t('checkout.cartEmpty')}</p>
