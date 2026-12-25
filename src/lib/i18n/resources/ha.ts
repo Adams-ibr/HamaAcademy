@@ -193,7 +193,7 @@ export default {
       welcomeBody: 'Barka da zuwa HamaAcademy, {{name}}!',
       checkEmailTitle: 'Duba akwatin saƙonninka',
       checkEmailBody: 'Mun aika muku da hanyar tabbatarwa zuwa {{email}}. Danna ta don kunna asusunku — za ku iya shiga bayan an tabbatar.',
-      checkEmailHint: 'Hanyar ta ƙare cikin mintuna 30. Idan ba ku gan ta ba, duba spam ko akwatin talla.',
+      checkEmailHint: 'Hanyar ta ƙare cikin sa’o’i 24. Idan ba ku gan ta ba, duba spam ko akwatin talla.',
       backToForm: 'Koma ga rajista',
 
     },
@@ -204,7 +204,7 @@ export default {
       send: 'Aika hanyar sake saita',
       sending: 'Ana aikawa…',
       sentTitle: 'Duba akwatin saƙonka',
-      sentBody: 'Mun aika hanyar sake saita kalmar sirri zuwa {{email}}. Hanyar tana ƙarewa cikin mintuna 30.',
+      sentBody: 'Mun aika hanyar sake saita kalmar sirri zuwa {{email}}. Hanyar tana ƙarewa cikin sa’o’i 24.',
       backToLogin: 'Komawa zuwa shiga',
       failed: 'Wani abu ya ɓace.',
       sentToast: 'An aika imel ɗin sake saita',

@@ -193,7 +193,7 @@ export default {
       welcomeBody: 'Nnọọ na HamaAcademy, {{name}}!',
       checkEmailTitle: 'Lelee igbe ozi gị',
       checkEmailBody: 'Anyị ezigaala njikọ nkwenye gaa {{email}}. Pịa ya iji mee akaụntụ gị rụọ ọrụ — ị ga-enwe ike ịbanye ma ọ bụrụ na akwado ya.',
-      checkEmailHint: 'Njikọ a na-agwụ n’ime nkeji 30. Ọ bụrụ na ị hụghị ya, lelee spam ma ọ bụ folders.',
+      checkEmailHint: 'Njikọ a na-agwụ n’ime awa 24. Ọ bụrụ na ị hụghị ya, lelee spam ma ọ bụ folders.',
       backToForm: 'Laghachi na ndebanye aha',
 
     },
@@ -204,7 +204,7 @@ export default {
       send: 'Ziga njikọ ịtụgharị',
       sending: 'Na-eziga…',
       sentTitle: 'Lelee igbe ozi gị',
-      sentBody: 'Anyị zigara njikọ ịtụgharị okwuntụhie na {{email}}. Njikọ ahụ na-agwụ na nkeji 30.',
+      sentBody: 'Anyị zigara njikọ ịtụgharị okwuntụhie na {{email}}. Njikọ ahụ na-agwụ n’ime awa 24.',
       backToLogin: 'Laghachi na nbanye',
       failed: 'Ihe mere.',
       sentToast: 'Ezigara ozi ịtụgharị',

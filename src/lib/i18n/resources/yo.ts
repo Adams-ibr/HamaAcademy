@@ -193,7 +193,7 @@ export default {
       welcomeBody: 'Káàbọ̀ sí HamaAcademy, {{name}}!',
       checkEmailTitle: 'Ṣàyẹ̀wò apoti ifiranṣẹ rẹ',
       checkEmailBody: 'A ti fi ọ̀nà ìfẹ̀sí rán sí {{email}}. Tẹ ibẹ̀ láti mú àkọ́lé rẹ ṣiṣẹ́ — o lè wọlé nígbà tí a bá fẹ̀sí.',
-      checkEmailHint: 'Ọ̀nà náà tópin lẹ́yìn ìṣẹ́jú 30. Bí o kò bá rí i, ṣàyẹ̀wò ìwọ̀n àìfẹ́.',
+      checkEmailHint: 'Ọ̀nà náà tópin lẹ́yìn wákàtí 24. Bí o kò bá rí i, ṣàyẹ̀wò ìwọ̀n àìfẹ́.',
       backToForm: 'Padà sí ìforúkọsílẹ̀',
 
     },
@@ -204,7 +204,7 @@ export default {
       send: 'Rán ọ̀nà ìmúdójúi',
       sending: 'Ń rán…',
       sentTitle: 'Ṣàgbéwò àpótí ìwé rẹ',
-      sentBody: 'A ti rán ọ̀nà ìmúdójúi ọ̀rọ̀ àsìírí sí {{email}}. Ọ̀nà náà á parí ní ọgbọ̀n ìṣẹ́jú.',
+      sentBody: 'A ti rán ọ̀nà ìmúdójúi ọ̀rọ̀ àsìírí sí {{email}}. Ọ̀nà náà á parí lẹ́yìn wákàtí 24.',
       backToLogin: 'Pàdà sí ìwọlé',
       failed: 'Ohun kan ti ṣẹlẹ̀.',
       sentToast: 'A ti rán ímèèlì ìmúdójúi',

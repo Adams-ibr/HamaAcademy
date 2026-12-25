@@ -193,7 +193,7 @@ export default {
       welcomeBody: 'Welcome to HamaAcademy, {{name}}!',
       checkEmailTitle: 'Check your inbox',
       checkEmailBody: 'We\'ve sent a confirmation link to {{email}}. Click it to activate your account — you\'ll be able to log in once it\'s confirmed.',
-      checkEmailHint: 'The link expires in 30 minutes. If you don\'t see it, check your spam or promotions folder.',
+      checkEmailHint: 'The link expires in 24 hours. If you don\'t see it, check your spam or promotions folder.',
       backToForm: 'Back to registration',
 
     },
@@ -204,7 +204,7 @@ export default {
       send: 'Send reset link',
       sending: 'Sending…',
       sentTitle: 'Check your inbox',
-      sentBody: 'We sent a password reset link to {{email}}. The link expires in 30 minutes.',
+      sentBody: 'We sent a password reset link to {{email}}. The link expires in 24 hours.',
       backToLogin: 'Back to login',
       failed: 'Something went wrong.',
       sentToast: 'Reset email sent',
