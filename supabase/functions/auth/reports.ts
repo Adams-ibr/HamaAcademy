@@ -1,6 +1,6 @@
 import { requireAdmin } from './identity.ts'
 import { selectAll } from './paging.ts'
-import { instructorPayouts, revenueTotals } from './payment-rules.ts'
+import { instructorPayouts, netTotal, revenueTotals } from './payment-rules.ts'
 import { errorResponse, json, relation } from './runtime.ts'
 
 // ---------------------------------------------------------------------------
@@ -32,7 +32,7 @@ export async function handleAdminReports(req: Request): Promise<Response> {
   const [profilesRes, coursesRes, ordersRes, certsRes, assessmentsRes, attemptsRes] = await Promise.all([
     selectAll<{ id: string; role: string; is_active: boolean; joined_at: string }>('profiles', 'id, role, is_active, joined_at'),
     selectAll<{ id: string; title: string; status: string; rating: number; review_count: number; student_count: number }>('courses', 'id, title, status, rating, review_count, student_count'),
-    selectAll<{ id: string; total: number; status: string; created_at: string; order_items: { price: number; share_percent: number | null }[] }>('orders', 'id, total, status, created_at, order_items(price, share_percent)'),
+    selectAll<{ id: string; total: number; status: string; created_at: string; refunds_processed: Record<string, number>; order_items: { price: number; share_percent: number | null }[] }>('orders', 'id, total, status, created_at, refunds_processed, order_items(price, share_percent)'),
     selectAll<{ id: string; issued_at: string }>('certificates', 'id, issued_at'),
     selectAll<{ id: string }>('assessments', 'id'),
     selectAll<{ id: string; score: number; passed: boolean; attempted_at: string }>('assessment_attempts', 'id, score, passed, attempted_at')
@@ -111,7 +111,7 @@ export async function handleAdminAnalytics(req: Request): Promise<Response> {
   const [usersRes, enrRes, ordersRes, coursesRes, certsRes] = await Promise.all([
     selectAll<{ id: string; joined_at: string }>('profiles', 'id, joined_at'),
     selectAll<{ id: string; status: string; enrolled_at: string }>('enrollments', 'id, status, enrolled_at'),
-    selectAll<{ id: string; total: number; status: string; created_at: string }>('orders', 'id, total, status, created_at'),
+    selectAll<{ id: string; total: number; status: string; created_at: string; refunds_processed: Record<string, number> }>('orders', 'id, total, status, created_at, refunds_processed'),
     selectAll<{
       id: string; status: string; category_id: string; student_count: number
       categories: { id: string; name: string } | { id: string; name: string }[] | null
@@ -148,7 +148,7 @@ export async function handleAdminAnalytics(req: Request): Promise<Response> {
   for (const o of orders) {
     if (o.status !== 'completed') continue
     const i = bucketIndex(new Date(o.created_at), revBuckets)
-    if (i >= 0) revBuckets[i].revenue = (revBuckets[i].revenue ?? 0) + (Number(o.total) || 0)
+    if (i >= 0) revBuckets[i].revenue = (revBuckets[i].revenue ?? 0) + netTotal(o)
   }
 
   const certBuckets = monthlyBuckets(6)

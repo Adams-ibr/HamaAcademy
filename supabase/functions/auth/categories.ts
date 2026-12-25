@@ -1,6 +1,7 @@
 import { requireAdmin } from './identity.ts'
 import { corsHeaders, errorResponse, json, readBody, supabase } from './runtime.ts'
-import { slugify } from './courses.ts'
+import { slugFor, slugify } from './courses.ts'
+import { pathId } from './users.ts'
 
 interface CategoryRow {
   id: string
@@ -45,8 +46,7 @@ export async function handleAdminCreateCategory(req: Request): Promise<Response>
 
   if (typeof name !== 'string' || !name.trim()) return errorResponse(422, 'Category name is required.')
 
-  const baseSlug = slugify(body.slug as string) || slugify(name)
-  if (!baseSlug) return errorResponse(422, 'A valid slug is required.')
+  const baseSlug = slugFor('category', body.slug, name)
   let slug = baseSlug
   const { count } = await supabase.from('categories').select('id', { count: 'exact', head: true }).eq('slug', slug)
   if ((count ?? 0) > 0) slug = `${baseSlug}-${Date.now().toString(36)}`
@@ -71,9 +71,8 @@ export async function handleAdminUpdateCategory(req: Request): Promise<Response>
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').pop() ?? ''
-  if (!id) return errorResponse(422, 'Category id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'Category not found.')
 
   const { data: existing } = await supabase.from('categories').select('id').eq('id', id).single()
   if (!existing) return errorResponse(404, 'Category not found.')
@@ -112,9 +111,8 @@ export async function handleAdminDeleteCategory(req: Request): Promise<Response>
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').pop() ?? ''
-  if (!id) return errorResponse(422, 'Category id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'Category not found.')
 
   const { data: existing } = await supabase.from('categories').select('id').eq('id', id).single()
   if (!existing) return errorResponse(404, 'Category not found.')

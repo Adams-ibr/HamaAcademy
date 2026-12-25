@@ -2,6 +2,7 @@ import { requireAdmin, requireUser } from './identity.ts'
 import { errorResponse, json, readBody, relation, supabase } from './runtime.ts'
 import { type QuestionRow } from './courses.ts'
 import { correctAnswer } from './rules.ts'
+import { pathId } from './users.ts'
 
 export async function handleAdminAssessmentAttempts(req: Request): Promise<Response> {
   const guard = await requireAdmin(req)
@@ -101,9 +102,8 @@ export async function handleGetAssessment(req: Request): Promise<Response> {
   const guard = await requireUser(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').filter(Boolean).at(-1) ?? ''
-  if (!id) return errorResponse(422, 'Assessment id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'Assessment not found.')
 
   const { data: assessment, error } = await supabase
     .from('assessments')
@@ -162,9 +162,8 @@ export async function handleSubmitAssessment(req: Request): Promise<Response> {
   const guard = await requireUser(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').filter(Boolean).at(-2) ?? ''
-  if (!id) return errorResponse(422, 'Assessment id is required.')
+  const id = pathId(req, -2)
+  if (!id) return errorResponse(404, 'Assessment not found.')
 
   const { data: assessment } = await supabase
     .from('assessments')

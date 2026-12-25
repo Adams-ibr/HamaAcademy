@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EARLIER, LATER, openDatabase } from './database.mjs'
-import { alreadyRefunded, paymentOutcome, resolvePending, revenueTotals, unknownTransaction } from '../supabase/functions/auth/payment-rules.ts'
+import { alreadyRefunded, paymentOutcome, netTotal, resolvePending, revenueTotals, unknownTransaction } from '../supabase/functions/auth/payment-rules.ts'
 
 test('a payment still processing is neither declined nor accepted', () => {
   for (const status of ['ongoing', 'pending', 'processing', 'queued', 'something-new', undefined]) {
@@ -40,6 +40,15 @@ test('net revenue subtracts refunds once', () => {
   assert.deepEqual(revenueTotals([{ total: '100.00', status: 'completed' }, { total: 40, status: 'refunded' },
     { total: 5, status: 'pending' }, { total: 5, status: 'failed' }]),
   { gross: 140, net: 100, refunds: 40, completed: 1, refunded: 1 })
+})
+
+test('partial refunds of completed orders are subtracted from net revenue', () => {
+  const order = (total, status, ...kobo) => ({ total, status, refunds_processed: Object.fromEntries(kobo.map((k, i) => [i, k])) })
+  assert.deepEqual(revenueTotals([order('100.00', 'completed', 1010, 2020), order(0.3, 'completed', 10), order(50, 'refunded', 2000), order(9, 'pending', 100)]),
+    { gross: 150.3, net: 69.9, refunds: 80.4, completed: 2, refunded: 1 })
+  // Completed although refunds reached the total: an admin recorded that the money was not returned.
+  assert.equal(netTotal(order(100, 'completed', 10000)), 100)
+  assert.equal(netTotal({ total: 5, status: 'completed' }), 5)
 })
 
 test('orders, fulfillment and refunds', async t => {

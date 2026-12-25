@@ -1,6 +1,10 @@
 import { mapCourse, mapEnrollment, type CourseRow, type EnrollmentRow } from './courses.ts'
 import { errorResponse, json, readBody, supabase } from './runtime.ts'
 import { requireAdmin, requireUser } from './identity.ts'
+import { pathId, uuid } from './users.ts'
+
+const CANNOT_ENROLL = 'Cannot enroll directly. Check enrollment or use checkout for paid courses.'
+const CANNOT_RECORD = 'Could not record progress. Check enrollment and lesson.'
 
 // ---------------------------------------------------------------------------
 // Enrollment / learning handlers
@@ -38,13 +42,15 @@ export async function handleEnroll(req: Request): Promise<Response> {
   const guard = await requireUser(req)
   if (guard instanceof Response) return guard
 
-  const { courseId } = await readBody(req)
-  if (typeof courseId !== 'string') return errorResponse(422, 'Course id is required.')
+  const { courseId: requestedId } = await readBody(req)
+  if (typeof requestedId !== 'string') return errorResponse(422, 'Course id is required.')
+  const courseId = uuid(requestedId)
+  if (!courseId) return errorResponse(409, CANNOT_ENROLL) // As for an unknown course.
   // No payment reference: the database permits only a zero-priced order.
   const { error } = await supabase.rpc('start_order', {
     p_user: guard.profile.id, p_courses: [courseId], p_reference: null
   })
-  if (error) return errorResponse(409, 'Cannot enroll directly. Check enrollment or use checkout for paid courses.')
+  if (error) return errorResponse(409, CANNOT_ENROLL)
   const { data } = await supabase.from('enrollments').select('*').eq('course_id', courseId)
     .eq('user_id', guard.profile.id).single().throwOnError()
   const [course] = await loadEnrollmentCourses([data])
@@ -54,15 +60,16 @@ export async function handleEnroll(req: Request): Promise<Response> {
 export async function handleUpdateEnrollment(req: Request) {
   const guard = await requireUser(req)
   if (guard instanceof Response) return guard
-  const courseId = new URL(req.url).pathname.split('/').filter(Boolean).at(-1)
+  const courseId = pathId(req)
   const { completedLessons = [], currentLessonId = null } = await readBody(req)
   if (!Array.isArray(completedLessons) || !completedLessons.every(v => typeof v === 'string')) {
     return errorResponse(422, 'Invalid lesson list.')
   }
+  if (!courseId || (currentLessonId !== null && !uuid(currentLessonId))) return errorResponse(422, CANNOT_RECORD)
   const { data, error } = await supabase.rpc('record_progress', {
     p_user: guard.profile.id, p_course: courseId, p_done: completedLessons, p_current: currentLessonId
   })
-  if (error || !data) return errorResponse(422, 'Could not record progress. Check enrollment and lesson.')
+  if (error || !data) return errorResponse(422, CANNOT_RECORD)
   const [course] = await loadEnrollmentCourses([data])
   return json({ enrollment: mapEnrollment(data, course) })
 }
@@ -118,7 +125,7 @@ export async function handleVerifyCertificate(req: Request): Promise<Response> {
   data = byCode as CertificateDetails | null
   error = codeError
 
-  if (!data && !error && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idOrCode)) {
+  if (!data && !error && uuid(idOrCode)) {
     const { data: byId, error: idError } = await supabase
       .from('certificates')
       .select(select)
