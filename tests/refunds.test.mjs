@@ -172,17 +172,25 @@ test('refund events', async t => {
     assert.equal((await owned(user)).length, 1)
   })
 
-  await t.test('a failure reported after the refund settled is flagged, but cannot undo what Paystack settled', async () => {
+  await t.test('a failure reported after the refund settled is flagged, and an admin can give access back only then, with an override', async () => {
     for (const reference of ['F', null, 'P']) {
       const [user, order] = await bought(await course())
       await event(order, 'processed', 'P')
       assert.equal(await event(order, 'failed', reference), 'failed_after_processed')
       const row = await load(order)
       assert.deepEqual([row.status, row.refund_status, row.refund_alert, needsAttention(row)], ['refunded', 'processed', 'failed_after_processed', true])
-      for (const override of [false, true]) await assert.rejects(resolve(order, 'failed', 'x', 'processed', override), { code: 'PT409', detail: 'REFUND_SETTLED' })
+      await assert.rejects(resolve(order, 'failed', 'x', 'processed'), { code: 'PT409', detail: 'REFUND_SETTLED' })
       assert.equal(await resolve(order, 'dismissed'), 'processed')
       assert.deepEqual([await state(order), await owned(user), needsAttention(await load(order))], [['refunded', 'processed'], [], false])
+      await assert.rejects(resolve(order, 'failed', 'x', 'processed', true), { detail: 'REFUND_SETTLED' }, 'no longer flagged')
     }
+    const [buyer, returned] = await bought(await course())
+    await event(returned, 'processed', 'P')
+    await assert.rejects(resolve(returned, 'failed', 'x', 'processed', true), { detail: 'REFUND_SETTLED' }, 'no failure reported')
+    await event(returned, 'failed', 'F')
+    await assert.rejects(resolve(returned, 'failed', ' ', 'processed', true), /required/)
+    assert.equal(await resolve(returned, 'failed', 'x', 'processed', true), 'failed')
+    assert.deepEqual([await state(returned), (await owned(buyer)).length, needsAttention(await load(returned))], [['completed', 'failed'], 1, false])
     // Settled by an admin only: a later failure is new evidence.
     const [user, order] = await bought(await course())
     await request(order)

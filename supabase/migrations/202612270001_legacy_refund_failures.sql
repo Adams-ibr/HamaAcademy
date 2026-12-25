@@ -6,7 +6,8 @@ begin;
 -- And access that is given back always belongs to the order that pays for it.
 --
 -- An admin's decision also applies only to the refund the admin was looking at, and
--- cannot contradict money that Paystack reported as returned.
+-- cannot contradict money that Paystack reported as returned, unless Paystack has
+-- since reported that refund as failed.
 --
 -- Safe to run again. If 202612260001 is ever run again, run this file after it:
 -- that one installs the earlier versions of three functions.
@@ -150,8 +151,8 @@ end $$;
 -- An admin's decision, after checking Paystack: 'processed' (the money is back;
 -- access ends), 'failed' (it is not; access returns) or 'dismissed' (seen; nothing
 -- changes). p_expected is the refund_status the admin saw, 'none' for no status, or
--- NULL to skip that check. p_override allows reversing an earlier decision, but never
--- a full refund that Paystack reported. PT409 reaches the client as HTTP 409, with a
+-- NULL to skip that check. p_override allows reversing an earlier decision, or
+-- a full refund that Paystack reported as processed and later as failed. PT409 reaches the client as HTTP 409, with a
 -- code for it in DETAIL. Returns the refund status.
 create or replace function public.settle_refund(p_order uuid,p_actor uuid,p_outcome text,p_note text,p_expected text,p_override boolean)
 returns text language plpgsql set search_path = public, pg_temp as $$
@@ -173,7 +174,8 @@ begin
     raise exception 'This refund is still open. Record whether it was processed or failed.' using errcode='PT409';
   end if;
   select coalesce(sum(value::bigint),0) into returned from jsonb_each_text(o.refunds_processed);
-  if p_outcome='failed' and o.refund_status='processed' and returned>=o.total*100 then
+  if p_outcome='failed' and o.refund_status='processed' and returned>=o.total*100
+    and not (coalesce(p_override,false) and o.refund_alert is not distinct from 'failed_after_processed') then
     raise exception 'Paystack reported this refund as processed, so it cannot be recorded as failed.' using errcode='PT409',detail='REFUND_SETTLED';
   end if;
   -- An event that changed something since then clears attention_resolved_at.
@@ -189,7 +191,7 @@ begin
     update orders set refund_status='processed',refund_status_at=now(),refund_failed_reason=null where id=o.id;
   elsif p_outcome='failed' then
     if o.status='refunded' then
-      update orders set refund_status='pending' where id=o.id; -- Even if an admin had settled it.
+      update orders set refund_status='pending' where id=o.id; -- Even if it was settled.
       perform restore_refunded_order(o.id);
     end if;
     -- The reason described the open refund; the note now says what happened.

@@ -347,12 +347,12 @@ For what the events do not settle. Check the payment in Paystack's dashboard fir
 | `outcome` | Required; see below |
 | `note` | Required, up to 1000 characters. Kept in `refundNotes` |
 | `expectedStatus` | Required. The order's `refundStatus` as you saw it, or `null` if it had none |
-| `override` | Optional. `true` reverses an earlier admin decision |
+| `override` | Optional. `true` reverses an earlier admin decision, or a settled refund that Paystack later reported as failed |
 
 | `outcome` | Effect |
 | --- | --- |
 | `processed` | The money was returned. The order becomes `refunded` and its access is removed |
-| `failed` | It was not returned. A refunded order becomes `completed` and its access is given back. Never possible once Paystack's events reported the full amount as returned |
+| `failed` | It was not returned. A refunded order becomes `completed` and its access is given back. If Paystack's events reported the full amount as returned, this needs `override: true` and a `refundAlert` of `failed_after_processed`, which dismissing removes |
 | `dismissed` | Seen. Only clears the flag |
 
 | Status | Meaning |
@@ -360,7 +360,7 @@ For what the events do not settle. Check the payment in Paystack's dashboard fir
 | `200` | `{ order }` with `id`, `status`, `refundStatus`, `needsAttention` and `refundNotes` |
 | `404` | No such order |
 | `409` with `REFUND_STATE_CHANGED` | `refundStatus` is no longer `expectedStatus`. Load the order again |
-| `409` with `REFUND_SETTLED` | `failed` was sent, but Paystack reported the full amount as returned. `override` does not change this |
+| `409` with `REFUND_SETTLED` | `failed` was sent, but Paystack reported the full amount as returned. `override: true` is accepted only while `refundAlert` is `failed_after_processed` |
 | `409` with `REFUND_ALREADY_RESOLVED` | An admin already recorded the opposite outcome, and nothing has changed since. Send `override: true` to reverse it |
 | `409` | The order has no refund or dispute, or `dismissed` was sent while the refund is `pending` or `needs_attention` |
 | `422` | `outcome` or `note` is invalid, or `expectedStatus` is missing |
@@ -390,7 +390,7 @@ A decision clears the order's flags until the next event that changes something.
 
 ### Revenue and payouts
 
-Gross revenue is everything collected, including orders refunded since. Refunds are the totals of `refunded` orders plus the `refundedAmount` of `completed` ones, and net is gross minus refunds. A `completed` order whose `refundedAmount` reaches its total counts in full: an admin recorded that the money was not returned, which was possible before migration `202612270001`. `/admin/payments` calls them `grossRevenue`, `netRevenue` and `refunds`; `/admin/reports` and `/admin/analytics` use `revenue.gross`, `revenue.net` and `revenue.refunds`. Monthly figures and `byMethod` count completed orders only, after partial refunds.
+Gross revenue is everything collected, including orders refunded since. Refunds are the totals of `refunded` orders plus the `refundedAmount` of `completed` ones, and net is gross minus refunds. A `completed` order whose `refundedAmount` reaches its total counts in full: an admin recorded that the money was not returned. `/admin/payments` calls them `grossRevenue`, `netRevenue` and `refunds`; `/admin/reports` and `/admin/analytics` use `revenue.gross`, `revenue.net` and `revenue.refunds`. Monthly figures and `byMethod` count completed orders only, after partial refunds.
 
 Instructor payouts are the sum, over the items of completed orders, of the price times the share stored with that sale. Partial refunds are not subtracted, because nothing records which item they were for. Changing the `instructorShare` setting affects new orders only. They are `instructorPayouts` in `/admin/payments` and `revenue.payouts` in `/admin/reports`. `instructorShare` in `/admin/payments` is the current setting, not the rate behind the payouts.
 

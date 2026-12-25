@@ -622,6 +622,10 @@ test('admins settle a stuck refund by hand', async () => {
     const r = await resolve({ ...failed, expectedStatus, override: true }, admin, settled.id)
     equal([r.status, r.body.code, (await orderRow(settled.id)).status, await opens(other, id)], [409, code, 'refunded', 403], code)
   }
+  await webhook('refund.failed', refundData(settled, { refund_reference: 'late' }))
+  const late = { ...failed, expectedStatus: 'processed' }
+  equal((await resolve(late, admin, settled.id)).body.code, 'REFUND_SETTLED', 'failed later, no override')
+  equal([(await resolve({ ...late, override: true }, admin, settled.id)).status, (await orderRow(settled.id)).status, await opens(other, id)], [200, 'completed', 200], 'failed later')
 })
 
 test('registration, sign-in and checkout limits are independent', async () => {

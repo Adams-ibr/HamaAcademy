@@ -58,7 +58,7 @@ test('any open refund can be settled by hand, with a note and a confirmation', a
   const [refunded, failed, dismiss, refund] = ['markRefunded', 'markRefundFailed', 'dismissFlag', 'refund'].map(key => i18n.t(`admin2.${key}`))
   const labels = id => [...row(id).querySelectorAll('button')].map(b => b.textContent)
   for (const id of ['fresh', 'overdue', 'details', 'seen', 'alert']) assert.deepEqual(labels(id), [refunded, failed], id)
-  assert.deepEqual(['dashboard', 'partial', 'returned', 'settled', 'plain'].map(labels), [[refund, refunded, failed], [refund, dismiss], [dismiss], [], [refund]])
+  assert.deepEqual(['dashboard', 'partial', 'returned', 'settled', 'plain'].map(labels), [[refund, refunded, failed], [refund, dismiss], [failed, dismiss], [], [refund]])
   assert.match(row('details').textContent, /Why it needs review/)
 
   let note, agreed, asked = []
@@ -81,6 +81,10 @@ test('any open refund can be settled by hand, with a note and a confirmation', a
   assert.deepEqual(disabled('fresh'), [false, false])
   await click('dashboard', failed)
   assert.deepEqual(sent, [['fresh/refund/resolve', { outcome: 'processed', note: 'Seen', expectedStatus: 'pending' }], ['dashboard/refund/resolve', { outcome: 'failed', note: 'Seen', expectedStatus: 'pending' }]])
+
+  await click('returned', failed)
+  assert.deepEqual(sent.at(-1), ['returned/refund/resolve', { outcome: 'failed', note: 'Seen', expectedStatus: 'processed', override: true }])
+  assert.deepEqual(asked.map(text => text.includes(i18n.t('admin2.notReturnedConfirm'))), [false, false, false, true])
 
   answer = () => Response.json({ error: 'server text', code: 'REFUND_STATE_CHANGED' }, { status: 409 })
   const before409 = loads

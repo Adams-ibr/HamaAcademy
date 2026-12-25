@@ -135,14 +135,14 @@ export function AdminOrders() {
     })
   }
 
-  const resolve = async ({ id, refundStatus }: { id: string; refundStatus?: string }, outcome: 'processed' | 'failed' | 'dismissed', label: string) => {
+  const resolve = async ({ id, refundStatus }: { id: string; refundStatus?: string }, outcome: 'processed' | 'failed' | 'dismissed', label: string, override = false) => {
     const note = window.prompt(t('admin2.resolvePrompt', { action: label }))?.trim()
     const token = getStoredToken()
     if (!note || !token) return
-    if (outcome !== 'dismissed' && !window.confirm(`${label}\n\n${note}`)) return
+    if (outcome !== 'dismissed' && !window.confirm([label, override && t('admin2.notReturnedConfirm'), note].filter(Boolean).join('\n\n'))) return
     await whileBusy(id, async () => {
       try {
-        await apiFetch(`/api/auth/admin/orders/${id}/refund/resolve`, { method: 'POST', token, body: { outcome, note, expectedStatus: refundStatus ?? null } })
+        await apiFetch(`/api/auth/admin/orders/${id}/refund/resolve`, { method: 'POST', token, body: { outcome, note, expectedStatus: refundStatus ?? null, ...(override && { override }) } })
         toast(t('admin2.resolveSaved'), id, 'info')
         await load()
       } catch (err) {
@@ -153,7 +153,8 @@ export function AdminOrders() {
     })
   }
 
-  // Paystack reported the full amount as returned: the server refuses "failed".
+  // Paystack reported the full amount as returned. The server then accepts "failed" only
+  // with an override, and only while a later failure is flagged.
   const settled = (o: { refundStatus?: string; refundedAmount?: number; total: number }) => o.refundStatus === 'processed' && (o.refundedAmount ?? 0) >= o.total
 
   const statusColor = (s: string) => s === 'completed' ? 'success' : s === 'pending' ? 'warning' : s === 'refunded' ? 'brand' : 'danger'
@@ -195,7 +196,7 @@ export function AdminOrders() {
                     )}
                     {o.refundStatus === 'pending' && <div className="mt-1.5"><Badge color={o.refundOverdue ? 'danger' : 'warning'}>{t(o.refundOverdue ? 'admin2.refundOverdue' : 'admin2.refundPending')}</Badge></div>}
                     {o.refundStatus === 'failed' && <div className="mt-1.5"><Badge color="danger">{t(o.refundAccessRestored ? 'admin2.refundFailedRestored' : 'admin2.refundFailed')}</Badge></div>}
-                    {!!o.refundedAmount && o.status === 'completed' && <p className="mt-1 text-xs text-muted">{t('admin2.partlyRefunded', { amount: formatAmount(o.refundedAmount) })}</p>}
+                    {!!o.refundedAmount && o.refundedAmount < o.total && o.status === 'completed' && <p className="mt-1 text-xs text-muted">{t('admin2.partlyRefunded', { amount: formatAmount(o.refundedAmount) })}</p>}
                     {o.needsAttention && !o.refundOverdue && (o.refundStatus !== 'failed' || o.refundAlert) && <div className="mt-1.5"><Badge color="danger">{t('admin2.checkPaystack')}</Badge></div>}
                     {o.refundStatus === 'needs_attention' && o.refundFailedReason && <p className="mt-1 text-xs text-muted">{o.refundFailedReason}</p>}
                   </td>
@@ -210,9 +211,12 @@ export function AdminOrders() {
                         <button disabled={busy.includes(o.id)} onClick={() => resolve(o, 'processed', t('admin2.markRefunded'))} className="disabled:opacity-50 mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefunded')}</button>
                         <button disabled={busy.includes(o.id)} onClick={() => resolve(o, 'failed', t('admin2.markRefundFailed'))} className="disabled:opacity-50 mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefundFailed')}</button>
                       </>
-                    ) : o.needsAttention && (
+                    ) : o.needsAttention && (<>
+                      {settled(o) && o.refundAlert === 'failed_after_processed' && (
+                        <button disabled={busy.includes(o.id)} onClick={() => resolve(o, 'failed', t('admin2.markRefundFailed'), true)} className="disabled:opacity-50 mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefundFailed')}</button>
+                      )}
                       <button disabled={busy.includes(o.id)} onClick={() => resolve(o, 'dismissed', t('admin2.dismissFlag'))} className="disabled:opacity-50 mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.dismissFlag')}</button>
-                    )}
+                    </>)}
                   </td>
                 </tr>
               ))}
