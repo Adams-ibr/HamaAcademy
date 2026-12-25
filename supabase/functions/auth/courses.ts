@@ -275,7 +275,9 @@ export async function handleAdminDeleteCourse(req: Request): Promise<Response> {
 
   const { error } = await supabase.from('courses').delete().eq('id', id)
   if (error) {
-    if (/foreign key constraint/i.test(error.message)) return errorResponse(409, 'This course has paid orders and cannot be deleted.')
+    if (/assessment_attempts/i.test(error.message)) return errorResponse(409, 'Learners have attempted this course\'s assessments, so it cannot be deleted. Archive it instead.')
+    if (/order_items/i.test(error.message)) return errorResponse(409, 'This course has orders, which may include free enrollments, so it cannot be deleted. Archive it instead.')
+    if (/foreign key constraint/i.test(error.message)) return errorResponse(409, 'Other records depend on this course, so it cannot be deleted. Archive it instead.')
     return errorResponse(500, 'Failed to delete course: ' + error.message)
   }
 
@@ -377,8 +379,8 @@ async function loadCourseContent(id: string, audience: 'author' | 'student' | 'p
     supabase.from('course_sections').select('*').eq('course_id', id).order('position'),
     supabase.from('course_objectives').select('*').eq('course_id', id).order('position'),
     supabase.from('course_requirements').select('*').eq('course_id', id).order('position'),
-    supabase.from('course_faqs').select('*').eq('course_id', id),
-    audience === 'author' ? supabase.from('assessments').select('*').eq('course_id', id) : { data: [], error: null }
+    supabase.from('course_faqs').select('*').eq('course_id', id).order('position').order('id'),
+    audience === 'author' ? supabase.from('assessments').select('*').eq('course_id', id).order('position').order('id') : { data: [], error: null }
   ])
 
   if ([sections, objectives, requirements, faqs, assessments].some(r => r.error)) throw new Error('Incomplete course')
@@ -396,6 +398,9 @@ async function loadCourseContent(id: string, audience: 'author' | 'student' | 'p
   return {
     course: {
       ...mapCourse(course as CourseRow),
+      // The course row is read before its parts, so a save in between makes this
+      // revision too old (refused later), never too new.
+      ...(audience === 'author' ? { revision: course.content_revision as number } : {}),
       objectives: (objectives.data ?? []).map((o: ObjectiveRow) => o.text),
       requirements: (requirements.data ?? []).map((r: RequirementRow) => r.text),
       sections: sectionRows.map((s) => ({
@@ -584,12 +589,20 @@ async function saveCourseContent(req: Request, guard: { profile: { id: string; r
   const sections = body.sections as { lessons: { duration: number }[] }[]
   if (sections.some(s => !Array.isArray(s?.lessons))) return errorResponse(422, 'Invalid section.')
   patch.duration = sections.flatMap(s => s.lessons).reduce((sum, l) => sum + Number(l.duration), 0)
+  // Optional so older clients keep working; save_curriculum compares it.
+  const revision = body.revision ?? undefined
+  if (revision !== undefined && !Number.isInteger(revision)) return errorResponse(422, 'Invalid course revision.')
   const { error } = await supabase.rpc('save_curriculum', {
     p_id: id, p_actor: guard.profile.id, p_patch: patch, p_body: body
   })
-  if (error?.code === '23503') return errorResponse(409, 'Check course references. Assessments with attempts cannot be deleted.')
+  if (error?.code === 'PT409') return json({ error: 'This course was changed elsewhere. Reload it before saving.', code: 'stale_course' }, 409)
+  // 422, not 409: the editor reads 409 as a stale draft.
+  if (error?.code === '23503') return errorResponse(422, 'Check course references. Assessments with attempts cannot be deleted.')
   if (error) return errorResponse(422, 'Could not save course. Check content and pricing.')
   const content = await loadCourseContent(id, 'author')
+  // Report the revision this save produced (always the next one), not one that
+  // includes someone else's save made since: that must still be refused later.
+  if (content && revision !== undefined) content.course.revision = Number(revision) + 1
   return json(content)
 }
 
