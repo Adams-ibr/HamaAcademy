@@ -255,7 +255,8 @@ export async function handleCheckoutVerify(req: Request) {
 // One line for each change that an admin may have to act on.
 function logEvent(kind: 'refund' | 'dispute', event: { p_reference: string; p_refund_reference?: string | null; p_resolution?: string | null },
   result: { orderId: string; userId: string; outcome: string } | null) {
-  if (!result || ['ignored', 'pending', 'processed', 'revoked'].includes(result.outcome)) return
+  if (!result) return console.error(JSON.stringify({ event: `${kind}_unknown_payment`, reference: event.p_reference }))
+  if (['ignored', 'pending', 'processed', 'revoked'].includes(result.outcome)) return
   const { orderId, userId, outcome } = result
   console.error(JSON.stringify({
     event: kind === 'dispute' ? `dispute_${outcome}` : outcome === 'restored' || outcome === 'failed' ? 'refund_failed' : `refund_${outcome}`,

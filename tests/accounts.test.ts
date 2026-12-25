@@ -488,7 +488,7 @@ test('refunds and disputes that start at Paystack reach the order', async () => 
   equal([(await find(c)).disputeStatus, (await find(c)).needsAttention, (await find(b)).needsAttention], ['open', true, true], 'flagged')
   await webhook('charge.dispute.resolve', { ...claim, resolution: 'declined' })
   equal([(await find(c)).needsAttention, await opens(disputed, id)], [false, 200], 'won')
-  equal(await webhook('refund.processed', refundData({ payment_reference: 'other', total: 1 })), { status: 200, lines: [] }, 'unknown payment')
+  equal(await webhook('refund.processed', refundData({ payment_reference: 'other', total: 1 })), { status: 200, lines: ['{"event":"refund_unknown_payment","reference":"other"}'] }, 'unknown payment')
 })
 
 test('the webhook completes a superseded order and flags a double payment', async () => {

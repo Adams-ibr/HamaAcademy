@@ -124,38 +124,40 @@ begin
   if o.refund_status='processed' then raise exception 'Order has been refunded'; end if;
   perform 1 from courses where id in (select course_id from order_items where order_id=o.id)
     order by id for no key update;
-  for item in select course_id,price from order_items where order_id=o.id order by course_id loop
+  -- One statement for all courses: the counter triggers then lock instructors in
+  -- order. A buyer who enrolled again meanwhile keeps that enrollment.
+  insert into enrollments(id,user_id,course_id,price_paid,order_id,enrolled_at)
+    select coalesce((select r.id from revoked_enrollments r where r.user_id=o.user_id and r.course_id=i.course_id
+        order by r.revoked_at desc,r.id limit 1),gen_random_uuid()),o.user_id,i.course_id,i.price,o.id,now()
+      from order_items i where i.order_id=o.id order by i.course_id
+    on conflict(user_id,course_id) do nothing;
+  for item in select course_id from order_items where order_id=o.id order by course_id loop
     -- Any archived row for the course, not only this order's: another order may
     -- have taken the enrollment over and been refunded since.
     with gone as (delete from revoked_enrollments where user_id=o.user_id and course_id=item.course_id returning *)
-    select (array_agg(id order by revoked_at desc,id))[1] as id,min(enrolled_at) as enrolled_at,
+    select count(*) as found,min(enrolled_at) as enrolled_at,
         bool_or(status='completed') as completed,max(progress) filter(where status='completed') as progress,
         array(select distinct x from gone g,unnest(g.completed_lessons) x) as lessons,
         (array_agg(current_lesson_id order by revoked_at desc,id))[1] as current_lesson
       into saved from gone;
-    -- The buyer may have enrolled again meanwhile. Then that enrollment stays.
-    insert into enrollments(id,user_id,course_id,price_paid,order_id,enrolled_at)
-      values(coalesce(saved.id,gen_random_uuid()),o.user_id,item.course_id,item.price,o.id,coalesce(saved.enrolled_at,now()))
-      on conflict(user_id,course_id) do nothing;
-    if saved.id is not null then
-      -- The course may have been edited meanwhile: same rules as save_curriculum.
-      select coalesce(array_agg(l.id::text),'{}') into valid
-        from lessons l join course_sections s on s.id=l.section_id where s.course_id=item.course_id;
-      select id into cert from certificates where user_id=o.user_id and course_id=item.course_id;
-      update enrollments e set enrolled_at=least(e.enrolled_at,saved.enrolled_at),completed_lessons=r.done,
-        progress=case when saved.completed or e.status='completed'
-          then greatest(saved.progress,case when e.status='completed' then e.progress end)
-          else coalesce(100*cardinality(r.done)/nullif(cardinality(valid),0),0) end,
-        status=(case when saved.completed or e.status='completed'
-            or cardinality(r.done)>0 and cardinality(r.done)=cardinality(valid)
-          then 'completed' else 'active' end)::enrollment_status,
-        current_lesson_id=coalesce(e.current_lesson_id,
-          case when saved.current_lesson::text=any(valid) then saved.current_lesson end),
-        certificate_id=cert,certificate_issued=cert is not null
-        from (select array(select distinct x from enrollments n,unnest(n.completed_lessons||saved.lessons) x
-          where n.user_id=o.user_id and n.course_id=item.course_id and x=any(valid)) as done) r
-        where e.user_id=o.user_id and e.course_id=item.course_id;
-    end if;
+    continue when saved.found=0;
+    -- The course may have been edited meanwhile: same rules as save_curriculum.
+    select coalesce(array_agg(l.id::text),'{}') into valid
+      from lessons l join course_sections s on s.id=l.section_id where s.course_id=item.course_id;
+    select id into cert from certificates where user_id=o.user_id and course_id=item.course_id;
+    update enrollments e set enrolled_at=least(e.enrolled_at,saved.enrolled_at),completed_lessons=r.done,
+      progress=case when saved.completed or e.status='completed'
+        then greatest(saved.progress,case when e.status='completed' then e.progress end)
+        else coalesce(100*cardinality(r.done)/nullif(cardinality(valid),0),0) end,
+      status=(case when saved.completed or e.status='completed'
+          or cardinality(r.done)>0 and cardinality(r.done)=cardinality(valid)
+        then 'completed' else 'active' end)::enrollment_status,
+      current_lesson_id=coalesce(e.current_lesson_id,
+        case when saved.current_lesson::text=any(valid) then saved.current_lesson end),
+      certificate_id=cert,certificate_issued=cert is not null
+      from (select array(select distinct x from enrollments n,unnest(n.completed_lessons||saved.lessons) x
+        where n.user_id=o.user_id and n.course_id=item.course_id and x=any(valid)) as done) r
+      where e.user_id=o.user_id and e.course_id=item.course_id;
   end loop;
   -- As in fulfill_order.
   update orders set status='completed',refund_status='failed',duplicate_course_ids=array(
