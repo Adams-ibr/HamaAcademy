@@ -11,12 +11,12 @@ import {
 import { generateAndEmailLink } from './email.ts'
 import { corsHeaders, errorResponse, failure, json, readBody, supabase } from './runtime.ts'
 
-interface AdminUserRow extends ProfileRow {
-  lastSignInAt?: string
-}
+const LAST_ADMIN = 'This is the last active admin. Make someone else an admin first.'
 
-function mapAdminUser(p: AdminUserRow) {
-  return { ...mapProfile(p), lastSignInAt: p.lastSignInAt }
+/** An instructor-only write matched no row: say whether the account is missing or is not an instructor. */
+async function notAnInstructor(id: string): Promise<Response> {
+  if (!await getProfile(id)) return errorResponse(404, 'Instructor not found.')
+  return errorResponse(409, 'This account is not an instructor. Manage it under Users.')
 }
 
 export async function handleAdminListUsers(req: Request): Promise<Response> {
@@ -114,16 +114,18 @@ export async function handleAdminUpdateUser(req: Request): Promise<Response> {
   if (body.title !== undefined && typeof body.title === 'string') patch.title = body.title || null
   if (body.bio !== undefined && typeof body.bio === 'string') patch.bio = body.bio || null
 
-  if (id === guard.profile.id && patch.is_active === false) {
+  // Compare the stored id: the one in the URL may differ in case and still match the row.
+  if (target.id === guard.profile.id && patch.is_active === false) {
     return errorResponse(400, 'You cannot suspend your own account.')
   }
-  if (id === guard.profile.id && patch.role !== undefined && patch.role !== 'admin') {
+  if (target.id === guard.profile.id && patch.role !== undefined && patch.role !== 'admin') {
     return errorResponse(400, 'You cannot demote your own admin role.')
   }
 
   if (Object.keys(patch).length === 0) return errorResponse(422, 'No fields to update.')
 
   const { error } = await supabase.from('profiles').update(patch).eq('id', id)
+  if (error?.code === 'PT409') return errorResponse(409, LAST_ADMIN) // keep_an_active_admin trigger
   if (error) return failure(500, 'USER_UPDATE_FAILED', 'Failed to update user.', error)
 
   const profile = await getProfile(id)
@@ -141,9 +143,10 @@ export async function handleAdminDeleteUser(req: Request): Promise<Response> {
   const target = await getProfile(id)
   if (!target) return errorResponse(404, 'User not found.')
 
-  if (id === guard.profile.id) return errorResponse(400, 'You cannot delete your own account.')
+  if (target.id === guard.profile.id) return errorResponse(400, 'You cannot delete your own account.')
 
   const { error } = await supabase.from('profiles').delete().eq('id', id)
+  if (error?.code === 'PT409') return errorResponse(409, LAST_ADMIN)
   if (error) return failure(500, 'USER_DELETE_FAILED', 'Failed to delete user.', error)
 
   return new Response(null, { status: 204, headers: corsHeaders })
@@ -156,7 +159,7 @@ export async function handleAdminListInstructors(req: Request): Promise<Response
   const { data, error } = await supabase
     .from('profiles')
     .select('id, name')
-    .in('role', ['instructor', 'admin', 'support'])
+    .in('role', ['instructor', 'admin']) // support accounts cannot edit courses
     .order('name')
   if (error) return failure(500, 'INSTRUCTORS_LOAD_FAILED', 'Failed to load instructors.', error)
 
@@ -313,15 +316,19 @@ export async function handleAdminUpdateInstructor(req: Request): Promise<Respons
   if (typeof body.is_active === 'boolean') patch.is_active = body.is_active
   if (typeof body.isActive === 'boolean') patch.is_active = body.isActive
   if (Array.isArray(body.skills)) patch.skills = body.skills
+  if (Object.keys(patch).length === 0) return errorResponse(422, 'No fields to update.')
 
+  // The role filter is part of the write, so a role changed meanwhile is respected.
   const { data, error } = await supabase
     .from('profiles')
     .update(patch)
     .eq('id', id)
+    .eq('role', 'instructor')
     .select('*')
-    .single()
+    .maybeSingle()
 
   if (error) return failure(500, 'INSTRUCTOR_UPDATE_FAILED', 'Failed to update instructor.', error)
+  if (!data) return await notAnInstructor(id)
   return json({ instructor: mapProfile(data) })
 }
 
@@ -333,15 +340,19 @@ export async function handleAdminDeleteInstructor(req: Request): Promise<Respons
   const id = url.pathname.split('/').filter(Boolean).at(-1) ?? ''
   if (!id) return errorResponse(422, 'Instructor id is required.')
 
-  // Demote to student rather than deleting to preserve course history
+  // Demote to student rather than deleting to preserve course history. The
+  // courses keep their owner and status; deactivating revokes every session
+  // (invalidate_credentials trigger).
   const { data, error } = await supabase
     .from('profiles')
     .update({ role: 'student', is_active: false })
     .eq('id', id)
+    .eq('role', 'instructor')
     .select('*')
-    .single()
+    .maybeSingle()
 
   if (error) return failure(500, 'INSTRUCTOR_REMOVE_FAILED', 'Failed to remove instructor.', error)
+  if (!data) return await notAnInstructor(id)
   return json({ ok: true, profile: mapProfile(data) })
 }
 

@@ -1,6 +1,5 @@
 import { SUPABASE_URL, clientIp, corsHeaders, errorResponse, failure, json, readBody, supabase, tooManyRequests } from './runtime.ts'
 import {
-  SESSION_TTL_MS,
   authUser,
   bearerToken,
   createSession,
@@ -153,22 +152,6 @@ export async function handleLogout(req: Request): Promise<Response> {
   return new Response(null, { status: 204, headers: corsHeaders })
 }
 
-async function recordSession(req: Request, userId: string, token: string): Promise<void> {
-  try {
-    const ua = (req.headers.get('user-agent') ?? '').slice(0, 300)
-    const ip = (req.headers.get('x-forwarded-for')?.split(',')[0] ?? req.headers.get('cf-connecting-ip') ?? '').trim().slice(0, 64)
-    await supabase.from('user_sessions').insert({
-      user_id: userId,
-      token_hash: await sha256Hex(token),
-      user_agent: ua,
-      ip,
-      expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString()
-    })
-  } catch {
-    /* best effort */
-  }
-}
-
 const PROFILE_FIELDS = ['name', 'avatar', 'title', 'bio', 'skills', 'headline', 'website'] as const
 
 export async function handleProfile(req: Request): Promise<Response> {
@@ -226,6 +209,8 @@ export async function handleDeleteAccount(req: Request): Promise<Response> {
   if (!user) return errorResponse(401, 'Not authenticated.')
 
   const { error } = await supabase.from('profiles').delete().eq('id', user.id)
+  // keep_an_active_admin trigger
+  if (error?.code === 'PT409') return errorResponse(409, 'You are the last active admin. Make someone else an admin first.')
   if (error) return failure(400, 'ACCOUNT_DELETE_FAILED', 'Could not delete your account. Contact support if this continues.', error)
 
   return new Response(null, { status: 204, headers: corsHeaders })
@@ -306,6 +291,29 @@ export async function handleUpdateMyPreferences(req: Request): Promise<Response>
   })
 }
 
+const EMAIL_CHANGES_PER_HOUR = 5
+
+/**
+ * Seconds until an email change would be accepted: when the last limit that
+ * would refuse the next attempt runs out. The mail limits and their keys are
+ * those of emailLinkWithCooldown in email.ts.
+ */
+async function emailChangeWait(accountKey: string, newEmail: string): Promise<number> {
+  const allowed = new Map([
+    [await throttleKey('mail-recent:change', newEmail), 1],
+    [await throttleKey('mail-hour:change', newEmail), 5],
+    [accountKey, EMAIL_CHANGES_PER_HOUR]
+  ])
+  const { data, error } = await supabase.from('auth_throttle').select('key, hits, expires_at').in('key', [...allowed.keys()])
+  if (error) {
+    console.error('[THROTTLE_UNAVAILABLE]', error.message)
+    return 120
+  }
+  const waits = data.filter((t) => t.hits >= allowed.get(t.key)!)
+    .map((t) => Math.ceil((new Date(t.expires_at).getTime() - Date.now()) / 1000))
+  return Math.max(1, ...waits)
+}
+
 export async function handleChangeEmail(req: Request): Promise<Response> {
   const user = await authUser(req)
   if (!user) return errorResponse(401, 'Not authenticated.')
@@ -333,7 +341,7 @@ export async function handleChangeEmail(req: Request): Promise<Response> {
   // Per account too, or one user could mail any number of strangers.
   const changes = await throttleKey('email-change', user.id)
   const { hits, retryAfter } = await throttleHit(changes, 3600)
-  if (hits > 5) return tooManyRequests(retryAfter)
+  if (hits > EMAIL_CHANGES_PER_HOUR) return tooManyRequests(retryAfter)
   let sent: boolean
   try {
     sent = await emailLinkWithCooldown('change', profile.email, pendingEmail)
@@ -341,7 +349,7 @@ export async function handleChangeEmail(req: Request): Promise<Response> {
     await throttleUndo(changes)
     return failure(503, 'EMAIL_FAILED', 'Could not send the confirmation email. Your email has not changed; please try again.', e)
   }
-  if (!sent) return tooManyRequests(120)
+  if (!sent) return tooManyRequests(await emailChangeWait(changes, pendingEmail))
 
   return json({
     message: 'Check your new inbox for a link to finish changing your email.', email: profile.email, pendingEmail

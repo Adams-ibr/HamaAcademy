@@ -445,3 +445,91 @@ test('database errors stay on the server, and a missing throttle does not stop s
   equal((await login(teacher.email, PASSWORD)).status, 200, 'fails open')
   brokenTable = ''
 })
+
+test('the instructor routes act only on instructors', async () => {
+  for (const role of ['admin', 'support', 'student']) {
+    const p = await person(role)
+    const before = await profile(p.email)
+    equal([(await call('PATCH', `/admin/instructors/${p.id}`, { isActive: false, name: 'X' }, admin)).status,
+      (await call('DELETE', `/admin/instructors/${p.id}`, undefined, admin)).status, await profile(p.email)], [409, 409, before], role)
+  }
+  for (const id of [admin.id, admin.id.toUpperCase()]) {
+    equal([(await call('PATCH', `/admin/instructors/${id}`, { is_active: false }, admin)).status,
+      (await call('DELETE', `/admin/instructors/${id}`, undefined, admin)).status], [409, 409], 'self')
+  }
+  const nobody = `/admin/instructors/${crypto.randomUUID()}`
+  equal([(await call('PATCH', nobody, { name: 'X' }, admin)).status, (await call('DELETE', nobody, undefined, admin)).status], [404, 404], 'unknown')
+
+  for (const [method, body] of [['PATCH', { isActive: false }], ['DELETE', undefined]] as const) {
+    const raced = await person('instructor')
+    beforePatch = () => rows("update profiles set role='admin' where id=$1", [raced.id])
+    const r = await call(method, `/admin/instructors/${raced.id}`, body, admin)
+    const now = await profile(raced.email)
+    equal([r.status, now.role, now.is_active], [409, 'admin', true], `${method}: promoted meanwhile`)
+  }
+
+  const leaving = await person('instructor')
+  const path = `/admin/instructors/${leaving.id}`
+  const { id: course } = await newCourse(leaving.token)
+  await call('PATCH', `/admin/courses/${course}`, { status: 'published' }, admin)
+  equal((await call('PATCH', path, {}, admin)).status, 422, 'nothing to update')
+  equal((await call('PATCH', path, { title: 'Dr' }, admin)).body.instructor.title, 'Dr', 'edit')
+  const removed = await call('DELETE', path, undefined, admin)
+  equal([removed.status, removed.body.profile.role, removed.body.profile.isActive], [200, 'student', false], 'removed')
+  equal((await call('GET', '/me', undefined, leaving)).status, 401, 'signed out')
+  equal((await rows('select is_revoked from user_sessions where user_id=$1', [leaving.id]))[0].is_revoked, true, 'session revoked')
+  equal((await rows('select instructor_id, status from courses where id=$1', [course]))[0],
+    { instructor_id: leaving.id, status: 'published' }, 'courses are left as they were')
+  equal((await call('DELETE', path, undefined, admin)).status, 409, 'twice')
+})
+
+test('admins cannot lock themselves out, whatever the case of the id', async () => {
+  const boss = await person('admin')
+  for (const id of [boss.id, boss.id.toUpperCase()]) {
+    const path = `/admin/users/${id}`
+    equal([(await call('PATCH', path, { is_active: false }, boss)).status, (await call('PATCH', path, { role: 'student' }, boss)).status,
+      (await call('DELETE', path, undefined, boss)).status], [400, 400, 400], id)
+  }
+  // Leave two admins, then let each act on the other at the same moment.
+  await rows("update profiles set role='support' where role='admin' and id<>all($1)", [[admin.id, boss.id]])
+  try {
+    for (const patch of [{ role: 'student' }, { is_active: false }]) {
+      beforePatch = () => rows('update profiles set is_active=false where id=$1', [admin.id])
+      const r = await call('PATCH', `/admin/users/${boss.id}`, patch, admin)
+      const left = await profile(boss.email)
+      equal([r.status, left.role, left.is_active], [409, 'admin', true], JSON.stringify(patch))
+      await rows('update profiles set is_active=true where id=$1', [admin.id])
+      await rows('update user_sessions set is_revoked=false where user_id=$1', [admin.id])
+    }
+    equal((await call('PATCH', `/admin/users/${admin.id}`, { role: 'support' }, boss)).status, 200, 'one of two')
+    equal((await call('DELETE', '/account', undefined, boss)).status, 409, 'last admin deletes own account')
+  } finally {
+    await rows("update profiles set role='admin' where id=$1", [admin.id])
+  }
+  equal((await call('DELETE', `/admin/users/${boss.id}`, undefined, admin)).status, 204, 'another admin can be deleted')
+})
+
+test('course owners offered are those who can edit courses', async () => {
+  const people = [await person('instructor'), await person('admin'), await person('support'), await person('student')]
+  const offered = (await call('GET', '/admin/instructors', undefined, admin)).body.instructors.map((p: Row) => p.id)
+  equal(people.map(p => offered.includes(p.id)), [true, true, false, false], 'roles')
+})
+
+test('a refused email change says how long to wait', async () => {
+  const target = `${crypto.randomUUID()}@x.co`
+  const recent = await sha256Hex(`mail-recent:change\n${target}`)
+  const change = async () => call('POST', '/me/email', { newEmail: target, password: PASSWORD }, await person('student'))
+  equal((await change()).status, 200, 'first')
+  await rows("update auth_throttle set expires_at=now()+interval '30 seconds' where key=$1", [recent])
+  const soon = await change()
+  equal([soon.status, soon.retry > 0 && soon.retry <= 30, soon.body.retryAfter === soon.retry], [429, true, true], 'cooldown')
+  for (let i = 0; i < 4; i++) {
+    await rows("update auth_throttle set expires_at=now()-interval '1 second' where key=$1", [recent])
+    equal((await change()).status, 200, `sent ${i + 2}`)
+  }
+  const both = await change()
+  equal([both.status, both.retry > 3500 && both.retry <= 3600], [429, true], 'the cooldown would end first, the hourly limit would not')
+  await rows("update auth_throttle set expires_at=now()-interval '1 second' where key=$1", [recent])
+  const hourly = await change()
+  equal([hourly.status, hourly.retry > 3500 && hourly.retry <= 3600], [429, true], 'hourly limit')
+})
