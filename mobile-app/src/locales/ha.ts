@@ -53,6 +53,9 @@ export const ha: Record<Key, string> = {
   'account.restoring': 'Ana dawo da asusunka…', // new
   'account.restoreFailed': 'Ba mu iya buɗe asusunka ba. Har yanzu kana cikin asusunka.', // new
   'account.signOutFailed': 'Ba mu iya kammala fitar da kai ba. Ka sake gwada fita.', // new
+  'account.unsentTitle': 'Za ka fita duk da haka?', // new
+  'account.unsentText': 'Ba a adana wasu darussan da ka kammala ba tukuna. Idan ka fita yanzu, za su ɓace.', // new
+  'account.stay': 'Kada ka fita', // new
   'account.language': 'Harshe',
   'account.teaching': 'Allon malami',
   'role.student': 'Ɗalibi',
@@ -138,7 +141,6 @@ export const ha: Record<Key, string> = {
   'pay.help.unsure': 'Idan ka riga ka biya, kada ka sake biya. Tura kuɗi ta banki na iya ɗaukar mintuna kaɗan: ka sake dubawa, ko ka tuntuɓi masu tallafi.', // new
   'pay.help.mismatch': 'Ba a yi maka rijista ba. Idan an cire kuɗi daga asusunka, tuntuɓi masu tallafi kafin ka sake biya.', // new
   'pay.help.unknown': 'Idan ka riga ka biya, kada ka sake biya. Ka sake duba biyan bayan ɗan lokaci.', // new
-  'pay.notConfirmed': 'Ba a tabbatar da biyan kuɗinka ba tukuna.', // new
   'pay.inProgress': 'Ka riga ka fara biyan kuɗin wannan odar.', // new
   'pay.finalizing': 'Har yanzu ana shigar da biyan kuɗinka a asusunka.', // new
   'pay.badLink': 'Hanyar biyan kuɗin ba daidai ba ce. Ba a cire maka kuɗi ba.', // new
@@ -181,6 +183,7 @@ export const ha: Record<Key, string> = {
   'lesson.isDone': 'an kammala',
   'lesson.lastOpened': 'na ƙarshe da ka buɗe', // new
   'lesson.unsaved': 'Ba a adana ci gabanka ba tukuna.', // new
+  'lesson.closed': 'Ba ka da damar shiga wannan kwas ɗin yanzu, don haka ba za a iya adana sabon ci gaba ba.', // new
   'lesson.saveAgain': 'Sake adana ci gaba', // new
   'lesson.viewCourse': 'Duba kwas ɗin',
   'lesson.percent': 'An kammala {percent}%', // new

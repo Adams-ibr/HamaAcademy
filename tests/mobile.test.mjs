@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { client, price, checkoutHost, checkoutReturn, inTurn, money, paymentAnswer, paymentChecks, paymentPage, paymentRefusal, RequestError, supportAddress, supportFallback, supportLink, waitMessage } from '../mobile-app/src/api.ts'
+import { client, price, checkoutHost, checkoutReturn, inTurn, money, paymentAnswer, paymentChecks, paymentPage, paymentRefusal, RequestError, supportAddress, supportFallback, supportLink, waitMinutes } from '../mobile-app/src/api.ts'
 import { articlePage, coverSource, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
 import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
-import { keepProgress, sendProgress, StudySession, studySession } from '../mobile-app/src/course.ts'
-import { date, dateTime, known, language, pickLanguage, setLanguage, subscribeLanguage, t as say } from '../mobile-app/src/i18n.ts'
+import { readFileSync } from 'node:fs'
+import { keepProgress, sendProgress, StudySession, studySession, unsentProgress } from '../mobile-app/src/course.ts'
+import { date, dateTime, known, language, pickLanguage, setLanguage, subscribeLanguage, t as say, worded } from '../mobile-app/src/i18n.ts'
 import { en } from '../mobile-app/src/locales/en.ts'
 import { ha } from '../mobile-app/src/locales/ha.ts'
 import { ProgressStore } from '../mobile-app/src/progress.ts'
@@ -287,7 +288,7 @@ test('mobile payment counts only a completed order as paid, on old and new serve
   assert.equal(paymentAnswer({ authorizationUrl: 'https://evil.test/abc', reference: 'r' }).kind, 'unknown')
 
   // Successful status codes that are not payments. 202 keeps the reference.
-  assert.deepEqual({ ...paymentAnswer({ status: 'pending', code: 'payment_pending', reference: 'r' }), message: '' }, { kind: 'pending', reference: 'r', message: '' })
+  assert.deepEqual(paymentAnswer({ status: 'pending', code: 'payment_pending', reference: 'r' }), { kind: 'pending', reference: 'r' })
   for (const body of [{ order: { status: 'pending' } }, { status: 'completed' }, {}, undefined]) assert.equal(paymentAnswer(body).kind, 'pending')
 
   const busy = refuse(409, { code: 'payment_in_progress', reference: 'r', authorizationUrl: url })
@@ -481,6 +482,76 @@ test('mobile waiting lessons are kept apart by course and cleared by signing out
   assert.deepEqual(server.done, ['1'])
 })
 
+/** A server that counts requests and refuses to save. `full` is its answer to loading the course. */
+function refusing(full, refusal = 422) {
+  const server = studyServer(['1', '2']), calls = []
+  const api = async (path, body, method) => {
+    calls.push(method === 'PATCH' ? 'PATCH' : path)
+    if (method === 'PATCH') throw new RequestError(refusal, 'No')
+    if (path === 'courses/c/full' && full !== 200) throw new RequestError(full, 'No')
+    return server.api(path)
+  }
+  return { api, calls }
+}
+
+test('mobile stops sending lessons of a course that the student has lost', async () => {
+  for (const status of [403, 404]) {
+    const phone = phoneStorage(), { api, calls } = refusing(status)
+    phone.data.set('hama.progress.amina', JSON.stringify({ c: ['1'] }))
+    keepProgress(api, new ProgressStore(phone, 'amina'))
+    const study = studySession(api, 'c')
+    study.open('2')
+    await study.save(); await settled()
+    assert.deepEqual([study.get().closed, study.get().unsaved, study.get().done, study.waiting], [true, '', [], false])
+    assert.equal(phone.data.size, 0)
+    const count = calls.length
+    for (let i = 0; i < 5; i++) await sendProgress(api, true)
+    assert.equal(calls.length, count)
+  }
+  // The server being down says nothing about the enrollment.
+  const phone = phoneStorage(), { api } = refusing(500)
+  const study = new StudySession(api, 'c', new ProgressStore(phone, 'amina'))
+  study.complete('1'); await study.save(); await settled()
+  assert.deepEqual([study.get().closed, study.get().unsaved, study.waiting, phone.data.size], [false, 'No', true, 1])
+})
+
+test('mobile waits longer after each refused save, but not when offline or asked', async t => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const { api, calls } = refusing(200, 500)
+  const study = studySession(api, 'c')
+  study.complete('1'); await study.save()
+  // An automatic try every minute for two hours.
+  for (let i = 0; i < 120; i++) { t.mock.timers.tick(60000); await sendProgress(api) }
+  assert.equal(calls.length, 1 + 6)
+  await study.save()
+  assert.equal(calls.length, 8)
+
+  const server = studyServer(['1']), offline = (...request) => server.api(...request)
+  server.down = true
+  const waiting = studySession(offline, 'c')
+  waiting.complete('1'); await waiting.save()
+  server.down = false
+  await sendProgress(offline)
+  assert.deepEqual(server.done, ['1'])
+})
+
+test('mobile signing out sends finished lessons first and tells what is left', async () => {
+  const phone = phoneStorage(), server = studyServer(['1', '2'])
+  phone.data.set('hama.progress.amina', JSON.stringify({ c: ['1'] }))
+  const api = (...request) => server.api(...request)
+  keepProgress(api, new ProgressStore(phone, 'amina'))
+  server.down = true
+  assert.equal(await unsentProgress(api), true)
+  server.down = false
+  assert.equal(await unsentProgress(api), false)
+  assert.deepEqual(server.done, ['1'])
+  assert.equal(await unsentProgress(() => assert.fail('Nothing to send')), false)
+  // No answer: the student is asked instead of waiting.
+  const silent = () => new Promise(() => {})
+  studySession(silent, 'c').complete('1')
+  assert.equal(await unsentProgress(silent, 5), true)
+})
+
 test('mobile wording has the same keys and parameters in both languages', t => {
   const names = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
   assert.deepEqual(Object.keys(ha), Object.keys(en))
@@ -509,8 +580,12 @@ test('mobile starts in the chosen language, then English on an English phone, th
   assert.equal(pickLanguage(null, 'en_NG'), 'en')
   assert.equal(pickLanguage('ha', 'en-US'), 'ha')
   assert.equal(pickLanguage('en', 'ha-NG'), 'en')
-  for (const device of ['ha-NG', 'ha_NG', 'fr-FR', 'yo', '', undefined]) assert.equal(pickLanguage(null, device), 'ha', device)
+  for (const device of ['ha-NG', 'ha_NG', 'fr-FR', 'yo', 'yo_NG', 'ig_NG', 'pcm_NG', '', undefined]) assert.equal(pickLanguage(null, device), 'ha', device)
   assert.equal(pickLanguage('nonsense', 'en-GB'), 'en')
+  // Android skips languages that the app does not declare, and would report the next one, which is often English.
+  const { locales } = JSON.parse(readFileSync(new URL('../mobile-app/app.json', import.meta.url), 'utf8')).expo
+  for (const code of ['ha', 'yo', 'ig', 'pcm']) assert.ok(JSON.parse(readFileSync(new URL(`../mobile-app/${locales[code]}`, import.meta.url), 'utf8')).android.app_name, code)
+  assert.equal('en' in locales, false)
   let changes = 0
   const stop = subscribeLanguage(() => changes++)
   setLanguage('en'); stop(); setLanguage('ha')
@@ -521,7 +596,14 @@ test('mobile words, amounts and times follow the language', t => {
   assert.deepEqual([money(0), minutes(5), minutes(60), minutes(80), minutes(0)], ['Kyauta', 'minti 5', 'awa 1', 'awa 1 da minti 20', ''])
   assert.deepEqual([known('level', 'Beginner'), known('role', 'student'), known('order', 'refunded'), known('role', 'support'), known('level')],
     ['Mafari', 'Ɗalibi', 'An maido kuɗi', 'support', ''])
-  assert.equal(waitMessage('61'), 'Ka gwada sau da yawa. Ka sake gwadawa bayan minti 2.')
+  assert.deepEqual([money(10000), money(1999.6)], ['₦10,000', '₦2,000'])
+  // A message on screen follows a change of language, except for the server's own text.
+  const limited = new RequestError(429, { key: 'network.rateLimited', params: { minutes: 2 } })
+  assert.equal(limited.message, 'Ka gwada sau da yawa. Ka sake gwadawa bayan minti 2.')
+  setLanguage('en')
+  assert.equal(worded(limited.wording), 'Too many attempts. Try again in 2 min.')
+  assert.equal(worded(new RequestError(400, 'Server message').wording), 'Server message')
+  setLanguage('ha')
   assert.equal(paymentRefusal(new RequestError(409, 'x', { code: 'payment_failed' })).message, ha['pay.failed'])
   assert.match(articlePage('<iframe src="https://evil.test"></iframe>'), /Buɗe wannan a burauzarka/)
   inEnglish(t)
@@ -534,10 +616,7 @@ test('mobile words, amounts and times follow the language', t => {
 
 test('mobile explains rate limits in minutes', async t => {
   inEnglish(t)
-  assert.equal(waitMessage('61'), 'Too many attempts. Try again in 2 min.')
-  assert.equal(waitMessage('5'), 'Too many attempts. Try again in 1 min.')
-  assert.equal(waitMessage(new Date(Date.now() + 590000).toUTCString()), 'Too many attempts. Try again in 10 min.')
-  assert.equal(waitMessage('soon'), '')
+  assert.deepEqual(['61', '5', new Date(Date.now() + 590000).toUTCString(), 'soon', null].map(waitMinutes), [2, 1, 10, 0, 0])
   const replies = [
     Response.json({ error: 'Too many attempts.', code: 'RATE_LIMITED' }, { status: 429, headers: { 'Retry-After': '840' } }),
     Response.json({ error: 'Wait one minute before resending.' }, { status: 429 })

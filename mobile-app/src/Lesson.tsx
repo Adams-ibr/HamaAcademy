@@ -50,10 +50,11 @@ function useStudy(api: Client, id: string, force: boolean) {
     const sub = AppState.addEventListener('change', next => { if (next === 'active') void session.load() })
     return () => { clearInterval(timer); sub.remove() }
   }, [session, active])
-  return { session, ...state, status: { busy: state.loading && !state.course, error: state.error, load: () => session.load(true) } }
+  return { session, ...state, status: { busy: state.loading && !state.course, error: state.error && state.closed ? t('lesson.closed') : state.error, load: () => session.load(true) } }
 }
 
 function Unsaved({ study }: { study: ReturnType<typeof useStudy> }) {
+  if (study.closed) return <Text accessibilityLiveRegion="polite" style={s.error}>{t('lesson.closed')}</Text>
   if (!study.unsaved) return null
   return <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
     <Text style={s.error}>{t('lesson.unsaved')} {study.unsaved}</Text>

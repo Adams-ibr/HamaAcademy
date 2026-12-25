@@ -36,6 +36,11 @@ export function t<K extends Key>(key: K, ...[params]: Params<K>): string {
   return words[current][key].replace(/\{(\w+)\}/g, (whole, name) => values && Object.hasOwn(values, name) ? String(values[name]) : whole)
 }
 
+/** Wording that is kept in state. It is put into words while rendering, so that it follows a change of language. */
+export type Wording = string | { key: Key; params?: Record<string, string | number> }
+export const worded = (wording: Wording) => typeof wording === 'string' ? wording :
+  (t as (key: Key, params?: Record<string, string | number>) => string)(wording.key, wording.params)
+
 /** For a word from the server, such as a role. One the app does not know is shown as it came. */
 export function known(group: 'level' | 'role' | 'order', word?: string) {
   const key = `${group}.${word?.toLowerCase()}`

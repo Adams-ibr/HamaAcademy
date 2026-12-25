@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react'
 import { Keyboard, Text, TextInput, View } from 'react-native'
 import { client, RequestError, type Session } from './api'
-import { t } from './i18n'
+import { t, worded, type Wording } from './i18n'
 import { Button, Field, s } from './ui'
 
 const modes = ['signIn', 'register', 'reset', 'resend'] as const
@@ -16,7 +16,7 @@ export function Login({ success }: { success: (session: Session) => Promise<void
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<Wording>('')
   const [failed, setFailed] = useState(false)
   const [unconfirmed, setUnconfirmed] = useState(false)
   const [checked, setChecked] = useState(false)
@@ -30,7 +30,7 @@ export function Login({ success }: { success: (session: Session) => Promise<void
     password: mode === 'reset' ? '' : !password ? t('login.passwordMissing') :
       mode === 'register' && password.length < shortest ? t('login.passwordShort', { min: shortest, count: password.length }) : ''
   }
-  const change = (next: Mode, text = '', problem = false) => {
+  const change = (next: Mode, text: Wording = '', problem = false) => {
     setMode(next); setNotice(text); setFailed(problem); setUnconfirmed(false); setChecked(false)
   }
   const submit = async () => {
@@ -50,15 +50,15 @@ export function Login({ success }: { success: (session: Session) => Promise<void
       else if (mode === 'resend') await api('resend-confirmation', details)
       else await api('forgot-password', { email: details.email })
       if (mode === 'reset') setPassword('')
-      change('signIn', mode === 'reset' ? t('login.resetSent', { email: details.email }) :
-        t('login.confirmSent', { email: details.email }))
+      change('signIn', mode === 'reset' ? { key: 'login.resetSent', params: { email: details.email } } :
+        { key: 'login.confirmSent', params: { email: details.email } })
     } catch (error) {
-      const { status, message } = error as RequestError
+      const { status, message, wording } = error as RequestError
       // The account exists but its email was not sent. Registering again would only be refused.
       if (mode === 'register' && status === 503 && /account created/i.test(message)) {
-        change('resend', t('login.notSent'), true)
+        change('resend', { key: 'login.notSent' }, true)
       } else {
-        setNotice(message)
+        setNotice(wording ?? message)
         setFailed(true)
         // 409: an earlier attempt may have created the account without the app hearing back.
         setUnconfirmed((mode === 'signIn' && status === 403 && /confirm/i.test(message)) || (mode === 'register' && status === 409))
@@ -69,7 +69,7 @@ export function Login({ success }: { success: (session: Session) => Promise<void
     <Text accessibilityRole="header" style={s.hero}>{t(`login.${mode}`)}</Text>
     {mode === 'resend' && <Text style={s.text}>{t('login.resendHelp')}</Text>}
     {mode === 'reset' && <Text style={s.text}>{t('login.resetHelp')}</Text>}
-    {!!notice && <Text accessibilityLiveRegion="polite" style={failed ? s.error : s.text}>{notice}</Text>}
+    {!!notice && <Text accessibilityLiveRegion="polite" style={failed ? s.error : s.text}>{worded(notice)}</Text>}
     {unconfirmed && <Button secondary disabled={busy} label={t('login.resend')} onPress={() => change('resend')} />}
     {mode === 'register' && <Field ref={nameRef} label={t('login.name')} placeholder={t('login.namePlaceholder')} value={name} onChangeText={setName}
       error={checked ? errors.name : ''} autoComplete="name" textContentType="name" autoCapitalize="words"

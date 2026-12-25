@@ -7,7 +7,12 @@
     "icon": "./play-assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "locales": { "ha": "./src/locales/ha.native.json" },
+    "locales": {
+      "ha": "./src/locales/native.json",
+      "yo": "./src/locales/native.json",
+      "ig": "./src/locales/native.json",
+      "pcm": "./src/locales/native.json"
+    },
     "android": {
       "package": "com.hamaacademy.mobile",
       "versionCode": 2,

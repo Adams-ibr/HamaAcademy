@@ -6,7 +6,7 @@ import * as SecureStore from 'expo-secure-store'
 import { StatusBar } from 'expo-status-bar'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { client, RequestError, type Session, type User } from './src/api'
-import { keepProgress, sendProgress } from './src/course'
+import { keepProgress, sendProgress, unsentProgress } from './src/course'
 import { known, language, languageKey, languages, pickLanguage, setLanguage, subscribeLanguage, t } from './src/i18n'
 import { canGoBack, navigate, start, tabs, tools, top, type Go, type NavAction, type Route } from './src/navigation'
 import { Active, Button, Empty, Frame, green, type Guard, LeaveGuard, s } from './src/ui'
@@ -27,7 +27,8 @@ const icons = ['home-outline', 'grid-outline', 'play-circle-outline', 'person-ou
 export default function App() {
   const [ready, setReady] = useState(false)
   useEffect(() => {
-    // Not Intl: on Android it says English on a Hausa phone.
+    // Not Intl: on Android it says English on a Hausa phone. Android puts the first language that the app declares in front,
+    // so app.json declares the other Nigerian languages too. Otherwise [Yoruba, English] would arrive here as English.
     const device = I18nManager.getConstants().localeIdentifier ?? undefined
     AsyncStorage.getItem(languageKey).catch(() => null).then(saved => { setLanguage(pickLanguage(saved, device)); setReady(true) })
   }, [])
@@ -123,10 +124,22 @@ function Academy() {
     return { api, progress }
   }, [token, userId, forget])
   /** An expired sign-in keeps unsent lessons for the next one. Signing out does not. */
-  const signOut = () => {
-    void progress?.clear().catch(() => {})
-    void api('logout', {}).catch(() => {})
-    void forget()
+  const [leaving, setLeaving] = useState(false)
+  const signOut = async () => {
+    setLeaving(true)
+    const unsent = await unsentProgress(api).finally(() => setLeaving(false))
+    const finish = () => {
+      // The sign-in may have expired meanwhile.
+      if (!token || active.current !== token) return
+      void progress?.clear().catch(() => {})
+      void api('logout', {}).catch(() => {})
+      void forget()
+    }
+    if (!unsent) return finish()
+    if (active.current === token) Alert.alert(t('account.unsentTitle'), t('account.unsentText'), [
+      { text: t('account.stay'), style: 'cancel' },
+      { text: t('common.signOut'), style: 'destructive', onPress: finish }
+    ])
   }
   useEffect(() => {
     if (!progress) return
@@ -214,7 +227,7 @@ function Academy() {
         <LanguageSwitch />
         {['admin', 'instructor'].includes(session.user.role) && <Button label={t('account.teaching')} onPress={() => go('Teaching')} />}
         {tools.map(label => <Button key={label} label={t(`page.${label}`)} secondary onPress={() => go(label)} />)}
-        <Button label={t('common.signOut')} onPress={signOut} />
+        <Button label={t(leaving ? 'common.wait' : 'common.signOut')} disabled={leaving} onPress={signOut} />
       </>
     }
   }
