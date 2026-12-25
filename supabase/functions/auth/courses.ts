@@ -36,12 +36,6 @@ export async function handleCourseMediaUpload(req: Request, courseId: string): P
 const COURSE_STATUSES = ['published', 'draft', 'pending', 'approved', 'archived']
 const COURSE_LEVELS = ['Beginner', 'Intermediate', 'Advanced']
 
-/** authorCourseStatus against the stored row; undefined means do not write a status. */
-async function statusToWrite(role: string, requested: string, courseId: string): Promise<string | undefined> {
-  const { data } = await supabase.from('courses').select('status').eq('id', courseId).single().throwOnError()
-  return authorCourseStatus(role, requested, data.status)
-}
-
 export interface CourseRow {
   id: string
   slug: string
@@ -577,7 +571,7 @@ async function saveCourseContent(req: Request, guard: { profile: { id: string; r
 
   const body = await readBody(req)
 
-  const patch: Record<string, unknown> = {}
+  const patch: Record<string, unknown> = { actor_is_admin: guard.profile.role === 'admin' }
   if (body.title !== undefined) {
     if (typeof body.title !== 'string' || !body.title.trim()) return errorResponse(422, 'Title must be a non-empty string.')
     patch.title = body.title.trim()
@@ -597,7 +591,8 @@ async function saveCourseContent(req: Request, guard: { profile: { id: string; r
   if (body.hasCertificate !== undefined && typeof body.hasCertificate === 'boolean') patch.has_certificate = body.hasCertificate
   if (body.status !== undefined) {
     if (!COURSE_STATUSES.includes(body.status as string)) return errorResponse(422, 'Invalid course status.')
-    patch.status = await statusToWrite(guard.profile.role, body.status as string, id)
+    // save_curriculum also keeps a live course live, using the row it has locked.
+    patch.status = authorCourseStatus(guard.profile.role, body.status as string)
   }
 
   if (!['sections', 'assessments', 'objectives', 'requirements', 'faqs'].every(k => Array.isArray(body[k]))) {

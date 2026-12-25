@@ -1,7 +1,8 @@
 begin;
 
 -- Refuse saves from a stale editor, keep FAQ and assessment order, and keep
--- completed learners completed. Safe to run again.
+-- completed learners completed. Safe to run again, but then run 202612250006
+-- again too: it installs the later save_curriculum.
 
 alter table courses add column if not exists content_revision integer not null default 0,
   -- "revision:hash" of the last curriculum save, to recognise a repeated request.
