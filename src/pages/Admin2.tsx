@@ -559,7 +559,7 @@ export function AdminReports() {
     const res = await adminApi.listAssessmentAttempts(token!)
     downloadCsv('hamaacademy-assessments.csv',
       [t('admin2.student'), t('admin2.assessment'), t('admin2.course'), t('admin2.score'), t('admin2.passed'), t('admin2.attemptedAt')],
-      res.attempts.map((a) => [a.studentName, a.assessmentTitle, a.courseTitle ?? '', a.score, a.passed ? t('admin2.yes') : t('admin2.no'), new Date(a.attemptedAt).toLocaleString()]))
+      res.attempts.map((a) => [a.studentName, a.assessmentTitle, a.courseTitle ?? '', a.awaitingReview ? '' : a.score, a.awaitingReview ? t('assess.awaitingReview') : a.passed ? t('admin2.yes') : t('admin2.no'), new Date(a.attemptedAt).toLocaleString()]))
   })
 
   const btn = (kind: string, fn: () => void, label?: string) => (

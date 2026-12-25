@@ -12,7 +12,8 @@ export const LATER = ['supabase/migrations/202612250002_order_integrity.sql',
   'supabase/migrations/202612260001_refund_events.sql',
   'supabase/migrations/202612260002_admin_guard_and_forum.sql',
   'supabase/migrations/202612270001_legacy_refund_failures.sql',
-  'supabase/migrations/202612270002_course_owner_role.sql']
+  'supabase/migrations/202612270002_course_owner_role.sql',
+  'supabase/migrations/202612280001_assessment_attempts.sql', 'supabase/migrations/202612280002_effective_price.sql']
 
 export async function openDatabase(t, files = [...EARLIER, ...LATER]) {
   const db = new PGlite({ extensions: { pgcrypto } })

@@ -7,6 +7,8 @@ export type Course = {
   id: string; title: string; price: number; discountPrice?: number; thumbnail?: string
   subtitle?: string; description?: string; categoryName?: string; instructorName?: string; level?: string
 }
+/** `total` and `hasMore` are missing from an older server, which sends everything it has at once. */
+export type CoursePage = { courses: Course[]; total?: number; hasMore?: boolean }
 export type Outline = Course & {
   objectives: string[]; requirements: string[]
   sections: { id: string; title: string; lessons: { id: string; title: string; type: string; duration: number }[] }[]
@@ -72,7 +74,15 @@ export function client(token?: string, expired?: () => void): Client {
 }
 
 export const price = (course: Course) => course.discountPrice ?? course.price
-export const money = (value: number) => value === 0 ? t('common.free') : `₦${Number(value).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
+/** An amount of money. For a price use `money`, which calls zero free. */
+export const naira = (value: number) => `₦${Number(value).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
+export const money = (value: number) => value === 0 ? t('common.free') : naira(value)
+
+/** Adds a page to the courses on screen. One published meanwhile moves the pages along, so a course can come twice. */
+export function joinPages(known: Course[], page: CoursePage) {
+  const fresh = page.courses.filter(course => !known.some(other => other.id === course.id))
+  return { courses: [...known, ...fresh], hasMore: !!page.hasMore && fresh.length > 0 }
+}
 export const checkoutHost = (url: string) => /^https:\/\/checkout\.paystack\.com\/[a-z0-9_-]+$/i.test(url)
 
 /** Payment pages open only on Paystack, or on the local mock API that a debug build is pointed at. */

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { apiFetch, onUnauthorized } from '../src/lib/api/client.ts'
+import { ApiError, apiFetch, onUnauthorized } from '../src/lib/api/client.ts'
+import { attemptOver, dropAnswers, keepAnswers, loadAnswers } from '../src/lib/attempt.ts'
 
 test('catalogue requests share work until expiry or a successful write', async t => {
   let now = 1000
@@ -55,4 +56,27 @@ test('a rejected token is reported, a failed login is not', async t => {
   reply(500)
   await assert.rejects(apiFetch('/api/auth/me/orders', { token: 'ok' }))
   assert.deepEqual(rejected, ['old'])
+})
+
+test('answers in progress outlive a reload, and are dropped with their attempt', t => {
+  const saved = new Map()
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const use = value => Object.defineProperty(globalThis, 'localStorage', { value, configurable: true })
+  t.after(() => before ? Object.defineProperty(globalThis, 'localStorage', before) : delete globalThis.localStorage)
+  use({ getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: k => saved.delete(k) })
+  keepAnswers('one', { q: ['0', '2'] })
+  assert.deepEqual([loadAnswers('one'), loadAnswers('two')], [{ q: ['0', '2'] }, {}])
+  dropAnswers('one')
+  assert.equal(saved.size, 0)
+  saved.set('hama.attempt.one', '[1')
+  assert.deepEqual(loadAnswers('one'), {})
+  use(undefined) // switched off
+  keepAnswers('one', {}); dropAnswers('one')
+  assert.deepEqual(loadAnswers('one'), {})
+})
+
+test('only an attempt that has ended is given up', () => {
+  const over = code => attemptOver(new ApiError(409, 'x', undefined, { code }))
+  assert.deepEqual(['attempt_expired', 'attempts_used', 'attempt_not_started', undefined].map(over), ['expired', 'used', 'used', undefined])
+  assert.deepEqual([attemptOver(new ApiError(0, 'offline')), attemptOver(new Error('x')), attemptOver(undefined)], [undefined, undefined, undefined])
 })

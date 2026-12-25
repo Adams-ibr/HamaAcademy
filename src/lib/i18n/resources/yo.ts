@@ -484,6 +484,13 @@ export default {
   },
 
   assess: {
+    resume: "Tẹ̀síwájú nínú ìdánwò",
+    clockNote: "Bí o bá bẹ̀rẹ̀, o ti lo ìgbìyànjú kan. Àkókò yóò máa lọ, kódà bí o bá kúrò tàbí tún ojú ìwé yìí ṣí.",
+    expired: "Àkókò parí kí àwọn ìdáhùn rẹ tó dé ọ̀dọ̀ wa, nítorí náà a kò fún ìgbìyànjú yìí ní máàkì.",
+    attemptOver: "Ìgbìyànjú yìí ti parí tẹ́lẹ̀. Wo iye ìgbìyànjú tó kù fún ọ.",
+    awaitingReview: "A ti fi ránṣẹ́, ó ń dúró de àyẹ̀wò",
+    awaitingReviewDesc: "A ti fi àwọn ìdáhùn tí o kọ pamọ́. Wọn kò ní máàkì, wọn kò sì dí ìwé-ẹ̀rí rẹ lọ́wọ́.",
+    essayNote: "A kì í fún àwọn ìdáhùn àròyé ní máàkì.",
     attemptsLeft: "Ìgbìyànjú tó kù: {{count}}",
     attemptsUsed: "O ti lo gbogbo ìgbìyànjú rẹ ({{count}}).",
     untimed: "Kò sí òdiwọ̀n àkókò",
@@ -850,6 +857,7 @@ export default {
     sort: 'Tò',
     noResults: 'Kò sí ẹ̀kọ́ tó bá àwọn ìyọ̀rò rẹ mu',
     noResultsBody: 'Gbìyànjú láti yí ìṣàwárí rẹ padà tàbí pa àwọn ìyọ̀rò rẹ.',
+    loadMore: "Fi ẹ̀kọ́ púpọ̀ sí i hàn",
     clearFilters: 'Pa àwọn ìyọ̀rò'
   },
 
@@ -1092,6 +1100,7 @@ export default {
     qtypeTruefalse: 'Òótọ́ / Irọ́',
     qtypeShort: 'Ìdáhùn kúkúrú',
     qtypeEssay: 'Àròyé',
+    essayNote: "A ń fi àwọn ìdáhùn àròyé pamọ́ ṣùgbọ́n a kì í fún wọn ní máàkì: kò tíì sí ọ̀nà láti ṣe é níbí. Wọn kò kà sí máàkì tàbí ìwé-ẹ̀rí.",
     qtypeFill: 'Kún àlàfo',
     moveUp: 'Gbé sókè',
     moveDown: 'Gbé sísàlẹ̀',

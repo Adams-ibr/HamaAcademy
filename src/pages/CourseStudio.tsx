@@ -1045,6 +1045,8 @@ export default function CourseStudio() {
                       </div>
                     )}
 
+                    {q.type === 'essay' && <p className="mt-2 text-xs text-muted">{t('instrCourses.essayNote')}</p>}
+
                     {(q.type === 'short' || q.type === 'essay' || q.type === 'fill') && (
                       <div className="mt-3">
                         <label className="label-base">{t('instrCourses.correctAnswer')}</label>

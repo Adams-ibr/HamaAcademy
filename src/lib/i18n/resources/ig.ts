@@ -484,6 +484,13 @@ export default {
   },
 
   assess: {
+    resume: "Gaa n'ihu na ule",
+    clockNote: "Ọ bụrụ na ị malite, i jirila otu ugboro. Oge ga na-aga n'ihu ọbụna ma ị pụọ ma ọ bụ bugharịa ibe a.",
+    expired: "Oge gwụrụ tupu azịza gị eruo anyị, ya mere e nyeghị ugboro a akara.",
+    attemptOver: "Ugboro a agwụlarị. Lelee ugboro ole fọdụrụ gị.",
+    awaitingReview: "E nyefeela, na-eche nyocha",
+    awaitingReviewDesc: "E chekwara azịza ndị i dere. Ha enweghị akara, ha anaghịkwa egbochi asambodo gị.",
+    essayNote: "A naghị enye azịza edemede ogologo akara.",
     attemptsLeft: "Ugboro fọdụrụ: {{count}}",
     attemptsUsed: "I jirila ugboro niile e nyere gị ({{count}}).",
     untimed: "Enweghị oke oge",
@@ -850,6 +857,7 @@ export default {
     sort: 'Hazie',
     noResults: 'Enweghị ọmụmụ dabara na nzacha gị',
     noResultsBody: 'Nwaa imegharị ọchụchọ gị ma ọ bụ kpochapụ nzacha.',
+    loadMore: "Gosi ọmụmụ ndị ọzọ",
     clearFilters: 'Kpochapụ nzacha'
   },
 
@@ -1092,6 +1100,7 @@ export default {
     qtypeTruefalse: 'Eziokwu / Ụgha',
     qtypeShort: 'Azịza dị mkpirikpi',
     qtypeEssay: 'Edemede ogologo',
+    essayNote: "A na-echekwa azịza edemede ogologo mana a naghị enye ha akara: enwebeghị ụzọ isi mee ya ebe a. Ha anaghị agụnye n'akara ma ọ bụ n'asambodo.",
     qtypeFill: 'Dejupụta oghere',
     moveUp: 'Bulie elu',
     moveDown: 'Wetu ala',

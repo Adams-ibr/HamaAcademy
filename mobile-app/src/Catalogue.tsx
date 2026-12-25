@@ -1,14 +1,14 @@
-import React, { useContext, useEffect, useState } from 'react'
+import React, { useContext, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { Client, Course, Enrollment, Lists, money, Outline, price } from './api'
+import { Client, Course, CoursePage, Enrollment, joinPages, Lists, money, Outline, price } from './api'
 import { date, known, t } from './i18n'
 import { minutes } from './media'
 import type { Go } from './navigation'
 import { paymentKey } from './Checkout'
 import { CourseCover } from './Cover'
 import { LessonFacts } from './Lesson'
-import { Active, Button, Empty, Field, s, Status, useResource } from './ui'
+import { Active, Button, Empty, Failed, Field, s, Status, useResource } from './ui'
 
 type Navigation = { api: Client; go: Go }
 
@@ -19,15 +19,35 @@ export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
     const timer = setTimeout(() => setTerm(query.trim()), 300)
     return () => clearTimeout(timer)
   }, [query])
-  const catalogue = useResource<{ courses: Course[] }>(api, home ? 'courses?limit=4' : `courses?search=${encodeURIComponent(term)}`)
+  const path = home ? 'courses?limit=4' : `courses?limit=20&search=${encodeURIComponent(term)}`
+  const catalogue = useResource<CoursePage>(api, path)
+  // The pages after the first one, for the search on screen.
+  const [rest, setRest] = useState({ path, courses: [] as Course[], hasMore: false, busy: false, error: '' })
+  const more = rest.path === path ? rest : undefined
+  const latest = useRef(path)
+  latest.current = path
+  const first = catalogue.data
+  const courses = first && joinPages(first.courses, more ?? { courses: [] }).courses
+  const hasMore = !home && (more?.courses.length ? more.hasMore : first?.hasMore)
+  const loadMore = async () => {
+    if (!courses) return
+    const before = { path, courses: more?.courses ?? [], hasMore: true, error: '' }
+    setRest({ ...before, busy: true })
+    try {
+      const page = joinPages(courses, await api<CoursePage>(`${path}&offset=${courses.length}`))
+      if (latest.current === path) setRest({ ...page, path, busy: false, error: '' })
+    } catch (e) {
+      if (latest.current === path) setRest({ ...before, busy: false, error: (e as Error).message })
+    }
+  }
   return <>
     <Text accessibilityRole="header" style={s.title}>{t('courses.explore')}</Text>
     {!home && <Field label={t('courses.search')} placeholder={t('courses.searchPlaceholder')} returnKeyType="search" autoCorrect={false} value={query} onChangeText={setQuery} />}
     <Status resource={catalogue} />
-    {catalogue.data?.courses.length === 0 && (term ?
+    {courses?.length === 0 && (term ?
       <Empty title={t('courses.noMatch')} text={t('courses.noMatchText', { term })}><Button secondary label={t('courses.showAll')} onPress={() => setQuery('')} /></Empty> :
       <Empty title={t('common.noCourses')} text={t('courses.emptyText')}><Button secondary label={t('common.checkAgain')} onPress={() => catalogue.load()} /></Empty>)}
-    {catalogue.data?.courses.map(course => <Pressable key={course.id} accessibilityRole="button"
+    {courses?.map(course => <Pressable key={course.id} accessibilityRole="button"
       accessibilityLabel={`${course.title}, ${money(price(course))}`} onPress={() => go({ name: 'Course', id: course.id })}
       style={({ pressed }) => [s.card, pressed && { opacity: 0.6 }]}>
       <CourseCover course={course} />
@@ -35,7 +55,9 @@ export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
       <Text style={s.title}>{course.title}</Text>
       <Text style={s.price}>{money(price(course))}</Text>
     </Pressable>)}
-    {home && !!catalogue.data?.courses.length && <Button label={t('courses.seeAll')} onPress={() => go('Courses')} />}
+    <Failed error={more?.error ?? ''} />
+    {hasMore && <Button secondary label={t(more?.busy ? 'common.wait' : 'courses.more')} disabled={more?.busy} onPress={loadMore} />}
+    {home && !!courses?.length && <Button label={t('courses.seeAll')} onPress={() => go('Courses')} />}
   </>
 }
 
