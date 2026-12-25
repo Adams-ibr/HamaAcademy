@@ -703,7 +703,7 @@ export default function CourseStudio() {
 
       {conflict && (
         <div role="alert" className="flex flex-col gap-3 rounded-card border border-danger bg-paper p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-ink">{t('instrCourses.changedElsewhere', 'This course was changed elsewhere — reload. Your changes were not saved; export your draft first if you want to keep a copy.')}</p>
+          <p className="text-sm text-ink">{t('instrCourses.changedElsewhere', 'This course changed since you loaded it — reload to see the latest version before saving again. Export your draft first if you want to keep a copy.')}</p>
           <Button variant="outline" onClick={() => { void loadFull() }}>{t('instrCourses.reloadCourse', 'Reload')}</Button>
         </div>
       )}

@@ -46,6 +46,20 @@ test('saving a course', async t => {
     assert.equal(await revision(), seen + 2)
   })
 
+  await t.test('repeating a save whose response was lost succeeds without writing', async () => {
+    const seen = await revision(), body = { ...draft, revision: seen }
+    await save(body, { title: 'Renamed' })
+    await save(body, { title: 'Renamed' })
+    assert.equal(await revision(), seen + 1)
+    const stale = error => error.code === 'PT409'
+    await assert.rejects(save(body, { title: 'Different' }), stale)
+    await assert.rejects(save({ ...body, faqs: [] }, { title: 'Renamed' }), stale)
+    // One behind with the same content, but the revision between was another edit.
+    await one("update courses set title='By admin' where id=$1", [id])
+    await assert.rejects(save({ ...body, revision: seen + 1 }, { title: 'Renamed' }), stale)
+    assert.equal((await one('select title from courses where id=$1', [id])).title, 'By admin')
+  })
+
   await t.test('other edits to the same fields count; counters do not', async () => {
     const seen = await revision()
     await one('update courses set student_count=student_count+1,rating=4 where id=$1', [id])
@@ -70,6 +84,25 @@ test('saving a course', async t => {
     assert.deepEqual(await row(halfway), { status: 'active', progress: 25 })
     await progress(done, []) // Opening the course again must not reopen it either.
     assert.deepEqual(await row(done), { status: 'completed', progress: 100 })
+  })
+
+  await t.test('lessons added after completion do not block the certificate, assessments do', async () => {
+    const user = await profile()
+    const progress = lessons => one('select * from record_progress($1,$2,$3,null)', [user, id, lessons])
+    await one('update courses set has_certificate=true where id=$1', [id])
+    await one('select start_order($1,$2,null)', [user, [id]])
+    assert.equal((await progress([draft.sections[0].lessons[0].id])).certificate_issued, false)
+    const done = await progress(draft.sections[0].lessons.map(l => l.id))
+    assert.deepEqual([done.status, done.certificate_issued], ['completed', false])
+    draft.sections[0].lessons.push(lesson('Five'))
+    await save(draft)
+    assert.equal((await progress([])).certificate_issued, false)
+    const issued = []
+    for (const { id: exam } of draft.assessments) {
+      issued.push(!!(await one("select record_attempt($1,$2,'{}',100) as r", [user, exam])).r.certificate_id)
+    }
+    assert.deepEqual(issued, [false, false, true])
+    await one('delete from enrollments where user_id=$1', [user])
   })
 
   await t.test('counters follow enrollments and publication', async () => {

@@ -3,7 +3,9 @@ begin;
 -- Refuse saves from a stale editor, keep FAQ and assessment order, and keep
 -- completed learners completed. Safe to run again.
 
-alter table courses add column if not exists content_revision integer not null default 0;
+alter table courses add column if not exists content_revision integer not null default 0,
+  -- "revision:hash" of the last curriculum save, to recognise a repeated request.
+  add column if not exists last_save text;
 
 -- Counts every write to a field the course editor also saves. save_curriculum
 -- updates all of them in one statement, so each save adds exactly one. Rating
@@ -42,7 +44,7 @@ declare
   sid uuid; lid uuid; aid uuid; qid uuid;
   sections uuid[] := '{}'; lessons_kept uuid[] := '{}';
   exams uuid[] := '{}'; questions uuid[] := '{}';
-  pos integer;
+  pos integer; digest text := md5(p_patch::text||(p_body-'revision')::text);
 begin
   select * into strict c from courses where id = p_id for update;
   if not exists (select 1 from profiles where id=p_actor and is_active and
@@ -51,13 +53,18 @@ begin
   end if;
   -- PT409 reaches the client as HTTP 409. No revision (older clients): no check.
   if (p_body->>'revision')::integer<>c.content_revision then
+    -- The same save again, because its response was lost: already stored.
+    if (p_body->>'revision')::integer=c.content_revision-1 and c.last_save=c.content_revision||':'||digest then
+      return;
+    end if;
     raise exception 'Stale course revision' using errcode='PT409';
   end if;
   c := jsonb_populate_record(c, p_patch);
   update courses set title=c.title, subtitle=c.subtitle, description=c.description,
     long_description=c.long_description, category_id=c.category_id, level=c.level,
     language=c.language, thumbnail=c.thumbnail, price=c.price, discount_price=c.discount_price,
-    has_certificate=c.has_certificate, status=c.status, duration=c.duration, last_updated=now()
+    has_certificate=c.has_certificate, status=c.status, duration=c.duration, last_updated=now(),
+    last_save=(c.content_revision+1)||':'||digest -- the trigger adds the one
     where id=p_id;
 
   for s in select * from jsonb_array_elements(p_body->'sections') loop
@@ -163,8 +170,9 @@ begin
   end if;
   e.completed_lessons := array(select distinct x from unnest(e.completed_lessons || p_done) x where x=any(valid));
   finished := cardinality(valid)>0 and cardinality(valid)=cardinality(e.completed_lessons);
-  -- Completion is permanent, even if lessons were added afterwards. A certificate
-  -- not yet issued still needs every current lesson.
+  -- Completion is permanent: lessons added afterwards neither reopen the course
+  -- nor block its certificate, which still needs every assessment passed.
+  finished := finished or e.status='completed';
   if e.status<>'completed' then
     e.progress := coalesce(100*cardinality(e.completed_lessons)/nullif(cardinality(valid),0),0);
   end if;
@@ -179,7 +187,7 @@ begin
     select id into e.certificate_id from certificates where user_id=p_user and course_id=p_course;
   end if;
   update enrollments set completed_lessons=e.completed_lessons, progress=e.progress,
-    status=(case when finished or e.status='completed' then 'completed' else 'active' end)::enrollment_status,
+    status=(case when finished then 'completed' else 'active' end)::enrollment_status,
     current_lesson_id=coalesce(p_current,e.current_lesson_id),
     certificate_id=e.certificate_id,certificate_issued=e.certificate_id is not null
     where id=e.id returning * into e;

@@ -595,7 +595,7 @@ async function saveCourseContent(req: Request, guard: { profile: { id: string; r
   const { error } = await supabase.rpc('save_curriculum', {
     p_id: id, p_actor: guard.profile.id, p_patch: patch, p_body: body
   })
-  if (error?.code === 'PT409') return json({ error: 'This course was changed elsewhere. Reload it before saving.', code: 'stale_course' }, 409)
+  if (error?.code === 'PT409') return json({ error: 'This course changed since you loaded it. Reload it before saving again.', code: 'stale_course' }, 409)
   // 422, not 409: the editor reads 409 as a stale draft.
   if (error?.code === '23503') return errorResponse(422, 'Check course references. Assessments with attempts cannot be deleted.')
   if (error) return errorResponse(422, 'Could not save course. Check content and pricing.')
