@@ -6,6 +6,7 @@ import { AuthShell } from '../components/AuthShell'
 import { authApi } from '../lib/api/auth'
 import { useApp } from '../lib/store'
 import { Button, FormError, Input, PasswordInput } from '../components/ui'
+import { errorMessage } from '../lib/errorMessage'
 import { homePath, safeNext, withNext } from '../lib/utils'
 
 export default function Login() {
@@ -41,7 +42,7 @@ export default function Login() {
       const result = await authApi.resendConfirmation(email.trim(), password)
       toast(result.message)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('auth.login.invalid'))
+      setError(errorMessage(err))
     } finally {
       setLoading(false)
     }

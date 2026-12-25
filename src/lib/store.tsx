@@ -4,6 +4,7 @@ import { learningRequest, type Lists, type Mail, type SavedCourse } from './api/
 import type { AuthUser, Enrollment, Notification, Order, Certificate } from './types'
 import { uid } from './utils'
 import { ApiError } from './api/client'
+import { errorMessage } from './errorMessage'
 import { authApi, getStoredToken, storeToken, clearStoredToken, studentApi } from './api/auth'
 import type { StudentEnrollment, StudentOrder, UserPreferences } from './api/auth'
 
@@ -69,7 +70,7 @@ interface AppState {
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>
   deleteAccount: () => Promise<{ ok: boolean; error?: string }>
   updatePreferences: (patch: Partial<UserPreferences>) => Promise<{ ok: boolean; error?: string }>
-  changeEmail: (newEmail: string, password: string) => Promise<{ ok: boolean; error?: string }>
+  changeEmail: (newEmail: string, password: string) => Promise<{ ok: boolean; error?: string; pendingEmail?: string }>
   uploadAvatar: (dataUrl: string) => Promise<{ ok: boolean; error?: string; avatar?: string }>
   revokeSessions: () => Promise<{ ok: boolean; error?: string }>
   refreshCertificates: () => Promise<void>
@@ -77,11 +78,6 @@ interface AppState {
 }
 
 const Ctx = createContext<AppState | null>(null)
-
-function getErrorMessage(err: unknown): string {
-  if (err instanceof ApiError) return err.message
-  return 'Something went wrong. Please try again.'
-}
 
 function normalizeUser(user: AuthUser): AuthUser {
   return {
@@ -242,7 +238,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hydrateStudentData(token)
       return { ok: true, user: normalizeUser(user) }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [hydrateStudentData])
 
@@ -251,7 +247,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const { user, pendingConfirmation } = await authApi.register({ name, email, password })
       return { ok: true, user: normalizeUser(user), pendingConfirmation: !!pendingConfirmation }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [])
 
@@ -278,7 +274,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await authApi.forgotPassword(email)
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [])
 
@@ -287,7 +283,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await authApi.resetPassword({ token, password })
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [])
 
@@ -296,7 +292,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await authApi.verifyEmail(token)
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [])
 
@@ -307,7 +303,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const { certificates } = await studentApi.listCertificates(token)
       if (getStoredToken() === token) setCertificates(certificates)
     } catch (error) {
-      toast('Could not refresh certificates', getErrorMessage(error), 'error')
+      toast('Could not refresh certificates', errorMessage(error), 'error')
     }
   }, [toast])
 
@@ -321,7 +317,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCart(ids => ids.filter(id => id !== courseId))
       return true
     } catch (error) {
-      toast('Enrollment failed', getErrorMessage(error), 'error')
+      toast('Enrollment failed', errorMessage(error), 'error')
       return false
     }
   }, [currentUser, toast])
@@ -336,7 +332,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (enrollment.certificateIssued) await refreshCertificates()
       return true
     } catch (error) {
-      toast('Progress was not saved', getErrorMessage(error), 'error')
+      toast('Progress was not saved', errorMessage(error), 'error')
       return false
     }
   }, [currentUser, refreshCertificates, toast])
@@ -374,7 +370,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setCartCourses(Object.fromEntries(lists.cart.map(c => [c.id, c])))
         return true
       } catch (error) {
-        toast('Could not sync saved courses', getErrorMessage(error), 'error')
+        toast('Could not sync saved courses', errorMessage(error), 'error')
         return false
       }
     })
@@ -432,7 +428,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       applyOrder(token, result.order, result.enrollments)
       return { ok: true, ...result }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err), status: err instanceof ApiError ? err.status : undefined }
+      return { ok: false, error: errorMessage(err), status: err instanceof ApiError ? err.status : undefined }
     }
   }, [currentUser, applyOrder])
 
@@ -450,7 +446,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCurrentUser(normalizeUser(user))
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [currentUser])
 
@@ -462,7 +458,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await logout()
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [currentUser, logout])
 
@@ -476,7 +472,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAuthStatus('unauthenticated')
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [currentUser])
 
@@ -487,7 +483,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await authApi.updatePreferences(token, patch)
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [currentUser])
 
@@ -496,10 +492,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!currentUser || !token) return { ok: false, error: 'You must be logged in.' }
     try {
       const res = await authApi.changeEmail(token, { newEmail, password })
-      setCurrentUser((u) => (u ? { ...u, email: res.email } : u))
-      return { ok: true }
+      // With pendingEmail set, the old address stays in use until the new one is confirmed.
+      setCurrentUser((u) => (u ? { ...u, email: res.email ?? u.email } : u))
+      return { ok: true, pendingEmail: res.pendingEmail ?? undefined }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [currentUser])
 
@@ -511,7 +508,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCurrentUser((u) => (u ? { ...u, avatar: res.avatar } : u))
       return { ok: true, avatar: res.avatar }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [currentUser])
 
@@ -522,7 +519,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await authApi.revokeSessions(token)
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: errorMessage(err) }
     }
   }, [currentUser])
 

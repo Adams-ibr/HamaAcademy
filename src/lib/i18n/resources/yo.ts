@@ -5,6 +5,9 @@ export default {
   },
 
   common: {
+    somethingWrong: "Something went wrong. Please try again.",
+    rateLimited: "Too many attempts. Try again in {{minutes}} min.",
+    rateLimitedLater: "Too many attempts. Try again later.",
     retry: "Tún gbìyànjú",
     loadFailed: "We couldn't load this information.",
     networkError: "We can't reach the server. You're still signed in — check your connection and try again.",
@@ -314,6 +317,7 @@ export default {
     newEmail: 'Ìmélì tuntun',
     confirmPasswordShort: 'Jẹ́rìí òrọ̀-ìpamọ́',
     updateEmail: 'Sọ ìmélì dojú ìwọn',
+    emailPending: "Check {{email}} to confirm the change.",
     emailUpdated: 'Ìmélì ti dojú ìwọn',
     emailRequired: 'Tẹ àdírẹ́sì ìmélì tó yẹ.',
     emailSame: 'Ìmélì tuntun gbọ́dọ̀ yàtọ̀ sí èyí tó wà lọ́wọ́.',

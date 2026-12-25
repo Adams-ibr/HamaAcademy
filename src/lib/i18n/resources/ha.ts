@@ -5,6 +5,9 @@ export default {
   },
 
   common: {
+    somethingWrong: "An sami matsala. Don Allah ka sake gwadawa.",
+    rateLimited: "Ka gwada sau da yawa. Ka sake gwadawa bayan minti {{minutes}}.",
+    rateLimitedLater: "Ka gwada sau da yawa. Ka sake gwadawa anjima.",
     retry: "Sake gwadawa",
     loadFailed: "Ba mu iya loda wannan bayanin ba.",
     networkError: "Ba mu iya haɗuwa da sabar ba. Har yanzu kana cikin asusunka — duba haɗin intanet ɗinka ka sake gwadawa.",
@@ -314,6 +317,7 @@ export default {
     newEmail: 'Sabon imel',
     confirmPasswordShort: 'Tabbatar da kalmar sirri',
     updateEmail: 'Sabunta imel',
+    emailPending: "Duba {{email}} don tabbatar da canjin.",
     emailUpdated: 'An sabunta imel',
     emailRequired: 'Shigar da ingantaccen adireshin imel.',
     emailSame: 'Sabon imel dole ya bambanta da na yanzu.',

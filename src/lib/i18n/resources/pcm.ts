@@ -5,6 +5,9 @@ export default {
   },
 
   common: {
+    somethingWrong: "Something don go wrong. Abeg try again.",
+    rateLimited: "You don try too many times. Try again after {{minutes}} min.",
+    rateLimitedLater: "You don try too many times. Try again later.",
     retry: "Try again",
     loadFailed: "We no fit load this information.",
     networkError: "We no fit reach the server. You still dey logged in — check your network, then try again.",
@@ -314,6 +317,7 @@ export default {
     newEmail: 'New email',
     confirmPasswordShort: 'Confirm password',
     updateEmail: 'Update email',
+    emailPending: "Check {{email}} to confirm the change.",
     emailUpdated: 'Email don update',
     emailRequired: 'Enter a valid email address.',
     emailSame: 'New email must dey different from your current email.',

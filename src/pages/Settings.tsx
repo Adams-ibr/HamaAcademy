@@ -130,7 +130,7 @@ export default function SettingsPage() {
     const res = await changeEmail(newEmail, emailPassword)
     setEmailBusy(false)
     if (res.ok) {
-      setEmailMsg(t('settings.emailUpdated'))
+      setEmailMsg(res.pendingEmail ? t('settings.emailPending', { email: res.pendingEmail }) : t('settings.emailUpdated'))
       setNewEmail('')
       setEmailPassword('')
     } else {
@@ -265,8 +265,8 @@ export default function SettingsPage() {
                   <Input label={t('settings.newEmail')} type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="you@example.com" />
                   <Input label={t('settings.confirmPasswordShort')} type="password" value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} placeholder="••••••••" />
                 </div>
-                {emailError && <p className="mt-2 rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{emailError}</p>}
-                {emailMsg && <p className="mt-2 rounded-card border border-success/30 bg-success/5 px-3 py-2 text-sm text-success">{emailMsg}</p>}
+                {emailError && <p role="alert" className="mt-2 rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{emailError}</p>}
+                {emailMsg && <p role="status" className="mt-2 rounded-card border border-success/30 bg-success/5 px-3 py-2 text-sm text-success">{emailMsg}</p>}
                 <Button className="mt-3" variant="outline" onClick={submitEmail} disabled={emailBusy}>{emailBusy ? t('settings.saving') : t('settings.updateEmail')}</Button>
               </div>
 

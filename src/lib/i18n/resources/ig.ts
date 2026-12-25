@@ -5,6 +5,9 @@ export default {
   },
 
   common: {
+    somethingWrong: "Something went wrong. Please try again.",
+    rateLimited: "Too many attempts. Try again in {{minutes}} min.",
+    rateLimitedLater: "Too many attempts. Try again later.",
     retry: "Nwaa ọzọ",
     loadFailed: "We couldn't load this information.",
     networkError: "We can't reach the server. You're still signed in — check your connection and try again.",
@@ -314,6 +317,7 @@ export default {
     newEmail: 'Email ọhụrụ',
     confirmPasswordShort: 'Kwenye paswọọụ',
     updateEmail: 'Melite email',
+    emailPending: "Check {{email}} to confirm the change.",
     emailUpdated: 'Emelitela email',
     emailRequired: 'Tinye adreesị email ziri ezi.',
     emailSame: 'Email ọhụrụ ga-adị iche na nke dị ugbu a.',

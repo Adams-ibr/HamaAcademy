@@ -31,3 +31,15 @@ test('private reads bypass the cache and failed public requests can retry', asyn
   assert.equal(await apiFetch('/api/auth/me/messages'), 4)
   assert.equal(await apiFetch('/api/auth/me/messages'), 5)
 })
+
+test('rate limited requests report how long to wait', async t => {
+  for (const [headers, check] of [
+    [{ 'Retry-After': '90' }, wait => wait === 90],
+    [{ 'Retry-After': new Date(Date.now() + 120_000).toUTCString() }, wait => wait > 110 && wait <= 120],
+    [{ 'Retry-After': 'soon' }, wait => wait === undefined],
+    [{}, wait => wait === undefined]
+  ]) {
+    t.mock.method(globalThis, 'fetch', async () => new Response('{"error":"Slow down","code":"RATE_LIMITED"}', { status: 429, headers }))
+    await assert.rejects(apiFetch('/api/auth/login', { method: 'POST', body: {} }), error => error.status === 429 && check(error.retryAfter))
+  }
+})

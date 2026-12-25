@@ -892,8 +892,8 @@ export const authApi = {
     return apiFetch<{ preferences: UserPreferences }>('/api/auth/me/preferences', { method: 'PUT', body: input, token })
   },
 
-  changeEmail(token: string, input: { newEmail: string; password: string }): Promise<{ message?: string; email: string }> {
-    return apiFetch<{ message?: string; email: string }>('/api/auth/me/email', { method: 'POST', body: input, token })
+  changeEmail(token: string, input: { newEmail: string; password: string }): Promise<{ message?: string; email: string; pendingEmail?: string | null }> {
+    return apiFetch<{ message?: string; email: string; pendingEmail?: string | null }>('/api/auth/me/email', { method: 'POST', body: input, token })
   },
 
   uploadAvatar(token: string, dataUrl: string): Promise<{ avatar: string }> {

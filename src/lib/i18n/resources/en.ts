@@ -5,6 +5,9 @@ export default {
   },
 
   common: {
+    somethingWrong: "Something went wrong. Please try again.",
+    rateLimited: "Too many attempts. Try again in {{minutes}} min.",
+    rateLimitedLater: "Too many attempts. Try again later.",
     retry: "Try again",
     loadFailed: "We couldn't load this information.",
     networkError: "We can't reach the server. You're still signed in — check your connection and try again.",
@@ -314,6 +317,7 @@ export default {
     newEmail: 'New email',
     confirmPasswordShort: 'Confirm password',
     updateEmail: 'Update email',
+    emailPending: "Check {{email}} to confirm the change.",
     emailUpdated: 'Email updated',
     emailRequired: 'Enter a valid email address.',
     emailSame: 'New email must be different from your current email.',
