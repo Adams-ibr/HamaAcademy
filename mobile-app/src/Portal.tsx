@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Text, View } from 'react-native'
 import { Client, Course, money } from './api'
-import { Button, Field, s, Status, useResource } from './ui'
+import { Button, Empty, Field, s, Status, useResource } from './ui'
 
 export function Updates({ api }: { api: Client }) {
   type Notice = { id: string; title: string; message: string; read: boolean }
@@ -17,13 +17,13 @@ export function Updates({ api }: { api: Client }) {
       try { await api('me/notifications/read', {}); setError(''); await notices.load() }
       catch (e) { setError((e as Error).message) }
     }} />}
-    {notices.data?.notifications.length === 0 && <Text style={s.text}>No notifications.</Text>}
+    {notices.data?.notifications.length === 0 && <Empty title="No notifications" />}
     {notices.data?.notifications.map(n => <View style={s.card} key={n.id}>
       <Text style={s.title}>{!n.read && '● '}{n.title}</Text><Text style={s.text}>{n.message}</Text>
     </View>)}
     <Text style={s.title}>Announcements</Text>
     <Status resource={posts} />
-    {posts.data?.announcements.length === 0 && <Text style={s.text}>No announcements.</Text>}
+    {posts.data?.announcements.length === 0 && <Empty title="No announcements" />}
     {posts.data?.announcements.map(a => <View key={a.id} style={s.card}>
       <Text style={s.title}>{a.title}</Text><Text style={s.muted}>{a.authorName}</Text>
       <Text style={s.text}>{a.body}</Text>
@@ -49,7 +49,7 @@ export function Teaching({ api }: { api: Client }) {
     {section === 'Coursework' ? <Coursework api={api} /> : <>
       <Status resource={report} />
       {report.data && (section === 'Roster' ? <>
-        <Field placeholder="Search students and courses" value={query} onChangeText={setQuery} />
+        <Field label="Search students and courses" placeholder="Name or course title" value={query} onChangeText={setQuery} />
         <Text style={s.text}>{report.data.students.length} enrollments</Text>
         {report.data.students.filter(r => `${r.name} ${r.title}`.toLowerCase().includes(query.toLowerCase())).map(r =>
           <View key={r.id} style={s.card}><Text style={s.title}>{r.name}</Text><Text style={s.text}>{r.title} · {r.progress}%</Text></View>)}
@@ -77,11 +77,12 @@ function Coursework({ api }: { api: Client }) {
     <View style={s.card}>
       <Text style={s.title}>Create assignment</Text>
       {courses.data?.courses.map(c => <Button key={c.id} label={c.title} secondary={courseId !== c.id} onPress={() => select(c.id)} />)}
-      <Field placeholder="Title" value={title} onChangeText={setTitle} />
-      <Field multiline placeholder="Instructions" value={description} onChangeText={setDescription} />
-      <Field keyboardType="numeric" placeholder="Points" value={points} onChangeText={setPoints} />
-      <Field placeholder="Optional due date: YYYY-MM-DDTHH:mm" value={deadline} onChangeText={setDeadline} />
-      {due && <Text style={s.muted}>{due.toLocaleString()}</Text>}
+      <Field label="Title" placeholder="Week 1 exercise" value={title} onChangeText={setTitle} />
+      <Field multiline label="Instructions" placeholder="What should students do?" value={description} onChangeText={setDescription} />
+      <Field keyboardType="numeric" label="Points" placeholder="100" hint="From 1 to 10,000." value={points} onChangeText={setPoints} />
+      <Field label="Due date (optional)" placeholder="2027-01-31T17:00" hint="Year-month-day, then T and the time." autoCapitalize="characters"
+        error={due && isNaN(due.getTime()) ? 'Use the form 2027-01-31T17:00.' : ''} value={deadline} onChangeText={setDeadline} />
+      {due && !isNaN(due.getTime()) && <Text style={s.muted}>{due.toLocaleString()}</Text>}
       <Button label="Create" disabled={!courseId || !title.trim() || !points || assignments.busy || (!!due && isNaN(due.getTime()))}
         onPress={async () => {
           if (await assignments.load({ action: 'create', courseId, title, description, points, deadline: due?.toISOString() })) {
@@ -104,8 +105,8 @@ function Grade({ item, busy, save }: { item: Submission; busy: boolean; save: (b
   return <View style={s.card}>
     <Text style={s.title}>{item.name} · {item.grade ?? 'Ungraded'}</Text>
     <Text selectable style={s.text}>{item.text} {item.link}</Text>
-    <Field placeholder="Grade" keyboardType="numeric" value={grade} onChangeText={setGrade} />
-    <Field placeholder="Feedback" value={feedback} onChangeText={setFeedback} />
+    <Field label="Grade" placeholder="0" keyboardType="numeric" value={grade} onChangeText={setGrade} />
+    <Field label="Feedback" placeholder="What went well, what to improve" value={feedback} onChangeText={setFeedback} />
     <Button disabled={busy || !grade} label="Save grade" onPress={() => save({ action: 'grade', submissionId: item.id, grade, feedback })} />
   </View>
 }
