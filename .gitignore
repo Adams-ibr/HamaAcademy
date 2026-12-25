@@ -53,3 +53,8 @@ supabase/.temp/
 /mobile-app/.expo/
 /mobile-app/android/
 /mobile-app/ios/
+
+# Signing keys
+*.keystore
+*.jks
+*.p12

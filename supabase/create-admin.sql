@@ -1,14 +1,13 @@
--- Promote an existing (or create + promote) admin@hamaacademy.com user.
--- NOTE: Creating GoTrue auth users via raw SQL inserts causes GoTrue login to
--- fail ("Database error querying schema"). Create the account through the app's
--- register endpoint instead, then promote the role with SQL below.
+-- Promote an existing account to admin.
+-- Never put a real password in this file.
 
--- 1) Create the account (run once) - use the app's own register endpoint:
---    POST /api/auth/register  { "name": "Hama Admin", "email": "admin@hamaacademy.com", "password": "Admin@Hama2026", "role": "student" }
+-- 1) Register the account in the app (/register) with a strong, unique password,
+--    then confirm it from the emailed link.
 
--- 2) Promote to admin - run in the Supabase SQL editor:
+-- 2) Replace <ADMIN_EMAIL> with that address in lower case, then run this in the
+--    Supabase SQL editor. No row returned means no account has that address.
 update public.profiles
 set role = 'admin', name = 'Hama Admin',
     title = 'Platform Administrator', bio = 'Platform operations and content review.'
-where email = 'admin@hamaacademy.com'
+where email = '<ADMIN_EMAIL>'
 returning id, email, role, name;
