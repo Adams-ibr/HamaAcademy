@@ -148,6 +148,7 @@ const attribute = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, 
 const policy = ["default-src 'none'", "style-src 'unsafe-inline'", 'img-src https: data:', 'media-src https:',
   'frame-src https://www.youtube-nocookie.com https://player.vimeo.com', "base-uri 'none'", "form-action 'none'"].join('; ')
 
+/** Android 10 may still have the WebView it came with, Chrome 74, which knows neither `aspect-ratio` nor `inset`. */
 const styles = `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:#F7F8F5;color:#2B3F33;font:16px/1.65 system-ui,sans-serif;overflow-wrap:break-word}
 .article{padding:4px 18px 28px}.player{background:#000;height:100vh;overflow:hidden}.player iframe{display:block;width:100%;height:100vh;border:0}
@@ -157,8 +158,8 @@ img,video{max-width:100%;height:auto;border-radius:12px}figure{margin:1.2em 0}fi
 pre{overflow-x:auto;background:#E5EFE5;border-radius:12px;padding:14px;font-size:14px}
 blockquote{margin:1em 0;padding:4px 16px;background:#E5EFE5;border-radius:12px}
 table{border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #E1E7E0;padding:8px}
-.embed{position:relative;width:100%;aspect-ratio:16/9;margin:1.2em 0;border-radius:12px;overflow:hidden;background:#000}
-.embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0}`
+.embed{position:relative;width:100%;height:0;padding-bottom:56.25%;margin:1.2em 0;border-radius:12px;overflow:hidden;background:#000}
+.embed iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}`
 
 const page = (kind: string, body: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style></head><body class="${kind}">${body}</body></html>`

@@ -138,6 +138,12 @@ test('mobile lesson markup runs no scripts and frames only known players', () =>
   for (const url of ['intent://x', 'hamaacademy://checkout', 'file:///etc/hosts', 'javascript:alert(1)']) assert.equal(isExternal(url), false)
 })
 
+test('mobile lesson pages use only styles that the WebView of Android 10 knows', () => {
+  const css = /<style>([\s\S]*?)<\/style>/.exec(articlePage('<iframe src="https://youtu.be/pQN-pnXPaVg"></iframe>'))[1]
+  assert.match(css, /\.embed\{[^}]*padding-bottom:56\.25%/)
+  assert.doesNotMatch(css, /aspect-ratio|inset:|gap:|clamp\(|min\(|max\(|:is\(|:where\(/)
+})
+
 test('mobile lesson markup survives wrapped tags and long broken ones', () => {
   const body = articlePage('<p\n  class="a">One</p>\nSee <a\n   href="https://example.test/a"\n   target="_blank">the\nguide</a> now\n<iframe\n  src="https://youtu.be/pQN-pnXPaVg"\n></iframe>')
   assert.match(body, /<p class="a">One<\/p>/)
