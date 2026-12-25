@@ -9,7 +9,7 @@ import {
   supabase
 } from './runtime.ts'
 import { matchesPayment, type Charge } from './rules.ts'
-import { alreadyRefunded, paymentOutcome, revenueTotals } from './payment-rules.ts'
+import { alreadyRefunded, paymentOutcome, resolvePending, revenueTotals, unknownTransaction } from './payment-rules.ts'
 import { selectAll } from './paging.ts'
 import { loadEnrollmentCourses } from './enrollments.ts'
 import { mapEnrollment } from './courses.ts'
@@ -39,7 +39,8 @@ async function paystackInitialize(email: string, amountKobo: number, reference: 
     })
     const data = await res.json().catch(() => null)
     if (!res.ok || !data?.status || !data?.data?.authorization_url) {
-      return { error: data?.message ?? 'Paystack could not initialize this payment.' }
+      // Rejected outright, rather than an outage that may have left a transaction behind.
+      return { error: data?.message ?? 'Paystack could not initialize this payment.', rejected: res.status < 500 && data?.status === false }
     }
     return { data: data.data as { authorization_url: string; access_code: string; reference: string } }
   } catch {
@@ -54,7 +55,7 @@ async function paystackVerify(reference: string) {
     })
     const data = await res.json().catch(() => null)
     if (!res.ok || !data?.status) {
-      return { error: data?.message ?? 'Paystack could not verify this payment.' }
+      return { error: data?.message ?? 'Paystack could not verify this payment.', unknown: unknownTransaction(data) }
     }
     return { data: data.data as Charge }
   } catch {
@@ -112,7 +113,16 @@ async function fulfillPayment(order: Order, charge: Charge) {
   const { error } = await supabase.rpc('fulfill_order', {
     p_order: order.id, p_reference: charge.reference, p_kobo: charge.amount
   })
-  if (!error) return null
+  if (!error) {
+    const { data } = await supabase.from('orders').select('status, duplicate_course_ids').eq('id', order.id).maybeSingle()
+    if (data && needsRefund(data)) {
+      console.error(JSON.stringify({
+        event: 'duplicate_charge', orderId: order.id, userId: order.user_id,
+        reference: order.payment_reference, courseIds: data.duplicate_course_ids
+      }))
+    }
+    return null
+  }
   console.error(`Order ${order.id}: paid but not finalized:`, error)
   return paymentError(503, 'payment_not_finalized', 'Could not finalize payment. Please retry verification.')
 }
@@ -126,30 +136,29 @@ async function supersede(orderId: string) {
 // Decide what an unfinished payment means for a new checkout. Returns null once
 // it no longer stands in the way.
 async function resolveUnfinished(detail: string, userId: string): Promise<Response | null> {
-  const { orderId, resumable } = JSON.parse(detail) as { orderId: string; resumable: boolean }
+  const { orderId, resumable, expired } = JSON.parse(detail) as { orderId: string; resumable: boolean; expired: boolean }
   const { data } = await supabase.from('orders').select('*').eq('id', orderId).single().throwOnError()
   const order = data as Order
-  const resume = order.authorization_url ? { authorizationUrl: order.authorization_url } : {}
-  const inProgress = () => paymentError(409, 'payment_in_progress',
-    'You have an unfinished payment for one of these courses. Complete it, or try again in a few minutes.',
-    { reference: order.payment_reference, ...resume })
   if (order.status !== 'pending') return null
-  if (!order.authorization_url) return inProgress()
+  const resume = order.authorization_url ? { authorizationUrl: order.authorization_url } : {}
 
-  // If Paystack cannot answer, assume money may be moving.
-  const { data: charge } = await paystackVerify(order.payment_reference)
-  const outcome = charge ? paymentOutcome(charge.status) : 'pending'
-  if (charge && outcome === 'success') {
-    const failure = await fulfillPayment(order, charge)
-    return failure ?? (resumable ? completedOrder(order.id, userId) : null)
+  const { data: charge, unknown } = await paystackVerify(order.payment_reference)
+  const preparing = !order.authorization_url && Date.now() - Date.parse(order.created_at) < 60_000
+  switch (resolvePending(charge ? paymentOutcome(charge.status) : unknown ? 'unknown' : 'unreachable', { resumable, expired, preparing })) {
+    case 'fulfill': {
+      const failure = await fulfillPayment(order, charge!)
+      return failure ?? (resumable ? completedOrder(order.id, userId) : null)
+    }
+    case 'resume':
+      return json({ ...resume, reference: order.payment_reference, publicKey: PAYSTACK_PUBLIC_KEY || undefined, resumed: true })
+    case 'refuse':
+      return paymentError(409, 'payment_in_progress',
+        'You have an unfinished payment for one of these courses. Complete it, or try again in a few minutes.',
+        { reference: order.payment_reference, ...resume })
+    case 'supersede':
+      await supersede(order.id)
+      return null
   }
-  // Same cart: reopening the same Paystack page cannot charge twice.
-  if (resumable && (outcome === 'pending' || outcome === 'abandoned')) {
-    return json({ ...resume, reference: order.payment_reference, publicKey: PAYSTACK_PUBLIC_KEY || undefined, resumed: true })
-  }
-  if (outcome === 'pending') return inProgress()
-  await supersede(order.id)
-  return null
 }
 
 async function completedOrder(id: string, userId: string) {
@@ -180,21 +189,22 @@ export async function handleCheckout(req: Request) {
     p_user: guard.profile.id, p_courses: courseIds, p_reference: PAYSTACK_SECRET_KEY ? reference : null
   })
   let { data: order, error } = await start()
-  // Each pass clears one unfinished order; carts rarely overlap more than one.
-  for (let pass = 0; pass < 3 && error?.code === 'PT409'; pass++) {
+  // Each pass settles or clears one unfinished order. Earlier versions left one
+  // behind for every attempt, so there can be several.
+  for (let pass = 0; pass < 10 && error?.code === 'PT409'; pass++) {
     const answer = await resolveUnfinished(error.details, guard.profile.id)
     if (answer) return answer
     ;({ data: order, error } = await start())
   }
-  if (error?.code === 'PT409') return paymentError(409, 'payment_in_progress', 'You have several unfinished payments for these courses. Try again in a few minutes.')
+  if (error?.code === 'PT409') return paymentError(409, 'payment_in_progress', 'You have several unfinished payments for these courses. Try again.')
   if (error || !order) return errorResponse(409, 'Could not start checkout. Check enrollment, course availability and payment configuration.')
   if (order.status === 'completed') return completedOrder(order.id, guard.profile.id)
   const init = await paystackInitialize(guard.profile.email, Number(order.total) * 100, reference,
     `${corsOrigin(req)}/${mobile === true ? 'mobile-checkout' : 'checkout'}`, { user_id: guard.profile.id, course_ids: courseIds })
   if ('error' in init) {
-    // The buyer never saw a payment page, so let them retry at once. If Paystack
-    // did accept the request, a signed callback can still settle this order.
-    await supersede(order.id)
+    // Rejected: nothing to pay, so let the buyer retry at once. After a timeout
+    // Paystack may hold the transaction; the next checkout asks it.
+    if (init.rejected) await supersede(order.id)
     return errorResponse(502, init.error)
   }
   await supabase.from('orders').update({ authorization_url: init.data.authorization_url }).eq('id', order.id).throwOnError()
@@ -285,14 +295,19 @@ export async function handleAdminListOrders(req: Request): Promise<Response> {
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*, order_items(*), profiles!orders_user_id_fkey(id, name)')
-    .order('created_at', { ascending: false })
-    .limit(100)
+  const columns = '*, order_items(*), profiles!orders_user_id_fkey(id, name)'
+  const [recent, flagged] = await Promise.all([
+    supabase.from('orders').select(columns).order('created_at', { ascending: false }).limit(100),
+    // Buyers owed a refund come first, however old their orders are.
+    selectAll<{ id: string }>('orders', columns, { status: 'eq.completed', duplicate_course_ids: 'neq.{}' })
+  ])
+  const error = recent.error ?? flagged.error
   if (error) return errorResponse(500, 'Failed to load orders: ' + error.message)
 
-  const orders = (data ?? []).map((o) => ({
+  const first = flagged.data as NonNullable<typeof recent.data>
+  first.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  const listed = new Set(first.map((o) => o.id))
+  const orders = [...first, ...(recent.data ?? []).filter((o) => !listed.has(o.id))].map((o) => ({
     id: o.id,
     userId: o.user_id,
     customerName: o.profiles?.name ?? 'Customer',
@@ -338,8 +353,11 @@ export async function handleAdminRefundOrder(req: Request): Promise<Response> {
         body: JSON.stringify({ transaction: order.payment_reference })
       })
       const data = await res.json().catch(() => null)
-      // A retry after a lost response must still finish the refund on our side.
-      if ((!res.ok || !data?.status) && !alreadyRefunded(data?.message)) {
+      // An earlier attempt may have been accepted without finishing on our side.
+      // Then this one is refused, and must still go on to remove access.
+      const accepted = (res.ok && data?.status) || alreadyRefunded(data?.message) ||
+        (await paystackVerify(order.payment_reference)).data?.status === 'reversed'
+      if (!accepted) {
         return errorResponse(502, data?.message ?? 'Paystack could not process the refund.')
       }
     } catch {
@@ -347,6 +365,8 @@ export async function handleAdminRefundOrder(req: Request): Promise<Response> {
     }
   }
 
+  // TODO: Paystack refunds are asynchronous. Access is revoked on acceptance; the
+  // refund.processed and refund.failed webhook events are not handled.
   const { error: updateError } = await supabase.rpc('refund_order', { p_order: order.id })
   if (updateError) {
     console.error(`Order ${order.id}: refunded at Paystack but not here:`, updateError)

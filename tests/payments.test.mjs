@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EARLIER, LATER, openDatabase } from './database.mjs'
-import { alreadyRefunded, paymentOutcome, revenueTotals } from '../supabase/functions/auth/payment-rules.ts'
+import { alreadyRefunded, paymentOutcome, resolvePending, revenueTotals, unknownTransaction } from '../supabase/functions/auth/payment-rules.ts'
 
 test('a payment still processing is neither declined nor accepted', () => {
   for (const status of ['ongoing', 'pending', 'processing', 'queued', 'something-new', undefined]) {
@@ -15,6 +15,25 @@ test('only a complete earlier refund counts as already refunded', () => {
   assert.ok(alreadyRefunded('Transaction has already been refunded.'))
   for (const message of ['Transaction has been partially reversed', 'Refund amount cannot be more than transaction amount',
     'Transaction has not been reversed', 'Transaction not found', undefined]) assert.ok(!alreadyRefunded(message))
+})
+
+test('a pending order is given up only when Paystack says nothing is being paid', () => {
+  const recent = { resumable: true, expired: false, preparing: false }
+  const old = { ...recent, expired: true }, otherCart = { ...recent, resumable: false }
+  const preparing = { ...otherCart, preparing: true }
+  for (const order of [recent, old, otherCart, preparing]) {
+    assert.equal(resolvePending('success', order), 'fulfill')
+    assert.equal(resolvePending('unreachable', order), 'refuse')
+  }
+  for (const [answer, ...expected] of [
+    ['pending', 'resume', 'resume', 'refuse', 'refuse'],
+    ['abandoned', 'resume', 'supersede', 'supersede', 'refuse'],
+    ['failed', 'supersede', 'supersede', 'supersede', 'refuse'],
+    ['unknown', 'supersede', 'supersede', 'supersede', 'refuse']
+  ]) assert.deepEqual([recent, old, otherCart, preparing].map(order => resolvePending(answer, order)), expected, answer)
+  assert.ok(unknownTransaction({ message: 'Transaction reference not found' }))
+  assert.ok(unknownTransaction({ code: 'transaction_not_found' }))
+  for (const data of [null, {}, { message: 'Invalid key' }, { message: 'Internal error' }]) assert.ok(!unknownTransaction(data))
 })
 
 test('net revenue subtracts refunds once', () => {
@@ -96,11 +115,11 @@ test('orders, fulfillment and refunds', async t => {
     }
   })
 
-  await t.test('an unfinished payment blocks a second one and says whether it can be resumed', async () => {
+  await t.test('a pending order of any age blocks a new one until the provider is asked', async () => {
     const user = await profile(), [a, b] = [await course(), await course()]
-    const blocked = async (courses, resumable) => assert.rejects(start(user, courses), error => {
+    const blocked = async (courses, resumable, expired = false) => assert.rejects(start(user, courses), error => {
       assert.equal(error.code, 'PT409')
-      assert.deepEqual(JSON.parse(error.detail), { orderId: order.id, resumable })
+      assert.deepEqual(JSON.parse(error.detail), { orderId: order.id, resumable, expired })
       return true
     })
     const order = await start(user, [a, b])
@@ -109,22 +128,17 @@ test('orders, fulfillment and refunds', async t => {
     await one('update courses set price=90 where id=$1', [a])
     await blocked([a, b], false)
     assert.equal((await start(await profile(), [a])).status, 'pending')
-    // Expired: superseded, yet money that still arrives for it is honoured.
-    await one("update orders set created_at=now()-interval '31 minutes' where id=$1", [order.id])
+    // Old, and without a saved page: it may still have been paid.
+    await one("update orders set created_at=now()-interval '31 days',authorization_url=null where id=$1", [order.id])
+    await blocked([a], false, true)
+    assert.equal((await load(order)).status, 'pending')
+    // Once given up, money that still arrives for it is honoured.
+    await supersede(order)
     const next = await start(user, [a])
-    assert.equal((await load(order)).status, 'failed')
     await fulfill(order)
     assert.deepEqual(await owned(user), [a, b].sort())
     await fulfill(next)
     assert.deepEqual((await load(next)).duplicate_course_ids, [a])
-  })
-
-  await t.test('an order without a payment page blocks for a minute only', async () => {
-    const user = await profile(), a = await course()
-    const order = await start(user, [a], false)
-    await assert.rejects(start(user, [a]), /Unfinished payment/)
-    await one("update orders set created_at=now()-interval '61 seconds' where id=$1", [order.id])
-    assert.equal((await start(user, [a])).status, 'pending')
   })
 
   await t.test('refund refuses unpaid orders; accounts with orders can still be deleted', async () => {

@@ -2,6 +2,11 @@ begin;
 
 -- Refunds revoke what the order granted; duplicate charges are prevented where
 -- possible and flagged where not. Safe to run again.
+--
+-- DEPLOYMENT: apply this before the new Edge Function, which needs the columns
+-- and refund_order, then deploy the function immediately. Until then the old
+-- function answers an unfinished checkout with a generic 409, and the old
+-- webhook ignores a payment for an order marked 'failed'.
 
 -- The order that granted the enrollment. NULL when no completed order covers it.
 alter table enrollments add column if not exists order_id uuid references orders(id) on delete set null;
@@ -42,7 +47,9 @@ declare o orders; buyer uuid;
 begin
   select user_id into strict buyer from orders where id=p_order;
   perform pg_advisory_xact_lock(hashtextextended('orders:'||buyer,0));
-  select * into strict o from orders where id=p_order for update;
+  -- Not "for update": that conflicts with the key locks taken through
+  -- enrollments.order_id and deadlocks with save_curriculum.
+  select * into strict o from orders where id=p_order for no key update;
   if o.payment_reference is distinct from p_reference or o.total*100 is distinct from p_kobo
     or (o.total>0 and p_reference is null) or o.total<0
     or o.total is distinct from (select sum(price) from order_items where order_id=o.id) then
@@ -62,12 +69,14 @@ begin
     where id=o.id;
 end $$;
 
--- Raises PT409 (HTTP 409 through PostgREST) when the buyer has an unfinished
--- payment for any of these courses. DETAIL identifies it for the caller:
--- {"orderId", "resumable"}; resumable means same courses and same amount.
+-- Raises PT409 (HTTP 409 through PostgREST) when the buyer has a pending order of
+-- any age for any of these courses: only the payment provider knows whether it
+-- was paid. DETAIL identifies the oldest one for the caller, which must ask the
+-- provider before giving up on it: {"orderId", "resumable", "expired"}.
+-- resumable: same courses and amount, with a payment page. expired: over 30 minutes old.
 create or replace function public.start_order(p_user uuid,p_courses uuid[],p_reference text)
 returns public.orders language plpgsql set search_path = public, pg_temp as $$
-declare o orders; amount numeric; open_order uuid; same boolean;
+declare o orders; amount numeric; open_order uuid; same boolean; expired boolean;
 begin
   perform pg_advisory_xact_lock(hashtextextended('orders:'||p_user,0));
   -- Not "for share": enrolling updates these rows (student_count), and two
@@ -81,23 +90,18 @@ begin
     raise exception 'Already enrolled in one or more courses';
   end if;
   if amount>0 then
-    -- Without a payment page the buyer cannot pay, so that order blocks only
-    -- while a concurrent request may still be fetching one.
     select w.id,w.authorization_url is not null and w.total=amount and
         array(select course_id from order_items where order_id=w.id order by course_id)
-          =array(select x from unnest(p_courses) x order by x)
-      into open_order,same from orders w
+          =array(select x from unnest(p_courses) x order by x),
+        w.created_at<now()-interval '30 minutes'
+      into open_order,same,expired from orders w
       where w.user_id=p_user and w.status='pending'
-        and w.created_at>now()-case when w.authorization_url is null then interval '1 minute' else interval '30 minutes' end
         and exists(select from order_items where order_id=w.id and course_id=any(p_courses))
-      order by 2 desc,w.created_at desc limit 1;
+      order by w.created_at,w.id limit 1;
     if found then
       raise exception 'Unfinished payment' using errcode='PT409',
-        detail=json_build_object('orderId',open_order,'resumable',same)::text;
+        detail=json_build_object('orderId',open_order,'resumable',same,'expired',expired)::text;
     end if;
-    -- Anything older is superseded. fulfill_order still honours a late payment.
-    update orders w set status='failed' where w.user_id=p_user and w.status='pending'
-      and exists(select from order_items where order_id=w.id and course_id=any(p_courses));
   end if;
   insert into orders(user_id,total,status,payment_method,payment_reference)
     values(p_user,amount,'pending',case when amount=0 then 'free' else 'paystack' end,
@@ -114,13 +118,18 @@ end $$;
 -- Call after the payment provider accepted the refund. Removes exactly the
 -- enrollments this order granted, unless another completed order of the same
 -- buyer covers the course. Attempts and certificates are historical records.
+-- TODO: Paystack refunds are asynchronous and its refund.processed and
+-- refund.failed webhook events are not handled. Access is revoked on acceptance,
+-- so a refund that fails later must be corrected by hand.
 create or replace function public.refund_order(p_order uuid)
 returns void language plpgsql set search_path = public, pg_temp as $$
 declare o orders; buyer uuid; e record; other record;
 begin
   select user_id into strict buyer from orders where id=p_order;
   perform pg_advisory_xact_lock(hashtextextended('orders:'||buyer,0));
-  select * into strict o from orders where id=p_order for update;
+  -- Not "for update": that conflicts with the key locks taken through
+  -- enrollments.order_id and deadlocks with save_curriculum.
+  select * into strict o from orders where id=p_order for no key update;
   if o.status='refunded' then return; end if;
   if o.status<>'completed' then raise exception 'Order is not completed'; end if;
   perform 1 from courses where id in (select course_id from order_items where order_id=o.id)

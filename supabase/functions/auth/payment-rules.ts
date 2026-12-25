@@ -15,6 +15,28 @@ export function alreadyRefunded(message: unknown): boolean {
     /^transaction has (already )?been (fully |already )?(reversed|refunded)\.?$/i.test(message.trim())
 }
 
+// Paystack's answer for a reference it has never seen, as opposed to an outage or
+// a rejected key: nothing was, or can be, paid on it. Assumed wording and code.
+export function unknownTransaction(data: { code?: unknown; message?: unknown } | null): boolean {
+  return data?.code === 'transaction_not_found' ||
+    (typeof data?.message === 'string' && /^transaction reference not found\.?$/i.test(data.message.trim()))
+}
+
+export type Unfinished = 'fulfill' | 'resume' | 'refuse' | 'supersede'
+
+// What a pending order means for a new checkout. An order is given up only on
+// Paystack's word; without an answer, money may be moving.
+export function resolvePending(paystack: PaymentOutcome | 'unknown' | 'unreachable',
+  order: { resumable: boolean; expired: boolean; preparing: boolean }): Unfinished {
+  if (paystack === 'success') return 'fulfill'
+  // Another request may be about to hand out this order's payment page.
+  if (paystack === 'unreachable' || order.preparing) return 'refuse'
+  // Reopening the same page for the same cart cannot charge twice.
+  if (paystack === 'pending') return order.resumable ? 'resume' : 'refuse'
+  if (paystack === 'abandoned' && order.resumable && !order.expired) return 'resume'
+  return 'supersede'
+}
+
 // Gross is everything collected, including orders refunded later. Net subtracts
 // refunds from it once.
 export function revenueTotals(orders: { total: number | string; status: string }[]) {
