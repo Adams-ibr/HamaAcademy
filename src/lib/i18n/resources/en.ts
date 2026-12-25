@@ -681,6 +681,13 @@ export default {
   },
 
   checkout: {
+    continuePayment: "Continue payment",
+    startOver: "Start over",
+    abandoned: "Your payment was not finished",
+    abandonedBody: "You left before paying. Continue the same payment, or start over from your cart.",
+    mismatch: "Your payment needs a review",
+    mismatchBody: "The payment does not match this order. Don't pay again. Contact support and send them the reference below.",
+    refunded: "This order was refunded, so it no longer gives access to its courses.",
     unconfirmed: "We couldn't confirm your payment yet",
     unconfirmedBody: "If money left your account, don't pay again. Check the payment again in a moment.",
     checkAgain: "Check payment again",
@@ -709,7 +716,7 @@ export default {
     verifying: 'Verifying your payment…',
     verifyingDesc: 'Please wait a moment while we confirm your payment.',
     paymentFailed: 'Payment was not completed.',
-    paymentFailedDesc: 'Your order is still pending. You can try again.',
+    paymentFailedDesc: 'You can try again.',
     billingInfo: 'Billing information',
     fullName: 'Full name',
     email: 'Email',
@@ -1272,6 +1279,8 @@ export default {
   },
 
   admin2: {
+    duplicatePayment: "Duplicate payment — refund needed",
+    refundsNeeded: "Duplicate payments that need a refund: {{total}}",
     score: "Score",
     certificates: 'Certificates',
     certificateId: 'Certificate ID',

@@ -681,6 +681,13 @@ export default {
   },
 
   checkout: {
+    continuePayment: "Continue payment",
+    startOver: "Start over",
+    abandoned: "Your payment was not finished",
+    abandonedBody: "You left before paying. Continue the same payment, or start over from your cart.",
+    mismatch: "Your payment needs a review",
+    mismatchBody: "The payment does not match this order. Don't pay again. Contact support and send them the reference below.",
+    refunded: "This order was refunded, so it no longer gives access to its courses.",
     unconfirmed: "We couldn't confirm your payment yet",
     unconfirmedBody: "If money left your account, don't pay again. Check the payment again in a moment.",
     checkAgain: "Check payment again",
@@ -709,7 +716,7 @@ export default {
     verifying: 'Na-enyocha ịkwụ ụgwọ gị…',
     verifyingDesc: 'Biko chere obere oge ka anyị na-enyocha ịkwụ ụgwọ gị.',
     paymentFailed: 'Emechabeghị ịkwụ ụgwọ gị.',
-    paymentFailedDesc: 'Iwu gị ka na-echere. Ị nwere ike ịnwa ọzọ.',
+    paymentFailedDesc: 'Ị nwere ike ịnwa ọzọ.',
     billingInfo: 'Ozi ịgba ụgwọ',
     fullName: 'Aha zuru ezu',
     email: 'Ozi ịntanetị',
@@ -1272,6 +1279,8 @@ export default {
   },
 
   admin2: {
+    duplicatePayment: "Duplicate payment — refund needed",
+    refundsNeeded: "Duplicate payments that need a refund: {{total}}",
     score: "Score",
     certificates: 'Asambodo',
     certificateId: 'ID Asambodo',

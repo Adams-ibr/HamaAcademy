@@ -682,6 +682,13 @@ export default {
   },
 
   checkout: {
+    continuePayment: "Ci gaba da biyan kuɗi",
+    startOver: "Fara daga farko",
+    abandoned: "Ba ka kammala biyan kuɗin ba",
+    abandonedBody: "Ka fita kafin ka biya. Ci gaba da wannan biyan, ko ka fara daga farko daga kwandonka.",
+    mismatch: "Ana buƙatar duba biyan kuɗinka",
+    mismatchBody: "Biyan kuɗin bai dace da wannan odar ba. Kada ka sake biya. Tuntuɓi masu tallafi ka aika musu lambar da ke ƙasa.",
+    refunded: "An mayar da kuɗin wannan odar, don haka ba ta ba da damar shiga darussanta.",
     unconfirmed: "Ba mu iya tabbatar da biyan kuɗinka ba tukuna",
     unconfirmedBody: "Idan an cire kuɗi daga asusunka, kada ka sake biya. Ka sake duba biyan bayan ɗan lokaci.",
     checkAgain: "Sake duba biyan kuɗi",
@@ -710,7 +717,7 @@ export default {
     verifying: 'Ana tabbatar da biyan kuɗinka…',
     verifyingDesc: 'Da fatan za ka jira ɗan lokaci yayin da muke tabbatar da biyan kuɗinka.',
     paymentFailed: 'Ba a kammala biyan kuɗin ba.',
-    paymentFailedDesc: 'Odar ka har yanzu tana jiran biya. Za ka iya sake gwadawa.',
+    paymentFailedDesc: 'Za ka iya sake gwadawa.',
     billingInfo: 'Bayanan lissafin kuɗi',
     fullName: 'Cikakken suna',
     email: 'Imel',
@@ -1273,6 +1280,8 @@ export default {
   },
 
   admin2: {
+    duplicatePayment: "An biya sau biyu — a mayar da kuɗi",
+    refundsNeeded: "Biyan kuɗi sau biyu da ake buƙatar mayarwa: {{total}}",
     score: "Maki",
     certificates: 'Shaidun Kammalawa',
     certificateId: 'Lambar takardar shaidar',

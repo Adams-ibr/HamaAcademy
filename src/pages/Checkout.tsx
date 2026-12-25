@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, CheckCircle2, Loader2, Lock, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { useApp } from '../lib/store'
+import type { CheckoutOutcome } from '../lib/checkoutOutcome'
 import { Button, Input } from '../components/ui'
 import { cn, formatAmount, formatPrice } from '../lib/utils'
 
@@ -12,43 +13,58 @@ export default function Checkout() {
   const nav = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [processing, setProcessing] = useState(false)
-  const [done, setDone] = useState(false)
-  const [failed, setFailed] = useState<'start' | 'payment' | null>(null)
   const reference = searchParams.get('reference')
   const [verifying, setVerifying] = useState(Boolean(reference))
-  const [unconfirmed, setUnconfirmed] = useState(false)
+  const [outcome, setOutcome] = useState<CheckoutOutcome | null>(null)
   const [attempt, setAttempt] = useState(0)
+
+  const setReference = (value?: string) => {
+    const params = new URLSearchParams(searchParams)
+    params.delete('reference')
+    params.delete('trxref')
+    if (value) params.set('reference', value)
+    setSearchParams(params, { replace: true })
+  }
+
+  const finish = (result: CheckoutOutcome) => {
+    setOutcome(result)
+    if (result.kind === 'completed') toast(t('checkout.paymentSuccessful'), t('checkout.welcomeAboard'))
+    if (result.kind === 'rejected') toast(t('checkout.startFailed'), result.message, 'error')
+    if (result.kind === 'failed') toast(t('checkout.paymentFailed'), undefined, 'error')
+  }
 
   useEffect(() => {
     if (!reference || !currentUser) return
     let cancelled = false
     setVerifying(true)
-    setUnconfirmed(false)
-    verifyCheckout(reference).then((res) => {
+    void (async () => {
+      let result = await verifyCheckout(reference)
+      // The payment is confirmed but not saved yet, which normally clears up within seconds.
+      for (let i = 0; i < 3 && !cancelled && result.kind === 'pending' && result.retry; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 3000))
+        if (!cancelled) result = await verifyCheckout(reference)
+      }
       if (cancelled) return
       setVerifying(false)
-      if (res.ok) {
-        setDone(true)
-        toast(t('checkout.paymentSuccessful'), t('checkout.welcomeAboard'))
-      } else if (res.status === 404 || res.status === 422) {
-        // The server looked the payment up and it does not match an order.
-        setFailed('payment')
-        toast(t('checkout.paymentFailed'), res.error, 'error')
-      } else {
-        // Anything else may still go through, so keep the reference to check again.
-        setUnconfirmed(true)
-        return
-      }
-      const params = new URLSearchParams(searchParams)
-      params.delete('reference')
-      params.delete('trxref')
-      setSearchParams(params, { replace: true })
-    })
+      finish(result)
+      // Everything else keeps the reference so the payment can be checked again.
+      if (result.kind === 'completed' || result.kind === 'failed' || result.kind === 'refunded') setReference()
+    })()
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reference, currentUser?.id, attempt])
+
+  const checkAgain = (value: string) => {
+    if (value === reference) setAttempt((n) => n + 1)
+    else setReference(value)
+  }
+
+  const startOver = () => {
+    setOutcome(null)
+    setReference()
+  }
 
   // Resolve cart items from stored course snapshots (cartCourses),
   // falling back to just the ID if no snapshot is available
@@ -77,16 +93,27 @@ export default function Checkout() {
     )
   }
 
-  if (unconfirmed) {
+  if (outcome?.kind === 'pending' || outcome?.kind === 'abandoned' || outcome?.kind === 'mismatch') {
+    const continueUrl = outcome.kind === 'mismatch' ? undefined : outcome.continueUrl
+    const pendingReference = outcome.reference
+    const [title, body] = {
+      pending: [t('checkout.unconfirmed'), t('checkout.unconfirmedBody')],
+      abandoned: [t('checkout.abandoned'), t('checkout.abandonedBody')],
+      mismatch: [t('checkout.mismatch'), t('checkout.mismatchBody')]
+    }[outcome.kind]
     return (
       <div className="container-page py-16">
         <div role="alert" className="mx-auto max-w-md text-center">
           <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-warning/10 text-warning"><AlertCircle className="h-10 w-10" /></div>
-          <h1 className="mt-6 font-display text-2xl font-bold text-ink">{t('checkout.unconfirmed')}</h1>
-          <p className="mt-2 text-sm text-muted">{t('checkout.unconfirmedBody')}</p>
-          <p className="mt-3 break-all font-mono text-xs text-muted">{reference}</p>
+          <h1 className="mt-6 font-display text-2xl font-bold text-ink">{title}</h1>
+          <p className="mt-2 text-sm text-muted">{body}</p>
+          {pendingReference && <p className="mt-3 break-all font-mono text-xs text-muted">{pendingReference}</p>}
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Button variant="primary" onClick={() => setAttempt((n) => n + 1)}>{t('checkout.checkAgain')}</Button>
+            {continueUrl && <a href={continueUrl} className="btn-primary">{t('checkout.continuePayment')}</a>}
+            {outcome.kind === 'pending' && pendingReference && (
+              <Button variant={continueUrl ? 'outline' : 'primary'} onClick={() => checkAgain(pendingReference)}>{t('checkout.checkAgain')}</Button>
+            )}
+            {outcome.kind === 'abandoned' && <Button variant={continueUrl ? 'outline' : 'primary'} onClick={startOver}>{t('checkout.startOver')}</Button>}
             <Button variant="outline" onClick={() => nav('/support')}>{t('mktg.contactSupport')}</Button>
           </div>
         </div>
@@ -94,7 +121,7 @@ export default function Checkout() {
     )
   }
 
-  if (done) {
+  if (outcome?.kind === 'completed') {
     return (
       <div className="container-page py-16">
         <div className="mx-auto max-w-md text-center">
@@ -110,22 +137,17 @@ export default function Checkout() {
     )
   }
 
+  const problem = outcome?.kind === 'rejected' ? `${t('checkout.startFailed')}. ${outcome.message ?? t('checkout.startFailedBody')}`
+    : outcome?.kind === 'failed' ? `${t('checkout.paymentFailed')} ${t('checkout.paymentFailedDesc')}`
+      : outcome?.kind === 'refunded' ? t('checkout.refunded') : null
+
   const handlePurchase = async () => {
     if (processing) return
     setProcessing(true)
-    setFailed(null)
-    try {
-      const result = await checkout()
-      if (result === 'completed') {
-        setDone(true)
-        toast(t('checkout.paymentSuccessful'), t('checkout.welcomeAboard'))
-      }
-    } catch (error) {
-      setFailed('start')
-      toast(t('checkout.startFailed'), error instanceof Error ? error.message : undefined, 'error')
-    } finally {
-      setProcessing(false)
-    }
+    setOutcome(null)
+    const result = await checkout()
+    finish(result)
+    setProcessing(false)
   }
 
   return (
@@ -138,15 +160,15 @@ export default function Checkout() {
           <div className="card p-6">
             <h2 className="mb-4 font-semibold text-ink">{t('checkout.paymentMethod')}</h2>
             <button
-              onClick={() => setFailed(null)}
-              className={cn('flex w-full items-center gap-3 rounded-control border p-4 text-left transition-colors', failed ? 'border-danger/40 bg-danger/5 text-danger' : 'border-brand-500 bg-brand-50 text-brand-700')}
+              onClick={() => setOutcome(null)}
+              className={cn('flex w-full items-center gap-3 rounded-control border p-4 text-left transition-colors', problem ? 'border-danger/40 bg-danger/5 text-danger' : 'border-brand-500 bg-brand-50 text-brand-700')}
             >
               <span className="flex h-9 w-14 items-center justify-center rounded-md bg-[#0ba4db] font-display text-sm font-bold text-white">Paystack</span>
               <span className="text-sm font-medium">{t('checkout.paystack')}</span>
               <ShieldCheck className="ml-auto h-5 w-5" />
             </button>
-            {failed && (
-              <p role="alert" className="mt-3 rounded-control border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{failed === 'start' ? `${t('checkout.startFailed')}. ${t('checkout.startFailedBody')}` : `${t('checkout.paymentFailed')} ${t('checkout.paymentFailedDesc')}`}</p>
+            {problem && (
+              <p role="alert" className="mt-3 rounded-control border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{problem}</p>
             )}
             <p className="mt-4 text-sm text-muted">{t('checkout.paystackNote')}</p>
             <div className="mt-3 flex items-center gap-2 text-xs text-muted">

@@ -210,6 +210,8 @@ export const adminApi = {
       paymentMethod: string
       reference?: string
       createdAt: string
+      needsRefund?: boolean
+      duplicateCourseIds?: string[]
       items: { courseId: string; title: string; price: number }[]
     }[]
   }> {
@@ -223,6 +225,8 @@ export const adminApi = {
         paymentMethod: string
         reference?: string
         createdAt: string
+        needsRefund?: boolean
+        duplicateCourseIds?: string[]
         items: { courseId: string; title: string; price: number }[]
       }[]
     }>
@@ -240,6 +244,7 @@ export const adminApi = {
     orderCount: number
     completedCount: number
     refundedCount: number
+    needsRefundCount?: number
     monthly: { m: string; revenue: number }[]
     byMethod: Record<string, { count: number; revenue: number }>
     recent: { id: string; total: number; status: string; paymentMethod: string; createdAt: string }[]
@@ -252,6 +257,7 @@ export const adminApi = {
       orderCount: number
       completedCount: number
       refundedCount: number
+      needsRefundCount?: number
       monthly: { m: string; revenue: number }[]
       byMethod: Record<string, { count: number; revenue: number }>
       recent: { id: string; total: number; status: string; paymentMethod: string; createdAt: string }[]
@@ -720,18 +726,13 @@ export const studentApi = {
     return apiFetch<{ enrollment: StudentEnrollment }>(`/api/auth/me/enrollments/${courseId}`, { method: 'PATCH', body: patch, token })
   },
 
-  checkout(token: string, input: { courseIds: string[] }): Promise<
-    { order: StudentOrder; enrollments: StudentEnrollment[] } |
-    { authorizationUrl: string; reference: string; publicKey?: string }
-  > {
+  // Replies differ by outcome: read them with checkoutOutcome().
+  checkout(token: string, input: { courseIds: string[] }): Promise<unknown> {
     return apiFetch('/api/auth/checkout', { method: 'POST', body: input, token })
   },
 
-  verifyCheckout(token: string, reference: string): Promise<{
-    order: StudentOrder
-    enrollments: StudentEnrollment[]
-  }> {
-    return apiFetch<{ order: StudentOrder; enrollments: StudentEnrollment[] }>('/api/auth/checkout/verify', { method: 'POST', body: { reference }, token })
+  verifyCheckout(token: string, reference: string): Promise<unknown> {
+    return apiFetch('/api/auth/checkout/verify', { method: 'POST', body: { reference }, token })
   },
 
   listOrders(token: string): Promise<{ orders: StudentOrder[] }> {

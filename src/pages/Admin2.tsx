@@ -88,6 +88,8 @@ export function AdminOrders() {
     status: string
     paymentMethod: string
     createdAt: string
+    needsRefund?: boolean
+    duplicateCourseIds?: string[]
     items: { courseId: string; title: string; price: number }[]
   }[] | null>(null)
 
@@ -142,7 +144,15 @@ export function AdminOrders() {
                   <td className="px-5 py-3 text-muted">{t('admin2.coursesCount', { count: o.items?.length ?? 0 })}</td>
                   <td className="px-5 py-3 font-semibold text-ink">{formatAmount(o.total)}</td>
                   <td className="px-5 py-3 text-muted">{o.paymentMethod}</td>
-                  <td className="px-5 py-3"><Badge color={statusColor(o.status)}>{statusLabel(o.status)}</Badge></td>
+                  <td className="px-5 py-3">
+                    <Badge color={statusColor(o.status)}>{statusLabel(o.status)}</Badge>
+                    {o.needsRefund && (
+                      <div className="mt-1.5">
+                        <Badge color="danger">{t('admin2.duplicatePayment')}</Badge>
+                        <p className="mt-1 text-xs text-muted">{(o.items ?? []).filter((it) => o.duplicateCourseIds?.includes(it.courseId)).map((it) => it.title).join(', ')}</p>
+                      </div>
+                    )}
+                  </td>
                   <td className="px-5 py-3 text-right">
                     {o.status === 'completed' ? (
                       <button onClick={() => refund(o.id)} className="text-xs font-medium text-warning hover:underline">{t('admin2.refund')}</button>
@@ -173,6 +183,7 @@ export function AdminPayments() {
     orderCount: number
     completedCount: number
     refundedCount: number
+    needsRefundCount?: number
     monthly: { m: string; revenue: number }[]
     byMethod: Record<string, { count: number; revenue: number }>
     recent: { id: string; total: number; status: string; paymentMethod: string; createdAt: string }[]
@@ -202,6 +213,11 @@ export function AdminPayments() {
         </div>
         <Badge color="line">{t('admin2.ordersCount', { count: data?.orderCount ?? 0 })}</Badge>
       </div>
+      {!!data?.needsRefundCount && (
+        <Link to="/admin/orders" className="block rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm font-medium text-danger hover:underline">
+          {t('admin2.refundsNeeded', { total: data.needsRefundCount })}
+        </Link>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t('admin2.grossRevenue')} value={formatAmount(data?.grossRevenue ?? 0)} sub={t('admin2.completedOrders', { count: data?.completedCount ?? 0 })} icon={<Banknote className="h-5 w-5" />} />
         <StatCard label={t('admin2.netRevenue')} value={formatAmount(data?.netRevenue ?? 0)} sub={t('admin2.afterRefunds')} icon={<TrendingUp className="h-5 w-5" />} />

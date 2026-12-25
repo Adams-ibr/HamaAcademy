@@ -681,6 +681,13 @@ export default {
   },
 
   checkout: {
+    continuePayment: "Continue payment",
+    startOver: "Start over",
+    abandoned: "Your payment was not finished",
+    abandonedBody: "You left before paying. Continue the same payment, or start over from your cart.",
+    mismatch: "Your payment needs a review",
+    mismatchBody: "The payment does not match this order. Don't pay again. Contact support and send them the reference below.",
+    refunded: "This order was refunded, so it no longer gives access to its courses.",
     unconfirmed: "We couldn't confirm your payment yet",
     unconfirmedBody: "If money left your account, don't pay again. Check the payment again in a moment.",
     checkAgain: "Check payment again",
@@ -709,7 +716,7 @@ export default {
     verifying: 'Ó ń fìdí ìsanwó rẹ múlẹ̀…',
     verifyingDesc: 'Ẹ dúrá fúngbà díẹ̀ bí a ti ń fìdí ìsanwó rẹ múlẹ̀.',
     paymentFailed: 'A kò parí ìsanwó rẹ.',
-    paymentFailedDesc: 'Àṣẹ rẹ wà ní ìpele ìròyìn. O lè gbìyànjú lẹ́ẹ̀kan sí i.',
+    paymentFailedDesc: 'O lè gbìyànjú lẹ́ẹ̀kan sí i.',
     billingInfo: 'Ìròyìn ìsanwó',
     fullName: 'Orúkọ kíkún',
     email: 'Ímèèlì',
@@ -1272,6 +1279,8 @@ export default {
   },
 
   admin2: {
+    duplicatePayment: "Duplicate payment — refund needed",
+    refundsNeeded: "Duplicate payments that need a refund: {{total}}",
     score: "Score",
     certificates: 'Àwọn ìwé ẹ̀rí',
     certificateId: 'ID ìwé ẹ̀rí',

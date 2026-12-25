@@ -681,6 +681,13 @@ export default {
   },
 
   checkout: {
+    continuePayment: "Continue payment",
+    startOver: "Start again",
+    abandoned: "You never finish your payment",
+    abandonedBody: "You comot before you pay. Continue the same payment, or start again from your cart.",
+    mismatch: "We need check your payment",
+    mismatchBody: "The payment no match this order. No pay again. Contact support and send them the reference wey dey below.",
+    refunded: "Dem don refund this order, so e no dey give access to the courses again.",
     unconfirmed: "We never fit confirm your payment",
     unconfirmedBody: "If money don comot from your account, no pay again. Check the payment again small time.",
     checkAgain: "Check payment again",
@@ -709,7 +716,7 @@ export default {
     verifying: 'We dey check your payment…',
     verifyingDesc: 'Wait small make we confirm your payment.',
     paymentFailed: 'Your payment no finish.',
-    paymentFailedDesc: 'Your order still dey wait. You fit try again.',
+    paymentFailedDesc: 'You fit try again.',
     billingInfo: 'Billing information',
     fullName: 'Full name',
     email: 'Email',
@@ -1272,6 +1279,8 @@ export default {
   },
 
   admin2: {
+    duplicatePayment: "Dem pay two times — refund needed",
+    refundsNeeded: "Double payments wey need refund: {{total}}",
     score: "Score",
     certificates: 'Certificates',
     certificateId: 'Certificate ID',
