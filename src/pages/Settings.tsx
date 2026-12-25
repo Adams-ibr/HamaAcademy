@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Bell, Check, LogOut, Shield, Trash2, User } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { Avatar, Button, Input } from '../components/ui'
+import { Avatar, Button, Input, LoadError, Loading } from '../components/ui'
 import { authApi, getStoredToken } from '../lib/api/auth'
 import type { UserPreferences } from '../lib/api/auth'
 import { LANGUAGES } from '../lib/i18n/languages'
@@ -57,6 +57,8 @@ export default function SettingsPage() {
   const [emailBusy, setEmailBusy] = useState(false)
 
   const [prefs, setPrefs] = useState<UserPreferences | null>(null)
+  const [prefsFailed, setPrefsFailed] = useState(false)
+  const [sessionsFailed, setSessionsFailed] = useState(false)
   const [prefsBusy, setPrefsBusy] = useState(false)
 
   const [currentPassword, setCurrentPassword] = useState('')
@@ -70,18 +72,18 @@ export default function SettingsPage() {
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
+  const loadPrefs = useCallback(() => {
     if (!token) return
-    let cancelled = false
-    authApi.getPreferences(token).then((res) => {
-      if (cancelled) return
-      setPrefs(res.preferences)
-    }).catch(() => {})
-    authApi.listSessions(token).then((res) => {
-      if (!cancelled) setSessions(res.sessions)
-    }).catch(() => {})
-    return () => { cancelled = true }
+    setPrefsFailed(false)
+    authApi.getPreferences(token).then((res) => setPrefs(res.preferences)).catch(() => setPrefsFailed(true))
   }, [token])
+  const loadSessions = useCallback(() => {
+    if (!token) return
+    setSessionsFailed(false)
+    authApi.listSessions(token).then((res) => setSessions(res.sessions)).catch(() => setSessionsFailed(true))
+  }, [token])
+  useEffect(loadPrefs, [loadPrefs])
+  useEffect(loadSessions, [loadSessions])
 
   const tabs = [
     { id: 'account', label: t('settings.account'), icon: <User className="h-4 w-4" /> },
@@ -183,7 +185,7 @@ export default function SettingsPage() {
     setRevoking(false)
     if (res.ok) {
       toast(t('settings.othersRevoked'))
-      if (token) authApi.listSessions(token).then((r) => setSessions(r.sessions)).catch(() => {})
+      loadSessions()
     } else {
       toast(res.error ?? t('settings.revokeFailed'), undefined, 'error')
     }
@@ -262,7 +264,7 @@ export default function SettingsPage() {
                   <span className="font-medium text-ink">{user.email}</span>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Input label={t('settings.newEmail')} type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="you@example.com" />
+                  <Input label={t('settings.newEmail')} type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} />
                   <Input label={t('settings.confirmPasswordShort')} type="password" value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} placeholder="••••••••" />
                 </div>
                 {emailError && <p role="alert" className="mt-2 rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{emailError}</p>}
@@ -289,6 +291,7 @@ export default function SettingsPage() {
             <div className="space-y-5">
               <h2 className="font-display text-lg font-semibold text-ink">{t('settings.notifHeading')}</h2>
               <p className="text-sm text-muted">{t('settings.notifDesc')}</p>
+              {!prefs ? (prefsFailed ? <LoadError onRetry={loadPrefs} /> : <Loading />) : <>
               <div className="mt-2">
                 {toggleRow(t('settings.emailNotifications'), t('settings.emailNotificationsDesc'), prefs?.emailNotifications ?? true, () => patchPrefs({ emailNotifications: !prefs?.emailNotifications }))}
                 {toggleRow(t('settings.courseNotifications'), t('settings.courseNotificationsDesc'), prefs?.courseNotifications ?? true, () => patchPrefs({ courseNotifications: !prefs?.courseNotifications }))}
@@ -296,18 +299,21 @@ export default function SettingsPage() {
                 {toggleRow(t('settings.marketingNotifications'), t('settings.marketingNotificationsDesc'), prefs?.marketingNotifications ?? false, () => patchPrefs({ marketingNotifications: !prefs?.marketingNotifications }))}
               </div>
               <Button variant="primary" onClick={() => savePrefs()} disabled={prefsBusy || !prefs}>{prefsBusy ? t('settings.saving') : t('settings.savePreferences')}</Button>
+              </>}
             </div>
           )}
           {tab === 'privacy' && (
             <div className="space-y-5">
               <h2 className="font-display text-lg font-semibold text-ink">{t('settings.privacyHeading')}</h2>
               <p className="text-sm text-muted">{t('settings.privacyDesc')}</p>
+              {!prefs ? (prefsFailed ? <LoadError onRetry={loadPrefs} /> : <Loading />) : <>
               <div className="mt-2">
                 {toggleRow(t('settings.publicProfile'), t('settings.publicProfileDesc'), prefs?.publicProfile ?? true, () => patchPrefs({ publicProfile: !prefs?.publicProfile }))}
                 {toggleRow(t('settings.showLearning'), t('settings.showLearningDesc'), prefs?.showLearning ?? true, () => patchPrefs({ showLearning: !prefs?.showLearning }))}
                 {toggleRow(t('settings.showSkills'), t('settings.showSkillsDesc'), prefs?.showSkills ?? true, () => patchPrefs({ showSkills: !prefs?.showSkills }))}
               </div>
               <Button variant="primary" onClick={() => savePrefs()} disabled={prefsBusy || !prefs}>{prefsBusy ? t('settings.saving') : t('settings.privacySaved')}</Button>
+              </>}
             </div>
           )}
           {tab === 'security' && (
@@ -331,7 +337,7 @@ export default function SettingsPage() {
                   </div>
                   <Button variant="outline" onClick={revokeOthers} disabled={revoking || (sessions ?? []).length <= 1}>{revoking ? t('settings.saving') : t('settings.revokeOthers')}</Button>
                 </div>
-                {sessions === null ? (
+                {sessionsFailed ? <LoadError onRetry={loadSessions} /> : sessions === null ? (
                   <p className="rounded-card border border-line p-4 text-sm text-muted">{t('settings.loadingSessions')}</p>
                 ) : sessions.length === 0 ? (
                   <p className="rounded-card border border-line p-4 text-sm text-muted">{t('settings.sessionsEmpty')}</p>

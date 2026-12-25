@@ -5,6 +5,20 @@ export default {
   },
 
   common: {
+    offline: "We can't reach the server. Check your connection and try again.",
+    loginRequired: "Log in to continue.",
+    goodMorning: "Good morning",
+    goodAfternoon: "Good afternoon",
+    goodEvening: "Good evening",
+    justNow: "just now",
+    minutesAgo: "{{count}}m ago",
+    hoursAgo: "{{count}}h ago",
+    daysAgo: "{{count}}d ago",
+    monthsAgo: "{{count}}mo ago",
+    yearsAgo: "{{count}}y ago",
+    durationMinutes: "{{minutes}} min",
+    durationHours: "{{hours}}h",
+    durationHoursMinutes: "{{hours}}h {{minutes}}m",
     sessionEnded: "Your session has ended. Log in again to continue.",
     somethingWrong: "Something went wrong. Please try again.",
     rateLimited: "Too many attempts. Try again in {{minutes}} min.",
@@ -78,6 +92,10 @@ export default {
   },
 
   nav: {
+    cartCount: "Cart ({{count}})",
+    unreadMessages: "Unread messages ({{count}})",
+    signInToSave: "Log in to save courses",
+    listsFailed: "We couldn't update your saved courses",
     home: 'Home',
     learn: 'Learn',
     courses: 'Courses',
@@ -426,6 +444,20 @@ export default {
   },
 
   asgn: {
+    selectCourse: "Select course",
+    titlePlaceholder: "Assignment title",
+    instructions: "Instructions",
+    dueLabel: "Due (local time, optional)",
+    pointsLabel: "Points",
+    create: "Create assignment",
+    noDeadline: "No deadline",
+    openSubmission: "Open submission",
+    awaitingGrade: "Awaiting grade",
+    gradeLabel: "Grade",
+    feedbackLabel: "Feedback",
+    saveGrade: "Save grade",
+    noSubmissions: "No submissions yet.",
+    closed: "Submissions closed.",
     title: 'Assignments',
     subtitle: 'Complete and submit your coursework before deadlines.',
     emptyTitle: 'No assignments yet',
@@ -452,6 +484,8 @@ export default {
   },
 
   assess: {
+    attemptsLeft: "Attempts left: {{count}}",
+    attemptsUsed: "You have used all your attempts ({{count}}).",
     untimed: "No time limit",
     timeUp: "Time's up",
     submitFailed: "Your answers were not submitted. They're still here — try again.",
@@ -496,6 +530,13 @@ export default {
   },
 
   community: {
+    filterCourse: "Filter by course",
+    joinHint: "Enroll in a course or publish one to join its discussion.",
+    postTo: "Post to course",
+    questionTitle: "Question title",
+    questionBody: "Describe your question",
+    yourReply: "Your reply",
+    reply: "Reply",
     title: 'Community',
     subtitle: 'Learn together. Ask questions, share progress, and help peers.',
     ask: 'Ask a question',
@@ -565,6 +606,7 @@ export default {
   },
 
   mycert: {
+    refreshFailed: "We couldn't refresh your certificates",
     title: 'My Certificates',
     subtitle: "Shareable proof of everything you've completed.",
     emptyTitle: 'No certificates yet',
@@ -578,6 +620,9 @@ export default {
   },
 
   msg: {
+    viewContacts: "View contacts",
+    noContacts: "Contacts appear when students enroll in a course.",
+    send: "Send",
     title: 'Messages',
     subtitle: 'Conversations with instructors and support.',
     search: 'Search messages…',
@@ -626,6 +671,8 @@ export default {
   },
 
   player: {
+    playbackSpeed: "Playback speed",
+    progressFailed: "Progress was not saved",
     noResources: "This lesson has no extra resources.",
     noVideo: "No video has been added to this lesson.",
     videoFailed: "This video can't be played.",
@@ -682,6 +729,9 @@ export default {
   },
 
   checkout: {
+    returnTitle: "Return to Hama Academy",
+    returnBody: "Open your cart in the app to check the payment and update your courses.",
+    openApp: "Open app",
     notFound: "We couldn't find this payment on this account",
     notFoundBody: "Sign in with the account you paid from. If you start over, you may pay twice.",
     switchAccount: "Use another account",
@@ -740,6 +790,7 @@ export default {
   },
 
   search: {
+    searching: "Searching…",
     placeholder: 'Search courses, instructors, categories…',
     popular: 'Popular searches',
     recent: 'Recent searches',
@@ -803,6 +854,7 @@ export default {
   },
 
   course: {
+    enrollFailed: "Enrollment failed",
     loading: "Loading course…",
     notFound: 'Course not found',
     browseAll: 'Browse all courses',
@@ -852,6 +904,48 @@ export default {
   },
 
   instrCourses: {
+    updateFailed: "Could not update course",
+    changedElsewhere: "This course changed since you loaded it — reload to see the latest version before saving again. Export your draft first if you want to keep a copy.",
+    reloadCourse: "Reload",
+    untitledSection: "Section {{n}}",
+    untitledLesson: "Lesson {{n}}",
+    untitledAssessment: "Assessment {{n}}",
+    untitledQuestion: "Question {{n}}",
+    untitledCourse: "Untitled course",
+    copyOf: "{{title}} (copy)",
+    categoriesFailed: "Could not load categories",
+    promptImage: "Image URL",
+    promptVideo: "Video URL (MP4, YouTube, or Vimeo)",
+    promptPdf: "PDF URL",
+    promptQuestion: "Knowledge check question",
+    promptAnswer: "Answer to reveal",
+    saveFirst: "Save course first",
+    saveFirstBody: "Save the course draft once before uploading lesson files.",
+    fileUploaded: "File uploaded",
+    fileUploadedBody: "{{name}} is ready in this lesson.",
+    uploadFailed: "Upload failed",
+    uploadFailedBody: "Could not upload this file.",
+    draftInvalid: "This file is not a valid Hama course draft.",
+    draftImported: "Draft imported",
+    draftImportedBody: "Your course outline has been restored.",
+    importFailed: "Could not import draft",
+    importFailedBody: "Check that the selected file is valid JSON.",
+    signInToSave: "Log in to save the course.",
+    import: "Import",
+    export: "Export",
+    duplicateSection: "Duplicate section",
+    duplicateLesson: "Duplicate lesson",
+    heading: "Heading",
+    bold: "Bold",
+    italic: "Italic",
+    list: "List",
+    addImage: "Add image",
+    addVideo: "Add video",
+    addPdf: "Add PDF",
+    uploading: "Uploading…",
+    uploadMedia: "Upload media",
+    editorPlaceholder: "Write lesson content here. Use the controls above to add formatted blocks and media.",
+    editorHint: "Rich content supports HTML formatting. Images, videos and PDFs are embedded by URL; use links your learners can access.",
     liveAdminOnly: "Live courses can only be unpublished by an admin.",
     myCourses: 'My Courses',
     myCoursesDesc: 'Create, manage, and publish your courses.',
@@ -1475,6 +1569,10 @@ export default {
   },
 
   mktg: {
+    noPlans: "No plans available.",
+    noInstructors: "No instructors available.",
+    noPosts: "No posts available.",
+    openEmailApp: "Open email app",
     simpleFlexible: 'Simple, flexible pricing',
     investFuture: 'Invest in your future',
     pricingDesc: "Start free, upgrade when you're ready. Every plan includes access to our community and progress tracking.",

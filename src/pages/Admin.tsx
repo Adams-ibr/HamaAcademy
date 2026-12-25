@@ -5,7 +5,7 @@ import { Award, Banknote, BookOpen, CheckCircle2, GraduationCap, Megaphone, Shop
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../lib/store'
 import { adminApi, courseApi, getStoredToken, studentApi } from '../lib/api/auth'
-import { Avatar, Badge, ProgressBar, StatCard } from '../components/ui'
+import { Avatar, Badge, LoadError, Loading, ProgressBar, StatCard } from '../components/ui'
 import { formatAmount } from '../lib/utils'
 
 export function AdminDashboard() {
@@ -23,10 +23,13 @@ export function AdminDashboard() {
     monthly: { m: string; revenue: number }[]
   } | null>(null)
 
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const token = getStoredToken()
     if (!token) return
     let cancelled = false
+    setFailed(false)
     Promise.all([
       adminApi.getPayments(token),
       adminApi.listUsers(token, { page: 1, perPage: 1 }),
@@ -46,9 +49,9 @@ export function AdminDashboard() {
         orders: pay?.orderCount ?? 0,
         monthly: pay?.monthly ?? []
       })
-    }).catch(() => {})
+    }).catch(() => { if (!cancelled) setFailed(true) })
     return () => { cancelled = true }
-  }, [])
+  }, [attempt])
 
   const completed = (enrollments ?? []).filter((e) => e.status === 'completed').length
   const completionRate = (enrollments ?? []).length ? Math.round(completed / (enrollments ?? []).length * 100) : 0
@@ -61,6 +64,8 @@ export function AdminDashboard() {
         <p className="mt-1 text-sm text-muted">{t('admin.platformDesc')}</p>
       </div>
 
+      {failed && <LoadError onRetry={() => setAttempt((n) => n + 1)} />}
+      {!failed && <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t('admin.totalUsers')} value={(stats?.users ?? 0).toLocaleString()} sub={t('admin.registered')} icon={<Users className="h-5 w-5" />} />
         <StatCard label={t('admin.students')} value={(stats?.students ?? 0).toLocaleString()} sub={t('admin.activeLearners')} icon={<GraduationCap className="h-5 w-5" />} />
@@ -114,6 +119,7 @@ export function AdminDashboard() {
           <p className="mt-5 text-xs text-muted">{t('admin.activityUp')}</p>
         </div>
       </div>
+      </>}
     </div>
   )
 }
@@ -139,22 +145,25 @@ export function AdminEnrollments() {
     pricePaid: number
   }[] | null>(null)
 
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const token = getStoredToken()
     if (!token) return
     let cancelled = false
+    setFailed(false)
     studentApi.listAdminEnrollments(token)
       .then((res) => { if (!cancelled) setRemote(res.enrollments) })
-      .catch(() => { if (!cancelled) toast(t('admin.errorGeneric'), t('admin.loadFailed'), 'error') })
+      .catch(() => { if (!cancelled) setFailed(true) })
     return () => { cancelled = true }
-  }, [t, toast])
+  }, [attempt])
 
   const rows = remote ?? []
 
   return (
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-ink">{t('admin.enrollments')}</h1>
-      {rows.length === 0 ? (
+      {failed ? <LoadError onRetry={() => setAttempt((n) => n + 1)} /> : !remote ? <Loading /> : rows.length === 0 ? (
         <div className="card p-12 text-center text-sm text-muted">{t('admin.noData')}</div>
       ) : (
         <div className="card overflow-hidden">
@@ -186,7 +195,7 @@ export function AdminEnrollments() {
                         <span className="text-xs text-muted">{en.progress}%</span>
                       </div>
                     </td>
-                    <td className="px-5 py-3"><Badge color={en.status === 'completed' ? 'success' : 'brand'}>{en.status}</Badge></td>
+                    <td className="px-5 py-3"><Badge color={en.status === 'completed' ? 'success' : 'brand'}>{t(en.status === 'completed' ? 'common.completed' : 'common.active')}</Badge></td>
                   </tr>
                 ))}
               </tbody>

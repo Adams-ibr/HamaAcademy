@@ -8,7 +8,8 @@ import {
 import { useApp } from '../lib/store'
 import { useCourseContent } from '../lib/useCourseContent'
 import { Badge, Button, LoadError, Loading, ProgressBar, Rating } from '../components/ui'
-import { cn, formatDuration, printCertificate } from '../lib/utils'
+import { formatDuration } from '../lib/localFormat'
+import { cn, printCertificate } from '../lib/utils'
 import type { Lesson } from '../lib/types'
 
 function LessonIcon({ type }: { type: Lesson['type'] }) {

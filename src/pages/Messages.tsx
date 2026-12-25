@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next'
 import { Send } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { type Mail, useLearning } from '../lib/api/learning'
-import { Avatar, Button } from '../components/ui'
-import { cn, timeAgo } from '../lib/utils'
+import { Avatar, Button, FormError, LoadError } from '../components/ui'
+import { timeAgo } from '../lib/localFormat'
+import { cn } from '../lib/utils'
 
 export default function Messages() {
   const { currentUser, setUnreadMsg } = useApp()
@@ -26,11 +27,13 @@ export default function Messages() {
   useEffect(() => { setText('') }, [peer])
   return <div className="space-y-5">
     <h1 className="font-display text-2xl font-bold">{t('msg.title')}</h1>
-    {error && <p role="alert" className="text-danger">{error} <button className="underline" onClick={() => setParams({})}>View contacts</button></p>}
-    <div className="card grid overflow-hidden md:grid-cols-[280px_1fr]">
+    {error && (data
+      ? <FormError>{error}</FormError>
+      : <><LoadError message={error} onRetry={() => void request()} />{peer && <Button variant="outline" onClick={() => setParams({})}>{t('msg.viewContacts')}</Button>}</>)}
+    {(data || !error) && <div className="card grid overflow-hidden md:grid-cols-[280px_1fr]">
       <aside className="max-h-[60vh] overflow-y-auto border-r border-line">
         <div className="p-3"><input className="input-base" placeholder={t('msg.search')} value={search} onChange={e => setSearch(e.target.value)} /></div>
-        {data && !data.contacts.length && <p className="p-4 text-muted">Contacts appear when students enroll in a course.</p>}
+        {data && !data.contacts.length && <p className="p-4 text-muted">{t('msg.noContacts')}</p>}
         {data?.contacts.filter(c => c.name.toLowerCase().includes(search.toLowerCase())).map(c =>
           <button key={c.id} disabled={saving} onClick={() => setParams({ peer: c.id })}
             className={cn('flex w-full items-center gap-3 border-t border-line p-4 text-left', c.id === peer && 'bg-brand-50')}>
@@ -52,9 +55,9 @@ export default function Messages() {
           if (text.trim() && await request({ peer, text })) setText('')
         }}>
           <input value={text} maxLength={5000} disabled={saving} onChange={e => setText(e.target.value)} placeholder={t('msg.typeMessage')} className="input-base flex-1" />
-          <Button variant="primary" type="submit" aria-label="Send" disabled={saving || !text.trim()}><Send className="h-4 w-4" /></Button>
+          <Button variant="primary" type="submit" aria-label={t('msg.send')} disabled={saving || !text.trim()}><Send className="h-4 w-4" /></Button>
         </form>
-      </div> : <p className="p-12 text-center text-muted">{data ? t('msg.selectConversation') : error || 'Loading…'}</p>}
-    </div>
+      </div> : <p className="p-12 text-center text-muted">{t(data ? 'msg.selectConversation' : 'common.loading')}</p>}
+    </div>}
   </div>
 }

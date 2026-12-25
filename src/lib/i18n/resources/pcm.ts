@@ -5,6 +5,20 @@ export default {
   },
 
   common: {
+    offline: "We no fit reach the server. Check your network, then try again.",
+    loginRequired: "Log in to continue.",
+    goodMorning: "Good morning",
+    goodAfternoon: "Good afternoon",
+    goodEvening: "Good evening",
+    justNow: "just now",
+    minutesAgo: "{{count}} min ago",
+    hoursAgo: "{{count}} hour ago",
+    daysAgo: "{{count}} day ago",
+    monthsAgo: "{{count}} month ago",
+    yearsAgo: "{{count}} year ago",
+    durationMinutes: "{{minutes}} min",
+    durationHours: "{{hours}}h",
+    durationHoursMinutes: "{{hours}}h {{minutes}}m",
     sessionEnded: "Your session don end. Log in again to continue.",
     somethingWrong: "Something don go wrong. Abeg try again.",
     rateLimited: "You don try too many times. Try again after {{minutes}} min.",
@@ -78,6 +92,10 @@ export default {
   },
 
   nav: {
+    cartCount: "Cart ({{count}})",
+    unreadMessages: "Messages wey you never read ({{count}})",
+    signInToSave: "Log in to save courses",
+    listsFailed: "We no fit update the courses wey you save",
     home: 'Home',
     learn: 'Learn',
     courses: 'Courses',
@@ -426,6 +444,20 @@ export default {
   },
 
   asgn: {
+    selectCourse: "Select course",
+    titlePlaceholder: "Assignment title",
+    instructions: "Wetin dem go do",
+    dueLabel: "When e go close (local time, optional)",
+    pointsLabel: "Points",
+    create: "Create assignment",
+    noDeadline: "No deadline",
+    openSubmission: "Open wetin dem submit",
+    awaitingGrade: "Dey wait for grade",
+    gradeLabel: "Grade",
+    feedbackLabel: "Feedback",
+    saveGrade: "Save grade",
+    noSubmissions: "Nobody don submit yet.",
+    closed: "Dem don close submission.",
     title: 'Assignments',
     subtitle: 'Finish and submit your course work before the deadline.',
     emptyTitle: 'No assignment yet',
@@ -452,6 +484,8 @@ export default {
   },
 
   assess: {
+    attemptsLeft: "Tries wey remain: {{count}}",
+    attemptsUsed: "You don use all your tries ({{count}}).",
     untimed: "No time limit",
     timeUp: "Time don finish",
     submitFailed: "Your answers never submit. Dem still dey here — try again.",
@@ -496,6 +530,13 @@ export default {
   },
 
   community: {
+    filterCourse: "Filter by course",
+    joinHint: "Join a course or publish one to enter the discussion.",
+    postTo: "Post to course",
+    questionTitle: "Question title",
+    questionBody: "Explain your question",
+    yourReply: "Your reply",
+    reply: "Reply",
     title: 'Community',
     subtitle: 'Learn together. Ask question, share progress, help your people.',
     ask: 'Ask question',
@@ -565,6 +606,7 @@ export default {
   },
 
   mycert: {
+    refreshFailed: "We no fit refresh your certificates",
     title: 'My Certificates',
     subtitle: 'Proof wey you fit share for everything you don finish.',
     emptyTitle: 'No certificate yet',
@@ -578,6 +620,9 @@ export default {
   },
 
   msg: {
+    viewContacts: "See contacts",
+    noContacts: "Contacts go show when students join course.",
+    send: "Send",
     title: 'Messages',
     subtitle: 'Chat with teacher and support.',
     search: 'Search message…',
@@ -626,6 +671,8 @@ export default {
   },
 
   player: {
+    playbackSpeed: "Playback speed",
+    progressFailed: "Your progress no save",
     noResources: "This lesson no get extra resources.",
     noVideo: "Video never dey for this lesson.",
     videoFailed: "This video no fit play.",
@@ -682,6 +729,9 @@ export default {
   },
 
   checkout: {
+    returnTitle: "Go back to Hama Academy",
+    returnBody: "Open your cart for the app to check the payment and update your courses.",
+    openApp: "Open app",
     notFound: "We no see this payment for this account",
     notFoundBody: "Log in with the account wey you use pay. If you start again, you fit pay two times.",
     switchAccount: "Use another account",
@@ -740,6 +790,7 @@ export default {
   },
 
   search: {
+    searching: "We dey search…",
     placeholder: 'Search course, teacher, category…',
     popular: 'Popular search',
     recent: 'Recent search',
@@ -803,6 +854,7 @@ export default {
   },
 
   course: {
+    enrollFailed: "Enrollment no work",
     loading: "Course dey load…",
     notFound: 'No find course',
     browseAll: 'Find all courses',
@@ -852,6 +904,48 @@ export default {
   },
 
   instrCourses: {
+    updateFailed: "We no fit update the course",
+    changedElsewhere: "This course don change since you open am — reload to see the latest one before you save again. Export your draft first if you wan keep copy.",
+    reloadCourse: "Reload",
+    untitledSection: "Section {{n}}",
+    untitledLesson: "Lesson {{n}}",
+    untitledAssessment: "Assessment {{n}}",
+    untitledQuestion: "Question {{n}}",
+    untitledCourse: "Course wey no get name",
+    copyOf: "{{title}} (copy)",
+    categoriesFailed: "We no fit load categories",
+    promptImage: "Image URL",
+    promptVideo: "Video URL (MP4, YouTube, or Vimeo)",
+    promptPdf: "PDF URL",
+    promptQuestion: "Knowledge check question",
+    promptAnswer: "Answer wey go show",
+    saveFirst: "Save course first",
+    saveFirstBody: "Save the course draft one time before you upload lesson files.",
+    fileUploaded: "File don upload",
+    fileUploadedBody: "{{name}} don ready for this lesson.",
+    uploadFailed: "Upload no work",
+    uploadFailedBody: "We no fit upload this file.",
+    draftInvalid: "This file no be correct Hama course draft.",
+    draftImported: "Draft don enter",
+    draftImportedBody: "We don bring back your course outline.",
+    importFailed: "We no fit import the draft",
+    importFailedBody: "Check say the file wey you choose na correct JSON.",
+    signInToSave: "Log in to save the course.",
+    import: "Import",
+    export: "Export",
+    duplicateSection: "Copy section",
+    duplicateLesson: "Copy lesson",
+    heading: "Heading",
+    bold: "Bold",
+    italic: "Italic",
+    list: "List",
+    addImage: "Add image",
+    addVideo: "Add video",
+    addPdf: "Add PDF",
+    uploading: "E dey upload…",
+    uploadMedia: "Upload media",
+    editorPlaceholder: "Write the lesson for here. Use the buttons wey dey up to add format and media.",
+    editorHint: "You fit use HTML format. Image, video and PDF dey enter by URL; use link wey your students fit open.",
     liveAdminOnly: "Na only admin fit unpublish course wey dey live.",
     myCourses: 'My Courses',
     myCoursesDesc: 'Create, manage, and publish your courses.',
@@ -1475,6 +1569,10 @@ export default {
   },
 
   mktg: {
+    noPlans: "No plan dey now.",
+    noInstructors: "No teacher dey now.",
+    noPosts: "No post dey now.",
+    openEmailApp: "Open email app",
     simpleFlexible: 'Simple, flexible price',
     investFuture: 'Invest for your future',
     pricingDesc: "Start free, upgrade when you ready. Every plan include access to our community and progress tracking.",

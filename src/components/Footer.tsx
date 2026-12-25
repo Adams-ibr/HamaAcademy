@@ -1,6 +1,16 @@
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Facebook, Instagram, Linkedin, Twitter, Youtube } from 'lucide-react'
+import { isWebLink } from '../lib/utils'
+
+// Platform settings have no social addresses. Fill one in here and its icon appears.
+const SOCIAL = [
+  { name: 'Twitter', url: '', Icon: Twitter },
+  { name: 'LinkedIn', url: '', Icon: Linkedin },
+  { name: 'YouTube', url: '', Icon: Youtube },
+  { name: 'Instagram', url: '', Icon: Instagram },
+  { name: 'Facebook', url: '', Icon: Facebook }
+].filter((link) => isWebLink(link.url))
 
 export function Footer() {
   const { t } = useTranslation()
@@ -23,13 +33,13 @@ export function Footer() {
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted">
               {t('footer.tagline')}
             </p>
-            <div className="mt-5 flex gap-2">
-              {[Twitter, Linkedin, Youtube, Instagram, Facebook].map((Icon, i) => (
-                <a key={i} href="#" aria-label={t('nav.community')} className="rounded-card border border-line p-2.5 text-muted transition-colors hover:border-brand-300 hover:text-brand-700">
+            {SOCIAL.length > 0 && <div className="mt-5 flex gap-2">
+              {SOCIAL.map(({ name, url, Icon }) => (
+                <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={name} className="rounded-card border border-line p-2.5 text-muted transition-colors hover:border-brand-300 hover:text-brand-700">
                   <Icon className="h-4 w-4" />
                 </a>
               ))}
-            </div>
+            </div>}
           </div>
 
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">

@@ -14,7 +14,7 @@ import { FAQS } from '../lib/faqs'
 import { useLearning, type Editorial } from '../lib/api/learning'
 import { CourseCard, InstructorCard } from '../components/cards'
 import { Accordion, Avatar, Badge, Button, LoadError, Rating, Skeleton } from '../components/ui'
-import { formatPrice } from '../lib/utils'
+import { formatPrice } from '../lib/localFormat'
 import { cn } from '../lib/utils'
 import { Counter, EASE, Reveal } from '../lib/motion'
 

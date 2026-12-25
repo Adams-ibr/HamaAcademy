@@ -5,7 +5,7 @@ import { Search as SearchIcon, TrendingUp, Users } from 'lucide-react'
 import type { AdminCategory, AdminCourseListResult, PublicInstructor } from '../lib/api/auth'
 import { useLearning } from '../lib/api/learning'
 import { CourseCard } from '../components/cards'
-import { Avatar, Badge } from '../components/ui'
+import { Avatar, Badge, LoadError } from '../components/ui'
 
 export default function Search() {
   const nav = useNavigate()
@@ -23,9 +23,9 @@ export default function Search() {
     }, 250)
     return () => clearTimeout(timer)
   }, [q, setParams])
-  const { data: categories, error: categoryError } = useLearning<{ categories: AdminCategory[] }>('categories')
-  const { data: instructors, error: instructorError } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
-  const { data: courses, error } = useLearning<AdminCourseListResult>(`courses?limit=6&search=${encodeURIComponent(term)}`)
+  const { data: categories, error: categoryError, request: loadCategories } = useLearning<{ categories: AdminCategory[] }>('categories')
+  const { data: instructors, error: instructorError, request: loadInstructors } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
+  const { data: courses, error, request: loadCourses } = useLearning<AdminCourseListResult>(`courses?limit=6&search=${encodeURIComponent(term)}`)
   const s = term.toLowerCase()
   const results = {
     courses: courses?.courses ?? [],
@@ -47,7 +47,11 @@ export default function Search() {
         />
       </div>
 
-      {(error || categoryError || instructorError) && <p role="alert" className="text-danger">{error || categoryError || instructorError}</p>}
+      {(error || categoryError || instructorError) && <LoadError className="mx-auto mt-8 max-w-2xl" message={error || categoryError || instructorError} onRetry={() => {
+        if (error) void loadCourses()
+        if (categoryError) void loadCategories()
+        if (instructorError) void loadInstructors()
+      }} />}
       {!q.trim() ? (
         <div className="mx-auto mt-8 max-w-2xl space-y-6">
           <div>
@@ -100,7 +104,7 @@ export default function Search() {
               </div>
             </div>
           )}
-          {(!courses || term !== q.trim()) && !error && <p>Searching…</p>}
+          {(!courses || term !== q.trim()) && !error && <p>{t('search.searching')}</p>}
           {courses && instructors && categories && term === q.trim() && results.courses.length === 0 && results.instructors.length === 0 && results.categories.length === 0 && (
             <div className="card p-12 text-center">
               <p className="font-display text-lg font-semibold text-ink">{t('search.noResults', { query: q })}</p>

@@ -27,7 +27,7 @@ export function Navbar() {
   const portal = currentUser?.role === 'admin' ? '/admin' : currentUser?.role === 'instructor' ? '/instructor' : '/dashboard'
 
   const publicLinks = [
-    ...(currentUser && cart.length ? [{ to: '/checkout', label: `Cart (${cart.length})` }] : []),
+    ...(currentUser && cart.length ? [{ to: '/checkout', label: t('nav.cartCount', { count: cart.length }) }] : []),
     { to: '/courses', label: t('nav.courses') },
     { to: '/instructors', label: t('nav.instructors') },
     { to: '/pricing', label: t('nav.pricing') },

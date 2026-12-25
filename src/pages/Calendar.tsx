@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { LoadError } from '../components/ui'
 import { cn } from '../lib/utils'
 import { Link } from 'react-router'
 import { type Assignment, useLearning } from '../lib/api/learning'
@@ -13,7 +14,7 @@ export default function Calendar() {
   const daysInMonth = new Date(year, m + 1, 0).getDate()
   const firstDay = new Date(year, m, 1).getDay()
   const today = new Date()
-  const { data, error } = useLearning<Assignment[]>('me/assignments')
+  const { data, error, request } = useLearning<Assignment[]>('me/assignments')
   const upcoming = (data ?? []).filter(a => a.deadline && a.status === 'open' && !a.submissions.length)
     .map(a => ({ ...a, date: new Date(a.deadline!) }))
   const deadlines = upcoming.filter(a => a.date.getMonth() === m && a.date.getFullYear() === year)
@@ -58,7 +59,7 @@ export default function Calendar() {
 
       <div>
         <h2 className="mb-3 text-lg font-semibold text-ink">{t('cal.upcomingDeadlines')}</h2>
-        {error && <p role="alert">{error}</p>}
+        {error && !data && <LoadError message={error} onRetry={() => void request()} />}
         {data && !upcoming.some(a => a.date >= today) && <div className="card p-8 text-center text-sm text-muted">{t('cal.noDeadlines')}</div>}
         {upcoming.filter(a => a.date >= today).map(a => <Link key={a.id} to={`/assignments#${a.id}`} className="card mb-2 block p-4">{a.title} · {a.course} · {a.date.toLocaleString()}</Link>)}
       </div>

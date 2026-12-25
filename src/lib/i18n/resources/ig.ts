@@ -5,6 +5,20 @@ export default {
   },
 
   common: {
+    offline: "Anyị enweghị ike iru sava. Lelee njikọ ịntanetị gị ma nwaa ọzọ.",
+    loginRequired: "Banye iji gaa n'ihu.",
+    goodMorning: "Ụtụtụ ọma",
+    goodAfternoon: "Ehihie ọma",
+    goodEvening: "Mgbede ọma",
+    justNow: "ugbu a",
+    minutesAgo: "nkeji {{count}} gara aga",
+    hoursAgo: "awa {{count}} gara aga",
+    daysAgo: "ụbọchị {{count}} gara aga",
+    monthsAgo: "ọnwa {{count}} gara aga",
+    yearsAgo: "afọ {{count}} gara aga",
+    durationMinutes: "nkeji {{minutes}}",
+    durationHours: "awa {{hours}}",
+    durationHoursMinutes: "awa {{hours}} na nkeji {{minutes}}",
     sessionEnded: "Oge ịbanye gị agwụla. Banye ọzọ iji gaa n'ihu.",
     somethingWrong: "Nsogbu dapụtara. Biko nwaa ọzọ.",
     rateLimited: "Ị nwaala ọtụtụ ugboro. Nwaa ọzọ mgbe nkeji {{minutes}} gachara.",
@@ -78,6 +92,10 @@ export default {
   },
 
   nav: {
+    cartCount: "Nkata ({{count}})",
+    unreadMessages: "Ozi a na-agụbeghị ({{count}})",
+    signInToSave: "Banye iji chekwaa ọmụmụ",
+    listsFailed: "Anyị enweghị ike imelite ọmụmụ ị chekwara",
     home: 'Ụlọ',
     learn: 'Mụta',
     courses: 'Ihe ọmụmụ',
@@ -426,6 +444,20 @@ export default {
   },
 
   asgn: {
+    selectCourse: "Họrọ ọmụmụ",
+    titlePlaceholder: "Aha ihe ọmụmụ ụlọ",
+    instructions: "Ntụziaka",
+    dueLabel: "Ụbọchị ikpeazụ (oge mpaghara, nhọrọ)",
+    pointsLabel: "Akara",
+    create: "Mepụta ihe ọmụmụ ụlọ",
+    noDeadline: "Enweghị ụbọchị ikpeazụ",
+    openSubmission: "Mepee ọrụ e nyefere",
+    awaitingGrade: "Na-eche akara",
+    gradeLabel: "Akara",
+    feedbackLabel: "Ntụle",
+    saveGrade: "Chekwaa akara",
+    noSubmissions: "Ọ dịbeghị onye nyefere ọrụ.",
+    closed: "E mechiela nnyefe ọrụ.",
     title: 'Ihe ọmụmụ ụlọ',
     subtitle: 'Mechie ma nyefee ihe ọmụmụ gị tupu ụbọchị ikpeazụ.',
     emptyTitle: 'Enweghị ihe ọmụmụ ụlọ',
@@ -452,6 +484,8 @@ export default {
   },
 
   assess: {
+    attemptsLeft: "Ugboro fọdụrụ: {{count}}",
+    attemptsUsed: "I jirila ugboro niile e nyere gị ({{count}}).",
     untimed: "Enweghị oke oge",
     timeUp: "Oge agwụla",
     submitFailed: "E zigaghị azịza gị. Ha ka nọ ebe a — nwaa ọzọ.",
@@ -496,6 +530,13 @@ export default {
   },
 
   community: {
+    filterCourse: "Họpụta site n'ọmụmụ",
+    joinHint: "Debanye aha n'ọmụmụ ma ọ bụ bipụta otu iji sonye na mkparịta ụka ya.",
+    postTo: "Zipụ n'ọmụmụ",
+    questionTitle: "Isiokwu ajụjụ",
+    questionBody: "Kọwaa ajụjụ gị",
+    yourReply: "Azịza gị",
+    reply: "Zaa",
     title: 'Obodo',
     subtitle: 'Mụta ọnụ. Jụọ ajụjụ, kesaa ọganihu, nyere ndị ọgbọ aka.',
     ask: 'Jụọ ajụjụ',
@@ -565,6 +606,7 @@ export default {
   },
 
   mycert: {
+    refreshFailed: "Anyị enweghị ike imelite asambodo gị",
     title: 'Asambodo M',
     subtitle: 'Ihe akaebe enwere ike ịkekọrịta nke ihe niile i mechara.',
     emptyTitle: 'Enweghị asambodo',
@@ -578,6 +620,9 @@ export default {
   },
 
   msg: {
+    viewContacts: "Lee ndị kọntaktị",
+    noContacts: "Ndị kọntaktị na-apụta mgbe ụmụ akwụkwọ debanyere aha n'ọmụmụ.",
+    send: "Zipu",
     title: 'Ozi',
     subtitle: 'Mkparịta ụka na ndị nkuzi na nkwado.',
     search: 'Chọọ ozi…',
@@ -626,6 +671,8 @@ export default {
   },
 
   player: {
+    playbackSpeed: "Ọsọ vidiyo",
+    progressFailed: "E chekwaghị ọganihu",
     noResources: "Ihe ọmụmụ a enweghị ihe enyemaka ndị ọzọ.",
     noVideo: "E tinyebeghị vidiyo n'ihe ọmụmụ a.",
     videoFailed: "Vidiyo a enweghị ike ịkpọ.",
@@ -682,6 +729,9 @@ export default {
   },
 
   checkout: {
+    returnTitle: "Laghachi na Hama Academy",
+    returnBody: "Mepee nkata gị na ngwa ahụ iji lelee ịkwụ ụgwọ ma melite ọmụmụ gị.",
+    openApp: "Mepee ngwa",
     notFound: "Anyị ahụghị ịkwụ ụgwọ a n'akaụntụ a",
     notFoundBody: "Banye n'akaụntụ i ji kwụọ ụgwọ. Ọ bụrụ na ị malite ọzọ, ị nwere ike ịkwụ ụgwọ ugboro abụọ.",
     switchAccount: "Jiri akaụntụ ọzọ",
@@ -740,6 +790,7 @@ export default {
   },
 
   search: {
+    searching: "Na-achọ…",
     placeholder: 'Chọọ ọmụmụ, ndị nkuzi, ụdị…',
     popular: 'Ọchụchọ ndị a ma ama',
     recent: 'Ọchụchọ ọhụrụ',
@@ -803,6 +854,7 @@ export default {
   },
 
   course: {
+    enrollFailed: "Ndebanye aha adaghị nke ọma",
     loading: "Ọmụmụ na-ebugo…",
     notFound: 'Ahụghị ọmụmụ',
     browseAll: 'Chọọ ọmụmụ niile',
@@ -852,6 +904,48 @@ export default {
   },
 
   instrCourses: {
+    updateFailed: "Enweghị ike imelite ọmụmụ ahụ",
+    changedElsewhere: "Ọmụmụ a agbanweela kemgbe i mepere ya — bugoghachi ya ka ị hụ nke ọhụrụ tupu ịchekwa ọzọ. Buru ụzọ bupụ ihe i dere ma ị chọrọ idebe otu.",
+    reloadCourse: "Bugoghachi",
+    untitledSection: "Ngalaba {{n}}",
+    untitledLesson: "Nkuzi {{n}}",
+    untitledAssessment: "Ule {{n}}",
+    untitledQuestion: "Ajụjụ {{n}}",
+    untitledCourse: "Ọmụmụ enweghị aha",
+    copyOf: "{{title}} (nnomi)",
+    categoriesFailed: "Enweghị ike ibugo ngalaba ọmụmụ",
+    promptImage: "URL foto",
+    promptVideo: "URL vidiyo (MP4, YouTube, ma ọ bụ Vimeo)",
+    promptPdf: "URL PDF",
+    promptQuestion: "Ajụjụ nyocha ihe ọmụma",
+    promptAnswer: "Azịza a ga-egosi",
+    saveFirst: "Buru ụzọ chekwaa ọmụmụ",
+    saveFirstBody: "Chekwaa ihe i dere otu ugboro tupu ibulite faịlụ nkuzi.",
+    fileUploaded: "E bulitela faịlụ",
+    fileUploadedBody: "{{name}} dị njikere na nkuzi a.",
+    uploadFailed: "Mbulite dara",
+    uploadFailedBody: "Enweghị ike ibulite faịlụ a.",
+    draftInvalid: "Faịlụ a abụghị ezigbo ihe odide ọmụmụ Hama.",
+    draftImported: "E bubatala ihe odide",
+    draftImportedBody: "E weghachila nhazi ọmụmụ gị.",
+    importFailed: "Enweghị ike ibubata ihe odide ahụ",
+    importFailedBody: "Lelee na faịlụ ị họrọ bụ ezigbo JSON.",
+    signInToSave: "Banye iji chekwaa ọmụmụ ahụ.",
+    import: "Bubata",
+    export: "Bupụ",
+    duplicateSection: "Detuo ngalaba",
+    duplicateLesson: "Detuo nkuzi",
+    heading: "Isiokwu",
+    bold: "Mkpụrụ okwu gbara ọkpụrụkpụ",
+    italic: "Mkpụrụ okwu dara ada",
+    list: "Ndepụta",
+    addImage: "Tinye foto",
+    addVideo: "Tinye vidiyo",
+    addPdf: "Tinye PDF",
+    uploading: "Na-ebulite…",
+    uploadMedia: "Bulite faịlụ",
+    editorPlaceholder: "Dee ọdịnaya nkuzi ebe a. Jiri bọtịnụ ndị dị n'elu tinye ederede ahaziri ahazi, foto na vidiyo.",
+    editorHint: "Ị nwere ike iji nhazi HTML. A na-eji URL etinye foto, vidiyo na PDF; jiri njikọ ụmụ akwụkwọ gị nwere ike imepe.",
     liveAdminOnly: "Ọ bụ naanị onye nchịkwa nwere ike iwepụ ọmụmụ ebipụtara.",
     myCourses: 'Ọmụmụ M',
     myCoursesDesc: 'Mepụta, jikwaa, ma bipụta ọmụmụ gị.',
@@ -1475,6 +1569,10 @@ export default {
   },
 
   mktg: {
+    noPlans: "Enweghị atụmatụ ugbu a.",
+    noInstructors: "Enweghị ndị nkuzi ugbu a.",
+    noPosts: "Enweghị edemede ugbu a.",
+    openEmailApp: "Mepee ngwa ozi ịntanetị",
     simpleFlexible: 'Ọnụahịa dị mfe, na-agbanwe agbanwe',
     investFuture: "Tinye ego n'ọdịnihu gị",
     pricingDesc: "Malite n'efu, bulite mgbe ị dị njikere. Atụmatụ ọ bụla gụnyere ohere na obodo anyị na ịkpọasị ọganihu.",

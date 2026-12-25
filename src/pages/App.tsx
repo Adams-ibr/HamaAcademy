@@ -154,6 +154,17 @@ function ScrollToTop() {
   return null
 }
 
+function MobileCheckout() {
+  const { t } = useTranslation()
+  return (
+    <section className="container-page space-y-5 py-20 text-center">
+      <h1 className="font-display text-2xl font-bold">{t('checkout.returnTitle')}</h1>
+      <p>{t('checkout.returnBody')}</p>
+      <a href="hamaacademy://checkout" className="btn-primary">{t('checkout.openApp')}</a>
+    </section>
+  )
+}
+
 function NotFound() {
   const nav = useNavigate()
   const { t } = useTranslation()
@@ -255,13 +266,7 @@ export default function App() {
           <Route path="/blog/:slug" element={<BlogPost />} />
           <Route path="/support" element={<Support />} />
           <Route path="/verify-certificate" element={<VerifyCertificate />} />
-          <Route path="/mobile-checkout" element={
-            <section className="container-page space-y-5 py-20 text-center">
-              <h1 className="font-display text-2xl font-bold">Return to Hama Academy</h1>
-              <p>Open your cart in the app to verify the payment and update your courses.</p>
-              <a href="hamaacademy://checkout" className="btn-primary">Open app</a>
-            </section>
-          } />
+          <Route path="/mobile-checkout" element={<MobileCheckout />} />
           <Route path="/verify-certificate/:id" element={<VerifyCertificate />} />
           <Route path="/search" element={<Search />} />
           <Route path="/terms" element={<LegalPage title="footer.terms" />} />

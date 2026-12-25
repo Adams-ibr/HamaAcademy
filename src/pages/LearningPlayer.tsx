@@ -9,7 +9,8 @@ import { useApp } from '../lib/store'
 import { parseVideoUrl, safeHttpsUrl, sanitizeLessonHtml } from '../lib/media'
 import { useCourseContent } from '../lib/useCourseContent'
 import { Button, LoadError, Loading, ProgressBar, Rating, Tabs } from '../components/ui'
-import { cn, formatDuration, withNext } from '../lib/utils'
+import { formatDuration } from '../lib/localFormat'
+import { cn, withNext } from '../lib/utils'
 import type { Lesson } from '../lib/types'
 
 function LessonIcon({ type }: { type: Lesson['type'] }) {
@@ -83,7 +84,7 @@ function VideoPlayer({ url, title, onEnded }: { url?: string; title: string; onE
         <button
           onClick={cycleSpeed}
           className="rounded px-2 py-1 hover:bg-white/10"
-          title="Playback speed"
+          title={t('player.playbackSpeed')} aria-label={t('player.playbackSpeed')}
         >
           {speed}x
         </button>
