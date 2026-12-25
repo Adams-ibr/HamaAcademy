@@ -27,7 +27,7 @@ If something goes wrong, see [Roll back](#9-roll-back). Pick a quiet hour: betwe
 ## 2. Back up
 
 - [ ] Take a full database backup and check that you can open it. There are no down migrations, and `202612250005` overwrites numbers that only a backup can bring back. **Confirm** which backups your Supabase plan includes; otherwise use `supabase db dump` or `pg_dump`.
-- [ ] A database backup does not include uploaded files. This release does not change any.
+- [ ] **Confirm** whether your backup includes uploaded files. This release does not change any of them.
 - [ ] Note the commit of the function that is live now. **Confirm** it: the last version on `main` before these server changes is `3ce7424`.
 
 ## 3. Apply the migrations
@@ -136,13 +136,14 @@ Rate limits need the visitor's address. The code assumes that Supabase adds to `
 | --- | --- |
 | The website sign-in shows your own public address | Correct |
 | The website sign-in shows another address, such as Vercel's | Visitors share limits, including 60 registrations an hour. Fix `clientIp` soon |
+| `ip` is empty | The function found no address, so the IP limits are off. Fix `clientIp` soon |
 | The direct sign-in shows `203.0.113.7` | Callers who skip the website can avoid the IP limits. The code accepts this risk |
 
 Delete the throwaway account afterwards.
 
 ### Payments in Paystack test mode
 
-The function has one `PAYSTACK_SECRET_KEY`, so it is in test mode or live mode, never both. Use a separate Supabase project with the same migrations and test keys. If you switch the live project to test keys instead, real buyers cannot pay and live webhooks are rejected with `401` until you switch back.
+The function has one `PAYSTACK_SECRET_KEY`, so it is in test mode or live mode, never both. Use a separate Supabase project with the same migrations and test keys. If you switch the live project to test keys instead, live webhooks are rejected with `401` until you switch back, and real buyers should be unable to pay (**confirm**).
 
 - [ ] **Success:** pay with a test card. The course opens and the order is *completed*.
 - [ ] **Abandoned:** close the payment page and return. `/checkout/verify` answers `409 payment_abandoned`. Buying the same course again within 30 minutes reopens the same payment.
@@ -227,7 +228,7 @@ delete from public.enrollments where id in ('<ENROLLMENT_ID>');
 
 Do this after step 6, because the workflow builds the app for `https://www.hamaacademy.com`.
 
-1. **Create the signing key once.** If a signed version of the app is already installed or on Google Play, use its existing key instead: **confirm**.
+1. **Create the signing key once.** If a signed version of the app is already installed or on Google Play, use its existing key instead: **confirm**. Also **confirm** that these `keytool` options suit Google Play.
 
    ```sh
    keytool -genkeypair -v -keystore release.keystore -alias <ALIAS> \
@@ -245,7 +246,7 @@ Do this after step 6, because the workflow builds the app for `https://www.hamaa
    | `ANDROID_KEY_ALIAS` | The alias from step 1 |
    | `ANDROID_KEY_PASSWORD` | Key password; usually the same as the keystore password |
 
-3. **Check the version** in `mobile-app/app.json`, now `1.1.0` with `versionCode` 2. Google Play needs a higher `versionCode` for each upload. **Confirm** that 2 has not been used.
+3. **Check the version** in `mobile-app/app.json`, now `1.1.0` with `versionCode` 2. **Confirm** that `versionCode` 2 has not been used on Google Play, which needs a higher number for each upload.
 4. **Push the tag** on the commit you want to release:
 
    ```sh
@@ -258,7 +259,18 @@ Do this after step 6, because the workflow builds the app for `https://www.hamaa
 
 ## 9. Roll back
 
-**Prefer to roll back only the function and the web app, together, and keep the database.** The migrations add columns, tables, triggers and a bucket, and they replace four functions without changing their signatures: `record_progress`, `save_curriculum`, `start_order` and `fulfill_order`. They drop no columns or tables. They do fill in `enrollments.order_id` and `orders.duplicate_course_ids`, and `…0005` overwrites counts.
+**Prefer to roll back only the function and the web app, together, and keep the database.** There are no down migrations, and none of these drops a column or table:
+
+| Migration | Only adds? |
+| --- | --- |
+| `…0001` | Adds a column, a table, functions and a trigger. Replaces `record_progress` |
+| `…0002` | Adds columns and `refund_order`, and fills in `enrollments.order_id` and `orders.duplicate_course_ids`. Replaces `start_order` and `fulfill_order` |
+| `…0003` | Adds columns and a trigger, and numbers existing FAQs and assessments. Replaces `save_curriculum` and `record_progress` |
+| `…0004` | Adds a bucket, or makes an existing `avatars` bucket public |
+| `…0005` | Adds functions and triggers, and **overwrites counts** |
+| `…0006` | Replaces `save_curriculum` only |
+
+The replaced functions keep their signatures, so the old Edge Function can still call them.
 
 To go back, deploy the function from the commit you noted in step 2, and choose the earlier deployment in Vercel (**confirm** how).
 
@@ -267,7 +279,7 @@ What the old function does on the new database:
 - It ignores the new columns. Saving a course works, without the check for other people's changes. Authors still cannot publish by saving, because the database enforces that.
 - **The security fixes in the function are gone.** People can register as instructors again, instructors can create published courses, the default password returns, and there are no rate limits.
 - Refunds leave access in place again. Afterwards, repeat the refund query in step 7.
-- Unfinished payments get a general `409` at checkout. A late payment on an order marked `failed` is taken but not completed. Look for these in Paystack's dashboard.
+- A buyer who left a payment unfinished gets a general `409` for that course every time, because the old function never clears pending orders. A late payment on an order marked `failed` is taken but not completed. Look for these in Paystack's dashboard.
 - An email change that was waiting is not finished. The link only confirms the account, and the old address stays.
 - Accounts without a usable password can still use "Forgot password".
 

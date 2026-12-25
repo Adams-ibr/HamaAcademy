@@ -1308,7 +1308,7 @@ export default {
     viewDetails: 'Duba cikakken bayani',
     editProfile: 'Gyara bayanan malami',
     suspend: 'Dakatar',
-    activate: 'Kunna',
+    activate: 'Kunnawa',
     modalAddTitle: 'Ƙara Sabon Malami',
     modalEditTitle: 'Gyara Bayanan Malami',
     labelName: 'Cikakken suna',
