@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { client, price, checkoutHost, checkoutReturn, paymentAnswer, paymentPage, paymentRefusal, RequestError, waitMessage } from '../mobile-app/src/api.ts'
-import { articlePage, coverSource, isExternal, isHtml, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
+import { client, price, checkoutHost, checkoutReturn, inTurn, paymentAnswer, paymentPage, paymentRefusal, RequestError, waitMessage } from '../mobile-app/src/api.ts'
+import { articlePage, coverSource, hasPlayer, isExternal, isHtml, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
 import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
 import { StudySession } from '../mobile-app/src/course.ts'
 
@@ -118,7 +118,21 @@ test('mobile lesson markup runs no scripts and frames only known players', () =>
   assert.match(body, /<a href="https:\/\/evil\.test\/\?a=1&amp;b=2">/)
   assert.match(body, /<img src="https:\/\/example\.test\/a\.png">/)
   assert.match(body, /a\.pdf">PDF/)
+  assert.equal(hasPlayer(html), true)
+  assert.equal(hasPlayer(articlePage('<p>One</p><iframe src="https://evil.test"></iframe>')), false)
   for (const url of ['intent://x', 'hamaacademy://checkout', 'file:///etc/hosts', 'javascript:alert(1)']) assert.equal(isExternal(url), false)
+})
+
+test('mobile lesson markup survives wrapped tags and long broken ones', () => {
+  const body = articlePage('<p\n  class="a">One</p>\nSee <a\n   href="https://example.test/a"\n   target="_blank">the\nguide</a> now\n<iframe\n  src="https://youtu.be/pQN-pnXPaVg"\n></iframe>')
+  assert.match(body, /<p class="a">One<\/p>/)
+  assert.match(body, /<a href="https:\/\/example\.test\/a" target="_blank">/)
+  assert.match(body, /<iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/pQN-pnXPaVg/)
+  for (const part of ['<iframe ', '<iframe>', '<a ', '<p x', '</a', '<script', '<form ', '<!--', '<\n']) {
+    const long = part.repeat(Math.ceil(300000 / part.length)), began = performance.now()
+    isHtml(long); articlePage(long)
+    assert.ok(performance.now() - began < 1500, `${JSON.stringify(part)} took ${Math.round(performance.now() - began)} ms`)
+  }
 })
 
 test('mobile lessons swap an expired media link for the current one', () => {

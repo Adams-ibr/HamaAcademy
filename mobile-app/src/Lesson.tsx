@@ -6,7 +6,7 @@ import { WebView } from 'react-native-webview'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Client, Lesson } from './api'
 import { studySession } from './course'
-import { articlePage, isHtml, minutes, paragraphs, parseVideo, playerPage, resign, unsigned } from './media'
+import { articlePage, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, playerPage, resign, unsigned } from './media'
 import type { Go } from './navigation'
 import { CourseCover } from './Cover'
 import { Active, Button, Empty, green, openExternal, s, Status, useResource } from './ui'
@@ -101,20 +101,33 @@ export function Contents({ api, go, id, force }: Props) {
 const site = 'https://www.hamaacademy.com/'
 
 /**
- * A page built by media.ts. Scripting stays on because the players inside frames need it; the page's own policy
+ * A page built by media.ts. Scripting is on only for the players inside frames, and the page's own policy
  * stops anything written into a lesson. There is no bridge to the app, and the page is never given the token.
  */
 function LessonPage({ html, open }: { html: string; open: (url: string) => void }) {
-  return <WebView source={{ html, baseUrl: site }} style={{ flex: 1, backgroundColor: 'transparent' }}
+  const player = hasPlayer(html)
+  const web = useRef<WebView>(null)
+  const [copy, setCopy] = useState(0)
+  const asked = useRef(0)
+  const leave = (url: string) => { asked.current = Date.now(); open(url) }
+  return <WebView key={copy} ref={web} source={{ html, baseUrl: site }} style={{ flex: 1, backgroundColor: 'transparent' }}
+    javaScriptEnabled={player} allowsProtectedMedia={player}
     // Open to all so that every link reaches the check below. Others would go straight to the system.
     originWhitelist={['*']}
     onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
       // Android leaves isTopFrame out, and asks only about the page itself. iOS also asks about the first load.
       if (url.startsWith('about:') || isTopFrame === false || (Platform.OS === 'ios' && url === site)) return true
-      open(url)
+      leave(url)
       return false
     }}
-    onOpenWindow={({ nativeEvent }) => open(nativeEvent.targetUrl)}
+    // Android waits only 250 ms for the answer above and then follows the link. The lesson is put back.
+    onNavigationStateChange={({ url }) => {
+      if (!isExternal(url) || url.split('#')[0] === site) return
+      web.current?.stopLoading()
+      setCopy(value => value + 1)
+      if (Date.now() - asked.current > 3000) leave(url)
+    }}
+    onOpenWindow={({ nativeEvent }) => leave(nativeEvent.targetUrl)}
     allowsFullscreenVideo allowsInlineMediaPlayback thirdPartyCookiesEnabled={false} setBuiltInZoomControls={false} />
 }
 

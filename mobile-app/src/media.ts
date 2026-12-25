@@ -114,7 +114,8 @@ export function parseVideo(raw?: string): Video {
 
 const block = 'address|article|aside|audio|blockquote|caption|center|col|colgroup|dd|details|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|iframe|li|main|nav|ol|p|pre|section|summary|table|tbody|td|tfoot|th|thead|tr|ul|video'
 const inline = 'a|abbr|b|br|cite|code|del|em|font|i|img|ins|kbd|label|mark|picture|q|s|samp|small|source|span|strike|strong|sub|sup|time|track|u|var|wbr'
-const tag = (names: string, flags = 'i') => new RegExp(`</?(?:${names})(?:\\s[^>]*)?/?>`, flags)
+// Attributes stop at the next bracket. Reading on to the end from every bracket froze the app on a long broken lesson.
+const tag = (names: string, flags = 'i') => new RegExp(`</?(?:${names})(?:\\s[^<>]*)?/?>`, flags)
 const anyTag = tag(`${block}|${inline}`)
 const blockTag = tag(block)
 
@@ -164,7 +165,7 @@ const frame = (url: string) =>
   `<iframe src="${attribute(url)}" title="Lesson video" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
 
 /** Instructors paste ordinary watch links into frames, which video sites refuse to show. */
-const frames = (html: string) => html.replace(/<iframe\b([^>]*)>(?:[\s\S]*?<\/iframe\s*>)?/gi, (_all, attributes: string) => {
+const frames = (html: string) => html.replace(/<iframe\b([^<>]*)>(?:[^<]*<\/iframe\s*>)?/gi, (_all, attributes: string) => {
   const src = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes)
   const url = decodeEntities(src?.[1] ?? src?.[2] ?? src?.[3] ?? '')
   const video = parseVideo(url)
@@ -172,16 +173,21 @@ const frames = (html: string) => html.replace(/<iframe\b([^>]*)>(?:[\s\S]*?<\/if
   return /^https?:\/\//i.test(url) ? `<p><a href="${attribute(url)}">Open this content in your browser</a></p>` : ''
 })
 
+/** Only the players need scripts. */
+export const hasPlayer = (html: string) => /<iframe\b/i.test(html)
+
 export const playerPage = (url: string) => page('player', frame(url))
 
 export function articlePage(content: string) {
   const cleaned = content.replace(/\r\n?/g, '\n')
     .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
     .replace(/<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '')
-    .replace(/<\/?(?:script|style|meta|base|link|object|embed|form|input|button|html|head|body)\b[^>]*>/gi, '')
+    .replace(/<\/?(?:script|style|meta|base|link|object|embed|form|input|button|html|head|body)\b[^<>]*>/gi, '')
   const safe = frames(cleaned)
     // A bracket that does not open a known tag is text, such as List<String>.
-    .replace(new RegExp(`<(?!/?(?:${block}|${inline})(?:\\s[^>]*)?/?>)`, 'gi'), '&lt;')
+    .replace(new RegExp(`<(?!/?(?:${block}|${inline})(?:\\s[^<>]*)?/?>)`, 'gi'), '&lt;')
+    // Pasted markup is often wrapped in the middle of a tag.
+    .replace(/<[^<>]*>/g, whole => whole.replace(/\s*\n\s*/g, ' '))
   // The editor puts markup between plain lines, so the lines without any become paragraphs.
   return page('article', /<pre[\s>]/i.test(safe) ? safe :
     safe.split('\n').map(line => line.trim() && !blockTag.test(line) ? `<p>${line}</p>` : line).join('\n'))
