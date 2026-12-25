@@ -5,6 +5,16 @@ export default {
   },
 
   common: {
+    retry: "Sake gwadawa",
+    loadFailed: "Ba mu iya loda wannan bayanin ba.",
+    networkError: "Ba mu iya haɗuwa da sabar ba. Har yanzu kana cikin asusunka — duba haɗin intanet ɗinka ka sake gwadawa.",
+    reload: "Sake loda shafin",
+    showPassword: "Nuna kalmar sirri",
+    hidePassword: "Ɓoye kalmar sirri",
+    course: "Darasi",
+    pageNotFound: "Ba a sami shafin ba",
+    pageNotFoundBody: "Shafin da kake nema babu shi, ko an canza masa wuri.",
+    backToHome: "Koma shafin farko",
     save: 'Ajiye',
     saving: 'Ana ajiye…',
     cancel: 'Soke',
@@ -77,7 +87,7 @@ export default {
     searchCourses: 'Bincika darussa',
     login: 'Shiga',
     getStarted: 'Fara',
-    dashboard: 'Dashboard',
+    dashboard: "Allon sarrafawa",
     myLearning: 'Koyona',
     discover: 'Gano',
     wishlist: 'Jerin so',
@@ -103,10 +113,10 @@ export default {
     adminSettings: 'Saituna',
     signOut: 'Fita',
     viewProfile: 'Duba bayanan sirri',
-    viewDashboard: 'Dashboard',
-    adminDashboard: 'Admin Dashboard',
-    instructorDashboard: 'Dashboard na Malami',
-    studentDashboard: 'Dashboard na Ɗalibi',
+    viewDashboard: "Allon sarrafawa",
+    adminDashboard: "Allon mai gudanarwa",
+    instructorDashboard: "Allon malami",
+    studentDashboard: "Allon ɗalibi",
     switchLanguage: 'Canza harshe',
     openNavigation: 'Buɗe hanya',
     closeNavigation: 'Rufe hanya',
@@ -134,18 +144,14 @@ export default {
     privacy: 'Manufar Sirri',
     cookies: 'Manufar Kuki',
     rights: 'An kiyaye dukkan haƙƙoƙi.',
-    newsletterTitle: 'Kasance cikin labarai',
-    newsletterText: 'Sami sabbin bayanai kan darussa.',
-    emailPlaceholder: 'kai@misali.com',
-    subscribe: 'Yi Rajista',
-    subscribed: 'An yi rajista! Duba imel ɗinka.',
-    subscribedTitle: 'An yi rajista',
-    subscribedBody: 'Yanzu kana cikin jerin labaran Hama.',
-    emailForUpdates: 'Shigar da imel ɗinka domin samun sabbin bayanai kan darussa.'
   },
 
+  legal: {
+    pending: "Har yanzu muna kammala wannan takarda. Tuntuɓi masu tallafi idan kana da tambaya a kanta."
+  },
   auth: {
     login: {
+      resend: "Sake aika imel ɗin tabbatarwa",
       title: 'Sannu da dawowa',
       subtitle: 'Shiga don ci gaba da tafiyar koyonka.',
       email: 'Adireshin imel',
@@ -155,24 +161,17 @@ export default {
       submit: 'Shiga',
       submitting: 'Ana shiga…',
       invalid: 'Imel ko kalmar sirri ba daidai ba.',
-      google: 'Ci gaba da Google',
-      googleInfo: 'Demo build: ka haɗa Google OAuth a samarwa.',
       newHere: 'Sabon zuwa HamaAcademy?',
       createAccount: 'Ƙirƙiri asusu',
-      demoTitle: 'Asusun demo',
-      demoStudent: 'Ɗalibi',
-      demoAdmin: 'Admin',
-      demoInstructor: 'Malami',
       welcomeBack: 'Sannu da dawowa!',
       welcomeBody: 'Da kyau ganinka, {{name}}.'
     },
     register: {
+      teach: "Kana son koyarwa? Tuntuɓe mu bayan ka yi rijista.",
       title: 'Ƙirƙiri asusunka',
       subtitle: 'Shiga HamaAcademy kuma ka fara koyo ba tare da iyaka ba.',
-      student: 'Ɗalibi',
-      instructor: 'Malami',
       name: 'Cikakken suna',
-      namePlaceholder: 'Jane Doe',
+      namePlaceholder: 'Misali: Aisha Bello',
       email: 'Adireshin imel',
       password: 'Kalmar sirri',
       passwordHint: 'Aƙalla haruffa 8',
@@ -183,8 +182,7 @@ export default {
       failed: 'Wani abu ya ɓace.',
       submit: 'Ƙirƙiri asusu',
       submitting: 'Ana ƙirƙira asusu…',
-      terms: 'Ta ƙirƙira asusu, ka yarda da Sharuɗɗan Amfani da Manufofin Sirrinmu.',
-      google: 'Ci gaba da Google',
+      terms: "Har yanzu muna kammala Sharuɗɗan Amfani da Manufar Sirrinmu.",
       haveAccount: 'Kana da asusu?',
       logIn: 'Shiga',
       created: 'An ƙirƙiri asusu',
@@ -240,15 +238,6 @@ export default {
       login: 'Shiga',
       backToLogin: 'Komawa zuwa shiga'
     },
-    quote: '"Mafi kyawun jarin da na yi a rayuwata."',
-    quoteAuthor: '— Sarah M., Manazarciya ta Tsaro',
-    or: 'ko ci gaba da',
-    statLearners: '50K+',
-    statLearnersLabel: 'Masu koyo',
-    statCourses: '1,200+',
-    statCoursesLabel: 'Darussa',
-    statSatisfaction: '95%',
-    statSatisfactionLabel: 'Gamsuwa'
   },
 
   settings: {
@@ -376,14 +365,6 @@ export default {
     saturday: 'Asabar'
   },
 
-  faqAnswers: {
-    certificates: 'Duk darasin da ke ɗauke da alamar Shaidar Kammalawa zai ba ka shaida idan ka kammala dukkan darussa kuma ka ci tantancewar ƙarshe. Za a iya tabbatar da ingancin shaidar, kuma za ka iya rabawa.',
-    paceYourself: 'Ee. Duk darussa suna aiki da tsari a lokacinka. Za a adana ci gaban ka ta atomatik, kuma za ka iya juyawa tsakani na\'urori da ci gaba daga inda ka fita.',
-    handson: 'Darussan da aka duka suna ɗauke da gwajin karatu da ayyuka don ka gina ƙwarewar zahiri, ba kawai duba bidiyo ba.',
-    stuck: 'Duk darasi yana da yankin tattaunawa da malami ke karbaɗi sakonni, da ƙungiyar tallafi da jamat handa taimaka.',
-    instructorEarnings: 'Ee. Malamai da aka buga suna samun rabon kuɗin daga rijista, tare da bincike mai bayyana da biyan kuɗi.',
-    moneyBack: 'Darussan da aka kai kuɗi suna gida da garanti na maido kuɗi cikin kwana 7. Babu tambayoyi da za a yi ba.'
-  },
 
   cert: {
     notFound: 'Ba a sami Shaidar Kammalawa ba',
@@ -430,6 +411,7 @@ export default {
   },
 
   cal: {
+    noDeadlines: "Babu lokacin ƙarewa mai zuwa.",
     title: 'Kalanda',
     subtitle: 'Lokacin ƙarewa, jarrabawa, da gwaje-gwaje a kallo ɗaya.',
     prevMonth: 'Watan da ya gabata',
@@ -466,6 +448,12 @@ export default {
   },
 
   assess: {
+    untimed: "Babu iyakar lokaci",
+    timeUp: "Lokaci ya ƙare",
+    submitFailed: "Ba a aika amsoshinka ba. Suna nan har yanzu — ka sake gwadawa.",
+    review: "Bitar amsoshi",
+    yourAnswer: "Amsarka:",
+    correctAnswer: "Amsa daidai:",
     title: 'Jarrabawa',
     subtitle: 'Gwaje-gwaje da jarrabawa na darussan da ka yi rijista a ciki.',
     emptyTitle: 'Babu jarrabawa a halin yanzu',
@@ -527,7 +515,7 @@ export default {
     emptyTitle: 'Babu darussa anan tukuna',
     emptyMessage: 'Bincika darussa don ƙara wa koyon ka.',
     browseCourses: 'Bincika Darussa',
-    learnedHours: '{{count}}h an koya',
+    learned: '{{duration}} an koya',
     completed: 'An kammala',
     reviewCourse: 'Bita Darasin',
     continue: 'Ci gaba'
@@ -634,6 +622,11 @@ export default {
   },
 
   player: {
+    noResources: "Wannan darasin ba shi da ƙarin abubuwan taimako.",
+    noVideo: "Ba a ƙara bidiyo a wannan darasin ba.",
+    videoFailed: "Ba za a iya kunna wannan bidiyon ba.",
+    notesUnsaved: "Ba a iya adana bayanin kula a wannan na'urar ba.",
+    passingScoreNote: "Kana buƙatar aƙalla 70% don samun shaidar.",
     lessonNotFound: 'Ba a sami darasin ba',
     backToMyLearning: 'Koma ga Koyon Na',
     signInToStart: 'Shiga don fara koyo',
@@ -679,12 +672,17 @@ export default {
     post: 'Buga',
     questionPosted: 'An buga tambayar',
     questionPostedBody: 'Malamai da abokan karatu za su amsa nan ba da jimawa ba.',
-    autoplay: 'Autoplay next',
-    autoplayNextUp: 'Up next:',
+    autoplay: "Kunna na gaba kai tsaye",
+    autoplayNextUp: "Na gaba:",
     noQuestionsYet: 'Babu tambayoyi tukuna. Ka zama farkon wanda ya fara tattaunawa.'
   },
 
   checkout: {
+    unconfirmed: "Ba mu iya tabbatar da biyan kuɗinka ba tukuna",
+    unconfirmedBody: "Idan an cire kuɗi daga asusunka, kada ka sake biya. Ka sake duba biyan bayan ɗan lokaci.",
+    checkAgain: "Sake duba biyan kuɗi",
+    startFailed: "Ba mu iya fara biyan kuɗinka ba",
+    startFailedBody: "Ba a yi maka rijista ba. Don Allah ka sake gwadawa.",
     signInToCheckout: 'Shiga don biyan kuɗi',
     logIn: 'Shiga',
     orderComplete: 'An kammala oda!',
@@ -724,7 +722,6 @@ export default {
     completePurchase: 'Kammala sayayya',
     paymentSuccessful: 'Biyan kuɗi ya yi nasara',
     welcomeAboard: 'Barka da shiga!',
-    guarantee: 'Garanti na mayar da kuɗi kwanaki 7'
   },
 
   search: {
@@ -791,6 +788,7 @@ export default {
   },
 
   course: {
+    loading: "Ana loda darasin…",
     notFound: 'Ba a sami darasi ba',
     browseAll: 'Bincika duk darussa',
     students: '{{count}} dalibai',
@@ -814,7 +812,6 @@ export default {
     certificate: 'Takardar kammalawa',
     noCertificate: 'Babu Shaidar Kammalawa',
     lifetimeAccess: 'Samun dama na rayuwa',
-    guarantee: 'Garanti na maido kuɗi cikin kwana 7',
     overview: 'Bayani',
     curriculum: 'Manhaja ({{count}})',
     instructor: 'Malami',
@@ -1060,6 +1057,7 @@ export default {
   },
 
   admin: {
+    archive: "Adana a rumbu",
     platformDashboard: 'Gurin aikin dandali',
     platformDesc: 'Kula da lafiya da ci gaban HamaAcademy.',
     totalUsers: 'Jimillar masu amfani',
@@ -1213,7 +1211,7 @@ export default {
     instructor: 'Malami',
     price: 'Farashi',
     enrolled: 'Dalibai',
-    duration: 'Tsawon lokaci (h)',
+    duration: 'Tsawon lokaci',
     level: 'Mataki',
     statCourses: 'Jimillar kwas',
     statPublished: 'An buga',
@@ -1271,6 +1269,7 @@ export default {
   },
 
   admin2: {
+    score: "Maki",
     certificates: 'Shaidun Kammalawa',
     certificateId: 'Lambar takardar shaidar',
     course: 'Darasi',
@@ -1466,7 +1465,7 @@ export default {
     contactSales: 'Tuntuɓi tallace-tallace',
     startFree: 'Fara Kyauta',
     getPremium: 'Samu Premium',
-    guaranteeNote: 'Duk shirye-shiryen biya sun zo da garanti na maido kuɗi cikin kwana 7. Farashin a NGN.',
+    pricesNote: "Farashin a NGN.",
     aboutBadge: 'Game da HamaAcademy',
     missionTitle: 'Manufarmu: sanya koyon ƙwarewa mai amfani ya samu ga kowa',
     missionBody: 'An kafa HamaAcademy bisa imani mai sauki: mafi kyawun hanyar koyo shine aiki. Muna gina darussa masu tsari, na hannu, wanda ƙwararrun masu aiki ke koyarwa — domin kowane mai koyo ya ƙare da ƙwarewar da yake iya amfani da su.',
@@ -1524,11 +1523,16 @@ export default {
   },
 
   landing: {
+    learnFromPros: "Malamanmu za su bayyana a nan ba da jimawa ba.",
+    noFeatured: "Babu fitattun darussa tukuna.",
+    noTrending: "Babu darussan da ke tashe tukuna.",
+    androidDownload: "Sauke manhajar Android",
+    androidNote: "Akwai ta ga wayoyin Android kafin a saka ta a Play Store.",
     heroBadge: 'Farfajiyar Ilimin Hausa',
     heroTitle: 'Ƙwarewa ta gaske dangane da ilimin zamani.',
     heroBody: 'Tsari mai kyau da darussa masu amfani, cikin Hausa mai sauƙin karantawa.',
     exploreCourses: 'Fara Koyo',
-    becomeInstructor: 'Bincika Darussa',
+    becomeInstructor: "Zama Malami",
     trustedBy: 'Amintaccen dandalin koyo ga ɗalibai da ƙwararru',
     trustedTeams: 'Bincika Manyan Rukunan Ilimi',
     categoriesEyebrow: 'Darussa',

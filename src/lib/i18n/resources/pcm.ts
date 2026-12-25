@@ -5,6 +5,16 @@ export default {
   },
 
   common: {
+    retry: "Try again",
+    loadFailed: "We no fit load this information.",
+    networkError: "We no fit reach the server. You still dey logged in — check your network, then try again.",
+    reload: "Reload page",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
+    course: "Course",
+    pageNotFound: "We no see this page",
+    pageNotFoundBody: "The page wey you dey find no dey, or dem don move am.",
+    backToHome: "Go back home",
     save: 'Save',
     saving: 'De save…',
     cancel: 'Cancel',
@@ -134,18 +144,14 @@ export default {
     privacy: 'Privacy Policy',
     cookies: 'Cookie Policy',
     rights: 'All rights dey reserved.',
-    newsletterTitle: 'Stay for the loop',
-    newsletterText: 'Get new courses and offers for your inbox.',
-    emailPlaceholder: 'you@example.com',
-    subscribe: 'Subscribe',
-    subscribed: 'Don subscribe! Check your inbox.',
-    subscribedTitle: 'Don subscribe',
-    subscribedBody: 'You don join Hama newsletter.',
-    emailForUpdates: 'Your email for course updates'
   },
 
+  legal: {
+    pending: "We still dey finish this document. Contact support if you get question about am."
+  },
   auth: {
     login: {
+      resend: "Send confirmation email again",
       title: 'Welcome back',
       subtitle: 'Log in to continue your learning journey.',
       email: 'Email address',
@@ -155,22 +161,15 @@ export default {
       submit: 'Log in',
       submitting: 'De log in…',
       invalid: 'Email or password no correct.',
-      google: 'Continue with Google',
-      googleInfo: 'Demo build: connect Google OAuth for production.',
       newHere: 'You new for HamaAcademy?',
       createAccount: 'Create account',
-      demoTitle: 'Demo accounts',
-      demoStudent: 'Student',
-      demoAdmin: 'Admin',
-      demoInstructor: 'Teacher',
       welcomeBack: 'Welcome back o!',
       welcomeBody: 'Good to see you, {{name}}.'
     },
     register: {
+      teach: "You wan teach? Contact us after you don sign up.",
       title: 'Create your account',
       subtitle: 'Join HamaAcademy and start learning without limit.',
-      student: 'Student',
-      instructor: 'Teacher',
       name: 'Full name',
       namePlaceholder: 'Jane Doe',
       email: 'Email address',
@@ -183,8 +182,7 @@ export default {
       failed: 'Something no gree.',
       submit: 'Create account',
       submitting: 'De create account…',
-      terms: 'By creating account, you agree with our Terms of Service and Privacy Policy.',
-      google: 'Continue with Google',
+      terms: "We still dey finish our Terms of Service and Privacy Policy.",
       haveAccount: 'You don get account?',
       logIn: 'Log in',
       created: 'Account don create',
@@ -240,15 +238,6 @@ export default {
       login: 'Log in',
       backToLogin: 'Back to login'
     },
-    quote: '"Best investment wey I don make for my career."',
-    quoteAuthor: '— Sarah M., Security Analyst',
-    or: 'or continue with',
-    statLearners: '50K+',
-    statLearnersLabel: 'Students',
-    statCourses: '1,200+',
-    statCoursesLabel: 'Courses',
-    statSatisfaction: '95%',
-    statSatisfactionLabel: 'Satisfaction'
   },
 
   settings: {
@@ -421,6 +410,7 @@ export default {
   },
 
   cal: {
+    noDeadlines: "No deadline dey come.",
     title: 'Calendar',
     subtitle: 'Deadlines, quiz, and exam for one place.',
     prevMonth: 'Last month',
@@ -457,6 +447,12 @@ export default {
   },
 
   assess: {
+    untimed: "No time limit",
+    timeUp: "Time don finish",
+    submitFailed: "Your answers never submit. Dem still dey here — try again.",
+    review: "Check your answers",
+    yourAnswer: "Your answer:",
+    correctAnswer: "Correct answer:",
     title: 'Assessments',
     subtitle: 'Quiz and exam for the courses you don join.',
     emptyTitle: 'No assessment now',
@@ -518,7 +514,7 @@ export default {
     emptyTitle: 'No course here yet',
     emptyMessage: 'Find courses to add to your learning.',
     browseCourses: 'Find Courses',
-    learnedHours: '{{count}}h don learn',
+    learned: '{{duration}} don learn',
     completed: 'Don finish',
     reviewCourse: 'Review Course',
     continue: 'Continue'
@@ -625,6 +621,11 @@ export default {
   },
 
   player: {
+    noResources: "This lesson no get extra resources.",
+    noVideo: "Video never dey for this lesson.",
+    videoFailed: "This video no fit play.",
+    notesUnsaved: "We no fit save your notes for this device.",
+    passingScoreNote: "You need at least 70% to get your certificate.",
     lessonNotFound: 'No lesson wey we find',
     backToMyLearning: 'Back to My Learning',
     signInToStart: 'Login to start learning',
@@ -676,6 +677,11 @@ export default {
   },
 
   checkout: {
+    unconfirmed: "We never fit confirm your payment",
+    unconfirmedBody: "If money don comot from your account, no pay again. Check the payment again small time.",
+    checkAgain: "Check payment again",
+    startFailed: "We no fit start your payment",
+    startFailedBody: "We never enroll you. Abeg try again.",
     signInToCheckout: 'Login to pay',
     logIn: 'Log in',
     orderComplete: 'Order don finish!',
@@ -715,7 +721,6 @@ export default {
     completePurchase: 'Finish buy',
     paymentSuccessful: 'Payment don work',
     welcomeAboard: 'Welcome on board!',
-    guarantee: '7-day money-back guarantee'
   },
 
   search: {
@@ -731,6 +736,9 @@ export default {
   },
 
   cards: {
+    level_beginner: "Beginner",
+    level_intermediate: "Intermediate",
+    level_advanced: "Advanced",
     signInRequired: 'You need to login',
     signInRequiredBody: 'Create free account to save course for your wishlist.',
     removedFromWishlist: 'Don remove from wishlist',
@@ -779,6 +787,7 @@ export default {
   },
 
   course: {
+    loading: "Course dey load…",
     notFound: 'No find course',
     browseAll: 'Find all courses',
     students: '{{count}} students',
@@ -802,7 +811,6 @@ export default {
     certificate: 'Certificate of completion',
     noCertificate: 'No certificate',
     lifetimeAccess: 'Lifetime access',
-    guarantee: '7-day money-back guarantee',
     overview: 'Overview',
     curriculum: 'Curriculum ({{count}})',
     instructor: 'Teacher',
@@ -1048,6 +1056,7 @@ export default {
   },
 
   admin: {
+    archive: "Archive",
     platformDashboard: 'Platform dashboard',
     platformDesc: 'Monitor the health and growth of HamaAcademy.',
     totalUsers: 'Total users',
@@ -1201,7 +1210,7 @@ export default {
     instructor: 'Instructor',
     price: 'Price',
     enrolled: 'Students',
-    duration: 'Duration (h)',
+    duration: 'Duration',
     level: 'Level',
     statCourses: 'Total courses',
     statPublished: 'Published',
@@ -1259,6 +1268,7 @@ export default {
   },
 
   admin2: {
+    score: "Score",
     certificates: 'Certificates',
     certificateId: 'Certificate ID',
     course: 'Course',
@@ -1454,7 +1464,7 @@ export default {
     contactSales: 'Contact sales',
     startFree: 'Start for Free',
     getPremium: 'Get Premium',
-    guaranteeNote: 'All paid plan come with 7-day money-back guarantee. Price dey for NGN.',
+    pricesNote: "Price dey for NGN.",
     aboutBadge: 'About HamaAcademy',
     missionTitle: 'Our mission: make practical skill-building easy for everybody',
     missionBody: 'HamaAcademy start with one simple belief: the best way to learn na by doing. We build structured, hands-on course wey working professionals dey teach — so every learner finish with skill wey dem fit really use.',
@@ -1512,6 +1522,11 @@ export default {
   },
 
   landing: {
+    learnFromPros: "Our instructors go show here soon.",
+    noFeatured: "No featured courses yet.",
+    noTrending: "No trending courses yet.",
+    androidDownload: "Download the Android app",
+    androidNote: "E dey available for Android before e reach Play Store.",
     heroBadge: 'Real Skills for Better Future',
     heroTitle: 'Learn Without Limit. Build Skills Wey Dey Matter.',
     heroBody: 'Learn practical, professional, and academic skills through structured courses wey experienced instructors dey teach — with labs, projects, and verifiable certificates.',

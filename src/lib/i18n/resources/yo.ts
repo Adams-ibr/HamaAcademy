@@ -5,6 +5,16 @@ export default {
   },
 
   common: {
+    retry: "Tún gbìyànjú",
+    loadFailed: "We couldn't load this information.",
+    networkError: "We can't reach the server. You're still signed in — check your connection and try again.",
+    reload: "Reload page",
+    showPassword: "Fi ọ̀rọ̀ àsìírí hàn",
+    hidePassword: "Fi ọ̀rọ̀ àsìírí pamọ́",
+    course: "Ẹ̀kọ́",
+    pageNotFound: "Page not found",
+    pageNotFoundBody: "The page you're looking for doesn't exist or has moved.",
+    backToHome: "Back to home",
     save: 'Fipamọ́',
     saving: 'Ń fipamọ́…',
     cancel: 'Fagilé',
@@ -134,18 +144,14 @@ export default {
     privacy: 'Ìlànà Àṣírí',
     cookies: 'Ìlànà Kúkì',
     rights: 'Gbogbo ẹ̀tọ́ ni a fi pamọ́.',
-    newsletterTitle: 'Máa gbọ́ ìròyìn',
-    newsletterText: 'Gba àwọn ẹ̀kọ́ tuntun àti ìfààyè sí inú àpótí ìwé rẹ.',
-    emailPlaceholder: 'ìwọ@àpẹẹrẹ.com',
-    subscribe: 'Forúkọ sílẹ̀',
-    subscribed: 'Ó ti forúkọ sílẹ̀! Ṣàgbéwò àpótí ìwé rẹ.',
-    subscribedTitle: 'Ó ti forúkọ sílẹ̀',
-    subscribedBody: 'O wà nínú ìròyìn Hama báyìí.',
-    emailForUpdates: 'Ímèèlì rẹ fún àwọn ìmúdójúi ẹ̀kọ́'
   },
 
+  legal: {
+    pending: "We're still finalising this document. Contact support if you have a question about it."
+  },
   auth: {
     login: {
+      resend: "Resend confirmation email",
       title: 'Káàbọ̀',
       subtitle: 'Wo inú láti tẹ̀síwájú nínú ìrìn kíkọ́ rẹ.',
       email: 'Àdírẹ́sì ímèèlì',
@@ -155,22 +161,15 @@ export default {
       submit: 'Wo inú',
       submitting: 'Ń wọ inú…',
       invalid: 'Ímèèlì tàbí ọ̀rọ̀ àsìírí kò tọ́.',
-      google: 'Tẹ̀síwájú pẹ̀lú Google',
-      googleInfo: 'Ìkọ́ demo: fi Google OAuth ṣọ̀pọ̀ nígbà tó bá wọlé.',
       newHere: 'Ṣẹ̀ṣẹ̀ wá sí HamaAcademy?',
       createAccount: 'Dá àkọọ́lẹ̀',
-      demoTitle: 'Àwọn àkọọ́lẹ̀ demo',
-      demoStudent: 'Akẹ́kọ̀ọ́',
-      demoAdmin: 'Admin',
-      demoInstructor: 'Olùkọ́',
       welcomeBack: 'Káàbọ̀!',
       welcomeBody: 'Ó dára láti rí ọ, {{name}}.'
     },
     register: {
+      teach: "Ṣé o fẹ́ kọ́ni? Kàn sí wa lẹ́yìn tí o bá forúkọ sílẹ̀.",
       title: 'Dá àkọọ́lẹ̀ rẹ',
       subtitle: 'Dara pọ̀ mọ́ HamaAcademy kí o bẹ̀rẹ̀ kíkọ́ láìsí àléèkà.',
-      student: 'Akẹ́kọ̀ọ́',
-      instructor: 'Olùkọ́',
       name: 'Orúkọ kíkún',
       namePlaceholder: 'Jane Doe',
       email: 'Àdírẹ́sì ímèèlì',
@@ -183,8 +182,7 @@ export default {
       failed: 'Ohun kan ti ṣẹlẹ̀.',
       submit: 'Dá àkọọ́lẹ̀',
       submitting: 'Ń dá àkọọ́lẹ̀…',
-      terms: 'Nípa dídá àkọọ́lẹ̀, o fi ara rẹ fọ́wọ́ sí Àwọn Òfin Ìlò àti Ìlànà Àṣírí wa.',
-      google: 'Tẹ̀síwájú pẹ̀lú Google',
+      terms: "Our Terms of Service and Privacy Policy are still being finalised.",
       haveAccount: 'Ó ti ní àkọọ́lẹ̀ tẹ́lẹ̀?',
       logIn: 'Wo inú',
       created: 'A ti dá àkọọ́lẹ̀',
@@ -240,15 +238,6 @@ export default {
       login: 'Wo inú',
       backToLogin: 'Pàdà sí ìwọlé'
     },
-    quote: '"Àgbókè tó dára jù tí mo ṣe nínú iṣẹ́ mi."',
-    quoteAuthor: '— Sarah M., Olùtúpalẹ̀ Ààbò',
-    or: 'tàbí tẹ̀síwájú pẹ̀lú',
-    statLearners: '50K+',
-    statLearnersLabel: 'Àwọn akẹ́kọ̀ọ́',
-    statCourses: '1,200+',
-    statCoursesLabel: 'Àwọn ẹ̀kọ́',
-    statSatisfaction: '95%',
-    statSatisfactionLabel: 'Ìtẹ́lọ́rùn'
   },
 
   settings: {
@@ -421,6 +410,7 @@ export default {
   },
 
   cal: {
+    noDeadlines: "No upcoming deadlines.",
     title: 'Àkàlẹ̀',
     subtitle: 'Àwọn àkókò ìparí, ìdánwò, àti ìgbàdánwò ní ojú ẹyọ kan.',
     prevMonth: 'Oṣù tó kọjá',
@@ -457,6 +447,12 @@ export default {
   },
 
   assess: {
+    untimed: "No time limit",
+    timeUp: "Time's up",
+    submitFailed: "Your answers were not submitted. They're still here — try again.",
+    review: "Answer review",
+    yourAnswer: "Your answer:",
+    correctAnswer: "Correct answer:",
     title: 'Àwọn Ìdánwò',
     subtitle: 'Àwọn ìbéèrè àti ìgbàdánwò fún àwọn ẹ̀kọ́ tí o forúkọ sí.',
     emptyTitle: 'Kò sí ìdánwò ní báyìí',
@@ -518,7 +514,7 @@ export default {
     emptyTitle: 'Kò sí ẹ̀kọ́ níbí sẹ́yìn',
     emptyMessage: 'Ṣàwárí àwọn ẹ̀kọ́ láti fi kún ẹ̀kọ́ rẹ.',
     browseCourses: 'Ṣàwárí Àwọn Ẹ̀kọ́',
-    learnedHours: '{{count}}w tí ó kọ́',
+    learned: '{{duration}} tí ó kọ́',
     completed: 'Ó ti parí',
     reviewCourse: 'Tún Ẹ̀kọ́ Wo',
     continue: 'Tẹ̀síwájú'
@@ -625,6 +621,11 @@ export default {
   },
 
   player: {
+    noResources: "This lesson has no extra resources.",
+    noVideo: "No video has been added to this lesson.",
+    videoFailed: "This video can't be played.",
+    notesUnsaved: "Your notes could not be saved on this device.",
+    passingScoreNote: "You need at least 70% to earn your certificate.",
     lessonNotFound: 'A kò rí ẹ̀kọ́',
     backToMyLearning: 'Padà sí Ẹ̀kọ́ Mi',
     signInToStart: 'Wo inú láti bẹ̀rẹ̀ ẹ̀kọ́',
@@ -676,6 +677,11 @@ export default {
   },
 
   checkout: {
+    unconfirmed: "We couldn't confirm your payment yet",
+    unconfirmedBody: "If money left your account, don't pay again. Check the payment again in a moment.",
+    checkAgain: "Check payment again",
+    startFailed: "We couldn't start your payment",
+    startFailedBody: "You have not been enrolled. Please try again.",
     signInToCheckout: 'Wo inú láti sanwó',
     logIn: 'Wo inú',
     orderComplete: 'Àṣẹ ti parí!',
@@ -715,7 +721,6 @@ export default {
     completePurchase: 'Parí ìrà',
     paymentSuccessful: 'Ìsanwó ti jáṣeyọrí',
     welcomeAboard: 'Káàbọ̀!',
-    guarantee: 'Ìfọ́wópadà owó ọjọ́ 7'
   },
 
   search: {
@@ -731,6 +736,9 @@ export default {
   },
 
   cards: {
+    level_beginner: "Beginner",
+    level_intermediate: "Intermediate",
+    level_advanced: "Advanced",
     signInRequired: 'O nílò láti wo inú',
     signInRequiredBody: 'Dá àkọọ́lẹ̀ ọ̀fẹ́ láti fi àwọn ẹ̀kọ́ pamọ́ sí àkójọ ààyò rẹ.',
     removedFromWishlist: 'A ti yọ kúrò nínú àkójọ ààyò',
@@ -779,6 +787,7 @@ export default {
   },
 
   course: {
+    loading: "Loading course…",
     notFound: 'A kò rí ẹ̀kọ́',
     browseAll: 'Ṣàwárí gbogbo àwọn ẹ̀kọ́',
     students: '{{count}} akẹ́kọ̀ọ́',
@@ -802,7 +811,6 @@ export default {
     certificate: 'Ìwé ẹ̀rí ìparí',
     noCertificate: 'Kò sí ìwé ẹ̀rí',
     lifetimeAccess: 'Ààyè ayérayé',
-    guarantee: 'Ìdánilójú àgbẹyìn owó ọjọ́ 7',
     overview: 'Àkọọ́lẹ̀',
     curriculum: 'Ìtò ẹ̀kọ́ ({{count}})',
     instructor: 'Olùkọ́',
@@ -1048,6 +1056,7 @@ export default {
   },
 
   admin: {
+    archive: "Archive",
     platformDashboard: 'Iṣẹ́ orí pèpéle',
     platformDesc: 'Rí i pé HamaAcademy ń dàgbà dáradára.',
     totalUsers: 'Àpapọ̀ àwọn olùlò',
@@ -1201,7 +1210,7 @@ export default {
     instructor: 'Olùkọ́',
     price: 'Iye owó',
     enrolled: 'Akẹ́kọ̀ọ́',
-    duration: 'Ìṣẹ̀yìn (wákàtí)',
+    duration: 'Ìṣẹ̀yìn',
     level: 'Ìpele',
     statCourses: 'Gbogbo kọ̀rọ̀',
     statPublished: 'Tí a tẹ̀ jáde',
@@ -1259,6 +1268,7 @@ export default {
   },
 
   admin2: {
+    score: "Score",
     certificates: 'Àwọn ìwé ẹ̀rí',
     certificateId: 'ID ìwé ẹ̀rí',
     course: 'Ẹ̀kọ́',
@@ -1454,7 +1464,7 @@ export default {
     contactSales: 'Kàn sí ẹ̀ka títà',
     startFree: 'Bẹ̀rẹ̀ Lọ́fẹ̀ẹ́',
     getPremium: 'Gba Premium',
-    guaranteeNote: 'Gbogbo àwọn ètò eléèérí ń bọ̀ pẹ̀lú ìdánilójú àgbẹyìn owó ọjọ́ 7. Àwọn owó ní NGN.',
+    pricesNote: "Àwọn owó ní NGN.",
     aboutBadge: 'Nípa HamaAcademy',
     missionTitle: 'Ìgbéṣe wa: jẹ́ kí ìkọ́ni ìgbékọ̀ǹgbà pẹ̀lú ìṣe wà fún gbogbo ènìyàn',
     missionBody: 'A dá HamaAcademy sílẹ̀ lórí ìgbàgbọ́ kan tó rọrùn: ọ̀nà tó dára jùlọ láti kọ́ ẹ̀kọ́ ni ṣíṣe. A ń kọ́ àwọn ẹ̀kọ́ tó ní ètò, tó ń ṣiṣẹ́ ní àwọ̀n, tí àwọn akọ́ṣẹ́mọṣẹ́ ń kọ́ — kí gbogbo akẹ́kọ̀ọ́ lè parí pẹ̀lú àwọn ọgbọ́n tó lè lò lóòtó.',
@@ -1512,6 +1522,11 @@ export default {
   },
 
   landing: {
+    learnFromPros: "Our instructors will appear here soon.",
+    noFeatured: "No featured courses yet.",
+    noTrending: "No trending courses yet.",
+    androidDownload: "Download the Android app",
+    androidNote: "Available for Android before its Play Store release.",
     heroBadge: 'Àwọn Ọgbọ́n Tó Ṣeyebíye fún Ìdàgbàsókè',
     heroTitle: 'Kẹ́kọ̀ọ́ Láìlópin. Kọ́ Ọgbọ́n Tó Ṣeyebíye.',
     heroBody: 'Kẹ́kọ̀ọ́ àwọn ọgbọ́n iléeṣẹ́, ọjọgbọ́n, àti ti ẹ̀kọ́ nípasẹ̀ àwọn ẹ̀kọ́ tó ní ètò tí àwọn olùkọ́ tó ní ìrírí ń kọ́ — pẹ̀lú àwọn laabu, iṣẹ́ àdánwò, àti ìwé ẹ̀rí tó dáa.',

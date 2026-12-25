@@ -5,6 +5,16 @@ export default {
   },
 
   common: {
+    retry: "Nwaa ọzọ",
+    loadFailed: "We couldn't load this information.",
+    networkError: "We can't reach the server. You're still signed in — check your connection and try again.",
+    reload: "Reload page",
+    showPassword: "Gosi okwuntụhie",
+    hidePassword: "Zoo okwuntụhie",
+    course: "Ihe ọmụmụ",
+    pageNotFound: "Page not found",
+    pageNotFoundBody: "The page you're looking for doesn't exist or has moved.",
+    backToHome: "Back to home",
     save: 'Chekwa',
     saving: 'Na-achekwa…',
     cancel: 'Kagbuo',
@@ -134,18 +144,14 @@ export default {
     privacy: 'Amụma Nzuzo',
     cookies: 'Amụma Kuki',
     rights: 'Edebere ikike niile.',
-    newsletterTitle: 'Nọgidenụ na ụbara',
-    newsletterText: "Nweta ihe ọmụmụ ọhụrụ na onyinye n\'ime ozi gị.",
-    emailPlaceholder: 'gị@iheatụ.com',
-    subscribe: 'Debanye aha',
-    subscribed: 'Edela aha! Lelee ozi ịntanetị gị.',
-    subscribedTitle: 'Edela aha',
-    subscribedBody: 'Ị nọ na akwụkwọ akụkọ Hama ugbu a.',
-    emailForUpdates: 'Ozi ịntanetị gị maka mmelite ihe ọmụmụ'
   },
 
+  legal: {
+    pending: "We're still finalising this document. Contact support if you have a question about it."
+  },
   auth: {
     login: {
+      resend: "Resend confirmation email",
       title: 'Nnọọ ọzọ',
       subtitle: "Banye iji gaa n\'ihu na njem mmụta gị.",
       email: 'Adreesị ozi ịntanetị',
@@ -155,22 +161,15 @@ export default {
       submit: 'Banye',
       submitting: 'Na-abanye…',
       invalid: 'Ozi ịntanetị ma ọ bụ okwuntụhie ezighị ezi.',
-      google: "Gaa n\'ihu na Google",
-      googleInfo: 'Nrụgharị demo: jikọọ Google OAuth na mmepụta.',
       newHere: 'Ọhụrụ na HamaAcademy?',
       createAccount: 'Mepụta akaụntụ',
-      demoTitle: 'Akaụntụ demo',
-      demoStudent: 'Nwa akwụkwọ',
-      demoAdmin: 'Admin',
-      demoInstructor: 'Onye nkuzi',
       welcomeBack: 'Nnọọ ọzọ!',
       welcomeBody: 'Ọ dị mma ịhụ gị, {{name}}.'
     },
     register: {
+      teach: "Ị chọrọ ịkụzi ihe? Kpọtụrụ anyị mgbe ị debanyechara aha.",
       title: 'Mepụta akaụntụ gị',
       subtitle: 'Soro HamaAcademy bido ịmụta ihe na-enweghị njedebe.',
-      student: 'Nwa akwụkwọ',
-      instructor: 'Onye nkuzi',
       name: 'Aha zuru ezu',
       namePlaceholder: 'Jane Doe',
       email: 'Adreesị ozi ịntanetị',
@@ -183,8 +182,7 @@ export default {
       failed: 'Ihe mere.',
       submit: 'Mepụta akaụntụ',
       submitting: 'Na-emepụta akaụntụ…',
-      terms: 'Site na imepụta akaụntụ, ị kwenyere na Ọnọdụ Ọrụ na Amụma Nzuzo anyị.',
-      google: "Gaa n\'ihu na Google",
+      terms: "Our Terms of Service and Privacy Policy are still being finalised.",
       haveAccount: 'Enwere gị akaụntụ?',
       logIn: 'Banye',
       created: 'Emepụtara akaụntụ',
@@ -240,15 +238,6 @@ export default {
       login: 'Banye',
       backToLogin: 'Laghachi na nbanye'
     },
-    quote: '"Onyinye kacha mma m tinyere na ọrụ m."',
-    quoteAuthor: '— Sarah M., Onye nyocha nchebe',
-    or: "ma ọ bụ gaa n\'ihu na",
-    statLearners: '50K+',
-    statLearnersLabel: 'Ndị mmụta',
-    statCourses: '1,200+',
-    statCoursesLabel: 'Ihe ọmụmụ',
-    statSatisfaction: '95%',
-    statSatisfactionLabel: 'Afọ ojuju'
   },
 
   settings: {
@@ -421,6 +410,7 @@ export default {
   },
 
   cal: {
+    noDeadlines: "No upcoming deadlines.",
     title: 'Kalenda',
     subtitle: "Ụbọchị ikpeazụ, ule, na nyocha n\'otu ebe.",
     prevMonth: 'Ọnwa gara aga',
@@ -457,6 +447,12 @@ export default {
   },
 
   assess: {
+    untimed: "No time limit",
+    timeUp: "Time's up",
+    submitFailed: "Your answers were not submitted. They're still here — try again.",
+    review: "Answer review",
+    yourAnswer: "Your answer:",
+    correctAnswer: "Correct answer:",
     title: 'Ule',
     subtitle: 'Ajụjụ na ule maka ọmụmụ ị debanyere aha.',
     emptyTitle: 'Enweghị ule ugbu a',
@@ -518,7 +514,7 @@ export default {
     emptyTitle: 'Enweghị ọmụmụ ebe a',
     emptyMessage: 'Chọpụta ọmụmụ ka ị gbakwunye na mmụta gị.',
     browseCourses: 'Chọọ Ọmụmụ',
-    learnedHours: '{{count}}h mụtara',
+    learned: '{{duration}} mụtara',
     completed: 'Emechara',
     reviewCourse: 'Nyochaa Ọmụmụ',
     continue: "Gaa n\'ihu"
@@ -625,6 +621,11 @@ export default {
   },
 
   player: {
+    noResources: "This lesson has no extra resources.",
+    noVideo: "No video has been added to this lesson.",
+    videoFailed: "This video can't be played.",
+    notesUnsaved: "Your notes could not be saved on this device.",
+    passingScoreNote: "You need at least 70% to earn your certificate.",
     lessonNotFound: 'Ahụghị ihe ọmụmụ',
     backToMyLearning: 'Laghachi na Mmụta M',
     signInToStart: 'Banye ka ịmalite mmụta',
@@ -676,6 +677,11 @@ export default {
   },
 
   checkout: {
+    unconfirmed: "We couldn't confirm your payment yet",
+    unconfirmedBody: "If money left your account, don't pay again. Check the payment again in a moment.",
+    checkAgain: "Check payment again",
+    startFailed: "We couldn't start your payment",
+    startFailedBody: "You have not been enrolled. Please try again.",
     signInToCheckout: 'Banye iji kwụọ ụgwọ',
     logIn: 'Banye',
     orderComplete: 'Iwu emechara!',
@@ -715,7 +721,6 @@ export default {
     completePurchase: 'Mechie ịzụta',
     paymentSuccessful: 'Ịkwụ ụgwọ gara nke ọma',
     welcomeAboard: 'Nnọọ!',
-    guarantee: 'Nkwa nloghachi ego ụbọchị 7'
   },
 
   search: {
@@ -731,6 +736,9 @@ export default {
   },
 
   cards: {
+    level_beginner: "Beginner",
+    level_intermediate: "Intermediate",
+    level_advanced: "Advanced",
     signInRequired: 'Achọrọ ịbanye',
     signInRequiredBody: 'Mepụta akaụntụ efu ka ị chekwaa ọmụmụ na ndị ịchọrọ.',
     removedFromWishlist: 'Ewepụrụ na ndị ịchọrọ',
@@ -779,6 +787,7 @@ export default {
   },
 
   course: {
+    loading: "Loading course…",
     notFound: 'Ahụghị ọmụmụ',
     browseAll: 'Chọọ ọmụmụ niile',
     students: '{{count}} ụmụ akwụkwọ',
@@ -802,7 +811,6 @@ export default {
     certificate: 'Asambodo mmecha',
     noCertificate: 'Enweghị asambodo',
     lifetimeAccess: 'Ohere ọgbọ ndụ',
-    guarantee: 'Nkwa nkwụghachi ego ụbọchị 7',
     overview: 'Nchịkọta',
     curriculum: 'Usoro ọmụmụ ({{count}})',
     instructor: 'Onye nkuzi',
@@ -1048,6 +1056,7 @@ export default {
   },
 
   admin: {
+    archive: "Archive",
     platformDashboard: 'Dashboard ikpo okwu',
     platformDesc: 'Lelee ahụike na uto nke HamaAcademy.',
     totalUsers: 'Ngụkọta ndị ọrụ',
@@ -1201,7 +1210,7 @@ export default {
     instructor: 'Onye nkuzi',
     price: 'Ọnụahịa',
     enrolled: 'Ụmụ akwụkwọ',
-    duration: 'Oge (h)',
+    duration: 'Oge',
     level: 'Ọkwa',
     statCourses: 'Ngụkọta ọmụmụ',
     statPublished: 'Ebipụtara',
@@ -1259,6 +1268,7 @@ export default {
   },
 
   admin2: {
+    score: "Score",
     certificates: 'Asambodo',
     certificateId: 'ID Asambodo',
     course: 'Ọmụmụ',
@@ -1454,7 +1464,7 @@ export default {
     contactSales: 'Kpọtụrụ ahịa',
     startFree: "Malite n'efu",
     getPremium: 'Nweta Premium',
-    guaranteeNote: 'Atụmatụ akwụ ụgwọ niile na-abịa na nkwa nkwụghachi ego ụbọchị 7. Ọnụahịa na NGN.',
+    pricesNote: "Ọnụahịa na NGN.",
     aboutBadge: 'Banyere HamaAcademy',
     missionTitle: 'Ebumnobi anyị: mee ka ịmụta nkà bara uru dịrị onye ọ bụla',
     missionBody: 'E hiwere HamaAcademy n\'otu nkwenye dị mfe: ụzọ kacha mma ịmụta ihe bụ ime ya. Anyị na-ewu ọmụmụ ahaziri ahazi, nke aka, nke ndị ọkachamara na-arụ ọrụ na-akụzi — ka onye mmụta ọ bụla mechaa nwee nkà ha nwere ike iji.',
@@ -1512,6 +1522,11 @@ export default {
   },
 
   landing: {
+    learnFromPros: "Our instructors will appear here soon.",
+    noFeatured: "No featured courses yet.",
+    noTrending: "No trending courses yet.",
+    androidDownload: "Download the Android app",
+    androidNote: "Available for Android before its Play Store release.",
     heroBadge: 'Nkà bara uru maka ọganihu',
     heroTitle: 'Mụta Na-enweghị Oke. Wulite Nkà Ndị Dị Ihe Mere.',
     heroBody: 'Mụta nkà bara uru, nke ọkachamara, na nke agụmakwụkwọ site na nkuzi a haziri ahazi nke ndị nkuzi nwere ahụmahụ na-akụzi — yana lab, ọrụ aka, na asambodo.',
