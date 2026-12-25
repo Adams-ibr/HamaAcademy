@@ -365,4 +365,6 @@ const server = createServer(async (req, res) => {
   res.writeHead(status, { 'Content-Type': 'application/json', ...(status === 429 && payload.retryAfter ? { 'Retry-After': String(payload.retryAfter) } : {}) })
   res.end(payload ? JSON.stringify(payload) : undefined)
 })
-server.listen(port, () => console.log(`Mock Hama API on http://localhost:${port} (Android emulator: http://10.0.2.2:${port})`))
+// Only this computer, and the emulator on it, unless HOST says otherwise.
+const host = process.env.HOST ?? '127.0.0.1'
+server.listen(port, host, () => console.log(`Mock Hama API on http://localhost:${port} (Android emulator: http://10.0.2.2:${port})`))

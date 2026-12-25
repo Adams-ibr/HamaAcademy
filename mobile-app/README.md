@@ -39,6 +39,8 @@ EXPO_PUBLIC_API_URL=http://10.0.2.2:8787 npm run android
 `10.0.2.2` is this computer as the Android emulator sees it. For a USB phone run
 `adb reverse tcp:8787 tcp:8787` and use `http://localhost:8787`. The address is compiled
 into the JavaScript; run `npx expo start --clear` if the app still uses the old one.
+The mock answers only this computer. For a phone on the same network without USB, start it with
+`HOST=0.0.0.0` and use this computer's address; everyone on that network can then reach it.
 Use a debug build: release builds block plain HTTP.
 
 Sign in with `student@hama.test` or `instructor@hama.test`, password `hama-test-1`.
