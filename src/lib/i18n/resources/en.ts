@@ -1168,6 +1168,7 @@ export default {
 
   admin: {
     archive: "Archive",
+    currentOwner: 'current owner',
     platformDashboard: 'Platform dashboard',
     platformDesc: 'Monitor the health and growth of HamaAcademy.',
     totalUsers: 'Total users',

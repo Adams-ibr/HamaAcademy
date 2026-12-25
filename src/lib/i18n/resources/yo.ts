@@ -1168,6 +1168,7 @@ export default {
 
   admin: {
     archive: "Fi sí àpamọ́",
+    currentOwner: 'ẹni tó ni ín lọ́wọ́lọ́wọ́',
     platformDashboard: 'Iṣẹ́ orí pèpéle',
     platformDesc: 'Rí i pé HamaAcademy ń dàgbà dáradára.',
     totalUsers: 'Àpapọ̀ àwọn olùlò',

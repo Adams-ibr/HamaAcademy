@@ -1168,6 +1168,7 @@ export default {
 
   admin: {
     archive: "Tinye n'ebe nchekwa",
+    currentOwner: 'onye nwe ya ugbu a',
     platformDashboard: 'Dashboard ikpo okwu',
     platformDesc: 'Lelee ahụike na uto nke HamaAcademy.',
     totalUsers: 'Ngụkọta ndị ọrụ',

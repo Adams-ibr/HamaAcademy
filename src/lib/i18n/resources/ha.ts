@@ -1169,6 +1169,7 @@ export default {
 
   admin: {
     archive: "Adana a rumbu",
+    currentOwner: 'mai kwas na yanzu',
     platformDashboard: 'Gurin aikin dandali',
     platformDesc: 'Kula da lafiya da ci gaban HamaAcademy.',
     totalUsers: 'Jimillar masu amfani',

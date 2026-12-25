@@ -513,7 +513,7 @@ function EditCourseModal({ course, busy, categories, instructors, onClose, onSav
   // A suspended owner is not offered to other courses, but this one may keep them.
   const owners = instructors.some((i) => i.id === course.instructorId)
     ? instructors
-    : [{ id: course.instructorId, name: `${course.instructorName ?? course.instructorId} (${t('admin.currentOwner', 'current owner')})` }, ...instructors]
+    : [{ id: course.instructorId, name: `${course.instructorName ?? course.instructorId} (${t('admin.currentOwner')})` }, ...instructors]
 
   const valid = title.trim().length > 0 && categoryId !== ''
 
