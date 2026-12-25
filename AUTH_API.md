@@ -256,8 +256,8 @@ Refund and dispute events find the order by `transaction_reference`, or else `tr
 | POST | `/admin/orders/:id/refund/resolve` | admin | Record by hand how a refund or dispute ended: `outcome` and `note` |
 | GET | `/admin/payments` | admin | Revenue summary and the 5 latest orders |
 | GET | `/admin/announcements` | admin | Latest 50 announcements |
-| POST | `/admin/announcements` | admin | Post an announcement and notify every user |
-| DELETE | `/admin/announcements/:id` | admin | Delete an announcement |
+| POST | `/admin/announcements` | admin | Post an announcement and notify every user; `422` if `courseId` is sent and is not a course |
+| DELETE | `/admin/announcements/:id` | admin | Delete an announcement; `404` if the id is not a UUID |
 | GET | `/admin/reports` | admin | Platform totals |
 | GET | `/admin/analytics` | admin | Monthly trends |
 | GET | `/admin/settings` | admin | Platform settings |
@@ -269,11 +269,15 @@ In the three searches, the text is matched literally and in any letter case, any
 
 The academy always keeps one admin who is active and has a confirmed email. A change that would demote, suspend or delete the last one returns `409`. The database enforces this, also when two admins act at the same time. Admins get `400` if they suspend, demote or delete their own account under `/admin/users`.
 
-Deleting a user who owns courses returns `409` with `USER_OWNS_COURSES`. Give the courses to someone else first with `PATCH /admin/courses/:id`. Changing such a user's role to `student` or `support` is not refused, and leaves them as the owner.
+Deleting a user who owns courses returns `409` with `USER_OWNS_COURSES`. Give the courses to someone else first with `PATCH /admin/courses/:id`. Changing the role of such an instructor or admin to `student` or `support` with `PATCH /admin/users/:id` is refused in the same way. Suspending them is allowed, here and under `/admin/instructors/:id`: the account is signed out and keeps its courses.
 
 ### Course owners
 
 `instructorId` must be an active, confirmed instructor or admin, or the request returns `422`. A `PATCH` that repeats the current owner is always accepted, even if that account is now suspended. A `categoryId` that is not a UUID also returns `422`.
+
+### Course slugs
+
+A new course gets the `slug` sent, or else one made from its title. Accents are dropped and `ɓ ɗ ƙ ƴ` become `b d k y`, so *Ẹ̀kọ́ Ìṣirò* gives `eko-isiro`. A title that leaves fewer than two characters, or no letter, such as one in Ajami, gives `course-` and 8 random characters. A slug that is taken gets a suffix. Later changes to the title do not change the slug.
 
 ### Changing or removing an instructor
 
@@ -323,13 +327,14 @@ Accepting a refund does not settle it. Only a Paystack event or an admin's decis
 | --- | --- | --- |
 | missing | No refund known, or the order was refunded before migration `202612260001` | |
 | `pending` | Accepted, not settled | Already removed if requested here. Unchanged if made in the dashboard |
-| `needs_attention` | Paystack waits for the buyer's bank details | Unchanged |
+| `needs_attention` | Paystack waits for the buyer's bank details, or the failure of an old refund needs a decision; see below | Unchanged |
 | `partial` | Part of the amount was returned. The order stays `completed` | Unchanged |
 | `processed` | The full amount was returned. The order is `refunded` | Removed, whoever made the refund |
 | `failed` | Nothing was returned. The order is `completed` | Given back if the refund had removed it |
 
 - **Partial refunds** add up. When settled refunds reach the order total, the order becomes `processed`. A settled refund without a usable amount in naira counts as zero. An order whose access was already removed stays `pending` until the full amount is settled.
 - **After a failure** the buyer has every course on the order again, with the progress saved when access was removed. An enrolment made in the meantime is kept and merged. The order can be refunded again.
+- **Refunds from before migration `202612260001`** kept no record of the access they removed. If one fails, access is not given back automatically: the order stays `refunded` with `refundStatus` `needs_attention`, `refundFailedReason` says why, and `refund_failed_needs_review` is logged. An admin settles it with the [resolve route](#post-adminordersidrefundresolve). `failed` enrols the buyer again, without the earlier progress.
 - **Conflicts.** A failure that arrives after the refund was settled, or that cannot be told from a repeat, does not change access. It sets `refundAlert` to `failed_after_processed` or `failed_unidentified`.
 - **An unfinished order** that is fully refunded also becomes `refunded`, so a late `charge.success` does not open the course.
 
@@ -363,7 +368,7 @@ A decision clears the order's flags until the next event that changes something.
 | `refundStatus` | See [Refund lifecycle](#refund-lifecycle) |
 | `refundRequestedAt` | When it was last requested through this API. Missing for refunds made in the dashboard |
 | `refundReference` | The reference in the latest settled or failed refund event |
-| `refundFailedReason` | A fixed text that points to Paystack's dashboard, which has the actual reason |
+| `refundFailedReason` | One of two fixed texts, for a failed refund and for one that needs a decision. Both point to Paystack's dashboard, which has the actual reason |
 | `refundAccessRestored` | `true` if a refund failed and access was given back |
 | `refundOverdue` | `true` if `refundStatus` has been `pending` for more than 14 days |
 | `refundAlert` | `failed_after_processed` or `failed_unidentified` |
@@ -375,9 +380,9 @@ A decision clears the order's flags until the next event that changes something.
 
 ### Revenue and payouts
 
-Gross revenue is everything collected, including orders refunded since. Net is gross minus `refunded` orders. A partial refund is not subtracted. `/admin/payments` calls them `grossRevenue`, `netRevenue` and `refunds`; `/admin/reports` and `/admin/analytics` use `revenue.gross`, `revenue.net` and `revenue.refunds`. Monthly figures count completed orders only.
+Gross revenue is everything collected, including orders refunded since. Refunds are the totals of `refunded` orders plus the `refundedAmount` of `completed` ones, and net is gross minus refunds. A `completed` order whose `refundedAmount` reaches its total counts in full, because an admin recorded that the money was not returned. `/admin/payments` calls them `grossRevenue`, `netRevenue` and `refunds`; `/admin/reports` and `/admin/analytics` use `revenue.gross`, `revenue.net` and `revenue.refunds`. Monthly figures and `byMethod` count completed orders only, after partial refunds.
 
-Instructor payouts are the sum, over the items of completed orders, of the price times the share stored with that sale. Changing the `instructorShare` setting therefore affects new orders only. They are `instructorPayouts` in `/admin/payments` and `revenue.payouts` in `/admin/reports`. `instructorShare` in `/admin/payments` is the current setting, not the rate behind the payouts.
+Instructor payouts are the sum, over the items of completed orders, of the price times the share stored with that sale. Partial refunds are not subtracted, because nothing records which item they were for. Changing the `instructorShare` setting affects new orders only. They are `instructorPayouts` in `/admin/payments` and `revenue.payouts` in `/admin/reports`. `instructorShare` in `/admin/payments` is the current setting, not the rate behind the payouts.
 
 `/admin/payments` also returns these counts:
 

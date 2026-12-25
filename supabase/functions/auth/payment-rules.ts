@@ -37,16 +37,31 @@ export function resolvePending(paystack: PaymentOutcome | 'unknown' | 'unreachab
   return 'supersede'
 }
 
+type Sale = Pick<RefundState, 'status' | 'refunds_processed'> & { total: number | string }
+const toKobo = (naira: number | string) => Math.round((Number(naira) || 0) * 100)
+
+// What a completed order still brings in, after partial refunds, in naira. Refund
+// events that add up to the full amount end an order, so one that is completed
+// anyway was put back by an admin who found that the money was not returned.
+export function netTotal(order: Sale): number {
+  const total = toKobo(order.total), returned = toKobo(refundedAmount(order))
+  return (returned < total ? total - returned : total) / 100
+}
+
 // Gross is everything collected, including orders refunded later. Net subtracts
-// refunds from it once.
-export function revenueTotals(orders: { total: number | string; status: string }[]) {
+// full and partial refunds from it once.
+export function revenueTotals(orders: Sale[]) {
   let net = 0, refunds = 0, completed = 0, refunded = 0
   for (const order of orders) {
-    const total = Number(order.total) || 0
-    if (order.status === 'completed') { net += total; completed++ }
-    else if (order.status === 'refunded') { refunds += total; refunded++ }
+    const total = toKobo(order.total)
+    if (order.status === 'completed') {
+      const kept = toKobo(netTotal(order))
+      net += kept
+      refunds += total - kept
+      completed++
+    } else if (order.status === 'refunded') { refunds += total; refunded++ }
   }
-  return { gross: net + refunds, net, refunds, completed, refunded }
+  return { gross: (net + refunds) / 100, net: net / 100, refunds: refunds / 100, completed, refunded }
 }
 
 // First day of each of the last `count` months, oldest first.
@@ -55,7 +70,8 @@ export function lastMonths(now: Date, count: number): Date[] {
 }
 
 // What instructors earned on completed orders, at the share stored with each sale.
-// Rounds each item to kobo, as teaching_report does, so the two agree.
+// Rounds each item to kobo, as teaching_report does, so the two agree. Partial refunds
+// are not subtracted: nothing records which item, or whose share, they came from.
 export function instructorPayouts(orders: { status: string; order_items: { price: number | string; share_percent: number | null }[] }[]) {
   let kobo = 0
   for (const order of orders) {
@@ -130,6 +146,6 @@ export function needsAttention(order: RefundState, now = Date.now()): boolean {
 }
 
 // Money already returned by settled refunds, in naira.
-export function refundedAmount(order: RefundState): number {
+export function refundedAmount(order: Pick<RefundState, 'refunds_processed'>): number {
   return Object.values(order.refunds_processed ?? {}).reduce((sum, kobo) => sum + Number(kobo), 0) / 100
 }

@@ -12,6 +12,9 @@ import { generateAndEmailLink } from './email.ts'
 import { corsHeaders, errorResponse, failure, json, readBody, supabase } from './runtime.ts'
 
 const LAST_ADMIN = 'This is the last active admin. Make someone else an admin first.'
+const COURSE_AUTHORS = ['instructor', 'admin']
+
+const userOwnsCourses = () => json({ error: 'This user owns courses. Reassign their courses first.', code: 'USER_OWNS_COURSES' }, 409)
 
 /** An instructor-only write matched no row: say whether the account is missing or is not an instructor. */
 async function notAnInstructor(id: string): Promise<Response> {
@@ -161,6 +164,13 @@ export async function handleAdminUpdateUser(req: Request): Promise<Response> {
 
   if (Object.keys(patch).length === 0) return errorResponse(422, 'No fields to update.')
 
+  // Suspending an owner stays possible, as on the instructor route: an admin must be
+  // able to stop an abusive author at once.
+  if (patch.role !== undefined && COURSE_AUTHORS.includes(target.role) && !COURSE_AUTHORS.includes(patch.role as string)) {
+    const { data: owned } = await supabase.from('courses').select('id').eq('instructor_id', id).limit(1).throwOnError()
+    if (owned.length) return userOwnsCourses()
+  }
+
   const { error } = await supabase.from('profiles').update(patch).eq('id', id)
   if (error?.code === 'PT409') return errorResponse(409, LAST_ADMIN) // keep_an_active_admin trigger
   if (error) return failure(500, 'USER_UPDATE_FAILED', 'Failed to update user.', error)
@@ -184,7 +194,7 @@ export async function handleAdminDeleteUser(req: Request): Promise<Response> {
   const { error } = await supabase.from('profiles').delete().eq('id', id)
   if (error?.code === 'PT409') return errorResponse(409, LAST_ADMIN)
   if (ownsCourses(error)) {
-    return json({ error: 'This user owns courses. Reassign their courses first.', code: 'USER_OWNS_COURSES' }, 409)
+    return userOwnsCourses()
   }
   if (error) return failure(500, 'USER_DELETE_FAILED', 'Failed to delete user.', error)
 

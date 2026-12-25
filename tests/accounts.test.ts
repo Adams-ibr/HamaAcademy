@@ -29,6 +29,7 @@ await db.exec('set role service_role')
 type Row = Record<string, any>
 const rows = async (sql: string, params: unknown[] = []) => (await db.query<Row>(sql, params)).rows
 let brokenTable = ''
+const databaseErrors: string[] = [] // invalid text for a type, such as a malformed UUID
 let beforePatch: (() => Promise<unknown>) | undefined
 
 /** An or=(...) list, split the way PostgREST does: a quoted value is one token, and * means %. */
@@ -94,6 +95,7 @@ async function rest(req: Request, url: URL): Promise<Response> {
     return Response.json(found, { headers })
   } catch (e) {
     const { code, message, detail } = e as { code?: string; message: string; detail?: string }
+    if (code === '22P02') databaseErrors.push(message)
     return Response.json({ code, message, details: detail }, { status: 400 })
   }
 }
@@ -514,6 +516,34 @@ test('refunds and disputes that start at Paystack reach the order', async () => 
   }
 })
 
+test('a partial refund lowers net revenue everywhere, but not payouts', async () => {
+  const { id } = await paidCourse()
+  const order = await orderRow(await buy(await person('student'), id))
+  const read = async () => {
+    const [payments, reports, analytics] = await Promise.all(['payments', 'reports', 'analytics'].map(async p => (await call('GET', `/admin/${p}`, undefined, admin)).body))
+    return [payments.netRevenue, payments.monthly.at(-1).revenue, payments.byMethod.paystack.revenue, reports.revenue.net, analytics.revenue.net, analytics.revenue.monthly.at(-1).revenue,
+      -payments.refunds, -reports.revenue.refunds, -analytics.revenue.refunds,
+      payments.grossRevenue, reports.revenue.gross, analytics.revenue.gross, payments.instructorPayouts, reports.revenue.payouts]
+  }
+  const before = await read()
+  await webhook('refund.processed', refundData(order, { amount: 2000 }))
+  equal((await read()).map((n, i) => Math.round((n - before[i]) * 100) / 100), [...Array(9).fill(-20), ...Array(5).fill(0)], 'change')
+})
+
+test('a failed refund from before refund records is logged and left to an admin', async () => {
+  const { id } = await paidCourse(), learner = await person('student')
+  const order = await orderRow(await buy(learner, id))
+  await rows('delete from enrollments where order_id=$1', [order.id])
+  await rows("update orders set status='refunded' where id=$1", [order.id])
+  const failure = await webhook('refund.failed', refundData(order))
+  equal([failure.status, failure.lines.map(l => JSON.parse(l))], [200, [{ event: 'refund_failed_needs_review', orderId: order.id, userId: learner.id,
+    reference: order.payment_reference, refundReference: 'R1', accessRestored: false }]], 'logged')
+  const listed = (await call('GET', '/admin/orders', undefined, admin)).body.orders.find((o: Row) => o.id === order.id)
+  equal([listed.status, listed.refundStatus, listed.needsAttention, /not given back/.test(listed.refundFailedReason), await opens(learner, id)],
+    ['refunded', 'needs_attention', true, true, 403], 'flagged')
+  equal([(await call('POST', `/admin/orders/${order.id}/refund/resolve`, { outcome: 'failed', note: 'n' }, admin)).status, await opens(learner, id)], [200, 200], 'admin restores')
+})
+
 test('the webhook completes a superseded order and flags a double payment', async () => {
   for (const twice of [false, true]) {
     const { id } = await paidCourse(), learner = await person('student')
@@ -665,6 +695,7 @@ test('admins cannot lock themselves out, whatever the case of the id', async () 
       await rows('update profiles set is_active=true where id=$1', [admin.id])
       await rows('update user_sessions set is_revoked=false where user_id=$1', [admin.id])
     }
+    await rows('update courses set instructor_id=$1 where instructor_id=$2', [teacher.id, admin.id]) // course owners cannot be demoted
     equal((await call('PATCH', `/admin/users/${admin.id}`, { role: 'support' }, boss)).status, 200, 'one of two')
     equal((await call('DELETE', '/account', undefined, boss)).status, 409, 'last admin deletes own account')
   } finally {
@@ -780,6 +811,39 @@ test('an email change refused by the cooldown does not use the hourly allowance'
   equal([over.status, over.retry > 3500], [429, true], 'five sent, sixth refused')
 })
 
+test('a course owner cannot lose the author role, but can be suspended', async () => {
+  for (const from of ['instructor', 'admin']) {
+    const owner = await person(from), path = `/admin/users/${owner.id}`
+    const { id } = await newCourse(owner.token)
+    const before = await profile(owner.email)
+    for (const role of ['student', 'support']) {
+      const r = await call('PATCH', path, { role, name: 'X', is_active: false }, admin)
+      equal([r.status, r.body.code, await profile(owner.email)], [409, 'USER_OWNS_COURSES', before], `${from} to ${role}`)
+    }
+    equal((await call('PATCH', path, { role: from === 'admin' ? 'instructor' : 'admin' }, admin)).status, 200, 'still an author')
+    equal((await call('PATCH', path, { is_active: false }, admin)).body.user.isActive, false, 'suspended')
+    await call('PATCH', `/admin/courses/${id}`, { instructorId: teacher.id }, admin)
+    equal((await call('PATCH', path, { role: 'student' }, admin)).body.user.role, 'student', 'after reassignment')
+  }
+})
+
+test('course slugs keep the letters of a title in any script', async () => {
+  const mark = crypto.randomUUID().slice(0, 8)
+  const create = async (title: string, slug?: string) => (await call('POST', '/admin/courses', { title, slug, categoryId: category.id, instructorId: teacher.id }, admin)).body.course.slug
+  equal(await create(`Ẹ̀kọ́ Ìṣirò ${mark}`), `eko-isiro-${mark}`, 'Yoruba')
+  equal(await create(`Ɓera Ɗalibi ƙwarai ƴanci ${mark}`), `bera-dalibi-kwarai-yanci-${mark}`, 'Hausa')
+  equal(await create(`Plain Title: ${mark}!`), `plain-title-${mark}`, 'English, as before')
+  equal(await create('درس', `Own ${mark}`), `own-${mark}`, 'slug asked for')
+  for (const title of ['كوئس دا هوسا', 'درس 12', 'C++']) {
+    const slugs = [await create(title), await create(title)]
+    equal([slugs.every(s => /^course-[0-9a-f]{8}$/.test(s)), slugs[0] !== slugs[1]], [true, true], title)
+  }
+  const again = await create(`Plain Title: ${mark}!`)
+  equal([again.startsWith(`plain-title-${mark}-`)], [true], 'taken')
+  const { status: made, body } = await call('POST', '/me/courses', { title: 'درس', categoryId: category.id }, teacher)
+  equal([made, /^course-[0-9a-f]{8}$/.test(body.course.slug)], [201, true], 'instructor route')
+})
+
 test('course searches and slugs are taken literally', async () => {
   const mark = crypto.randomUUID().slice(0, 8)
   const titles = [`${mark} a,status.eq.draft`, `${mark} 50%`, `${mark} x)y "q"`, `${mark} plain`]
@@ -840,6 +904,36 @@ test('malformed ids are not found, and ids work in any case', async () => {
   equal((await call('PATCH', `/admin/users/${p.id.toUpperCase()}`, { name: 'A' }, admin)).body.user.name, 'A', 'user')
   equal((await call('PATCH', `/admin/instructors/${p.id.toUpperCase()}`, { name: 'B' }, admin)).body.instructor.name, 'B', 'instructor')
   equal((await call('GET', `/me/courses/${id.toUpperCase()}/full`, undefined, teacher)).body.course.id, id, 'course')
+})
+
+test('malformed ids never reach the database', async () => {
+  const learner = await person('student'), unknown = crypto.randomUUID()
+  const [note] = await rows("insert into announcements(author_id,title,body) values($1,'N','') returning id", [admin.id])
+  const statuses = async (id: string) => {
+    const routes: [string, string, unknown, { token: string }][] = [
+      ['PATCH', `/admin/categories/${id}`, { name: 'X' }, admin], ['DELETE', `/admin/categories/${id}`, undefined, admin],
+      ['GET', `/me/assessments/${id}`, undefined, learner], ['POST', `/me/assessments/${id}/attempt`, { answers: {} }, learner],
+      ['POST', `/admin/orders/${id}/refund`, {}, admin], ['POST', `/admin/orders/${id}/refund/resolve`, { outcome: 'failed', note: 'n' }, admin],
+      ['PATCH', `/me/enrollments/${id}`, {}, learner], ['POST', '/me/enrollments', { courseId: id }, learner], ['POST', '/checkout', { courseIds: [id] }, learner],
+      ['POST', '/admin/announcements', { title: 'A', courseId: id }, admin], ['GET', `/courses?slug=${id}`, undefined, learner], ['GET', `/verify-certificate/${id}`, undefined, learner]
+    ]
+    const found = []
+    for (const [method, path, body, who] of routes) found.push((await call(method, path, body, who)).status)
+    return found
+  }
+  const expected = [404, 404, 404, 404, 404, 404, 422, 409, 409, 422, 404, 404]
+  equal(await statuses(unknown), expected, 'unknown')
+  databaseErrors.length = 0
+  for (const bad of ['junk', `${unknown}x`]) {
+    equal(await statuses(bad), expected, bad)
+    equal((await call('DELETE', `/admin/announcements/${bad}`, undefined, admin)).status, 404, 'announcement')
+  }
+  equal((await call('PATCH', `/me/enrollments/${unknown}`, { currentLessonId: 'junk' }, learner)).status, 422, 'lesson')
+  equal(databaseErrors, [], 'nothing was sent')
+  for (const path of ['/me/lists', '/me/forum']) equal((await call('POST', path, { list: 'cart', add: true, action: 'discussion', courseId: 'junk', title: 'T', text: 'T' }, learner)).status, 422, path)
+  equal((await call('GET', '/me/messages?peer=junk', undefined, learner)).status, 422, 'peer')
+  equal((await call('DELETE', `/admin/announcements/${note.id}`, undefined, admin)).status, 200, 'deleted')
+  equal((await rows('select id from announcements where id=$1', [note.id])).length, 0, 'gone')
 })
 
 test('control characters are dropped from a search', async () => {

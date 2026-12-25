@@ -4,8 +4,8 @@ import { readdir } from 'node:fs/promises'
 import { EARLIER, LATER, openDatabase } from './database.mjs'
 import { authorCourseStatus } from '../supabase/functions/auth/rules.ts'
 
-const UPSTREAM = EARLIER.filter(file => !/\/2026122[56]/.test(file))
-const NEW = [...EARLIER, ...LATER].filter(file => /\/2026122[56]/.test(file))
+const UPSTREAM = EARLIER.filter(file => !/\/2026122[5-7]/.test(file))
+const NEW = [...EARLIER, ...LATER].filter(file => /\/2026122[5-7]/.test(file))
 const empty = { sections: [], objectives: [], requirements: [], faqs: [], assessments: [] }
 const curriculum = (titles, exams = 0) => ({
   ...empty,

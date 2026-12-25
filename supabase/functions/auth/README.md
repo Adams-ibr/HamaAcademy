@@ -37,9 +37,9 @@ clear this cache. Authenticated requests always bypass it.
 For a new project, run `schema.sql` once before applying migrations. Existing
 projects should apply only outstanding migrations. Apply migrations first, then
 deploy the function straight away, then the web app. For `202612250001` to
-`202612260002` follow [docs/DEPLOY.md](../../../docs/DEPLOY.md): one of them is
+`202612270001` follow [docs/DEPLOY.md](../../../docs/DEPLOY.md): one of them is
 optional and overwrites stored counts, and re-running `202612250002` requires
-re-running `202612260001`.
+re-running `202612260001` and then `202612270001`.
 
 The `course-media` bucket is private. Uploaded lesson files are signed for one
 hour when an enrolled learner, the course's author or an admin loads the course.

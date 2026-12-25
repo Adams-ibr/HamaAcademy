@@ -96,6 +96,7 @@ export function AdminOrders() {
     refundOverdue?: boolean
     refundAccessRestored?: boolean
     refundAlert?: string
+    refundFailedReason?: string
     refundedAmount?: number
     items: { courseId: string; title: string; price: number }[]
   }[] | null>(null)
@@ -129,6 +130,7 @@ export function AdminOrders() {
     const note = window.prompt(t('admin2.resolvePrompt', { action: label }))?.trim()
     const token = getStoredToken()
     if (!note || !token) return
+    if (outcome !== 'dismissed' && !window.confirm(`${label}\n\n${note}`)) return
     try {
       await apiFetch(`/api/auth/admin/orders/${id}/refund/resolve`, { method: 'POST', token, body: { outcome, note } })
       toast(t('admin2.resolveSaved'), id, 'info')
@@ -179,6 +181,7 @@ export function AdminOrders() {
                     {o.refundStatus === 'failed' && <div className="mt-1.5"><Badge color="danger">{t(o.refundAccessRestored ? 'admin2.refundFailedRestored' : 'admin2.refundFailed')}</Badge></div>}
                     {!!o.refundedAmount && o.status === 'completed' && <p className="mt-1 text-xs text-muted">{t('admin2.partlyRefunded', { amount: formatAmount(o.refundedAmount) })}</p>}
                     {o.needsAttention && !o.refundOverdue && (o.refundStatus !== 'failed' || o.refundAlert) && <div className="mt-1.5"><Badge color="danger">{t('admin2.checkPaystack')}</Badge></div>}
+                    {o.refundStatus === 'needs_attention' && o.refundFailedReason && <p className="mt-1 text-xs text-muted">{o.refundFailedReason}</p>}
                   </td>
                   <td className="px-5 py-3 text-right">
                     {o.status === 'completed' ? (
@@ -186,14 +189,14 @@ export function AdminOrders() {
                     ) : (
                       <span className="text-xs text-muted">—</span>
                     )}
-                    {o.needsAttention && (['pending', 'needs_attention'].includes(o.refundStatus ?? '') || o.refundAlert ? (
+                    {['pending', 'needs_attention'].includes(o.refundStatus ?? '') || (o.needsAttention && o.refundAlert) ? (
                       <>
                         <button onClick={() => resolve(o.id, 'processed', t('admin2.markRefunded'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefunded')}</button>
                         <button onClick={() => resolve(o.id, 'failed', t('admin2.markRefundFailed'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefundFailed')}</button>
                       </>
-                    ) : (
+                    ) : o.needsAttention && (
                       <button onClick={() => resolve(o.id, 'dismissed', t('admin2.dismissFlag'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.dismissFlag')}</button>
-                    ))}
+                    )}
                   </td>
                 </tr>
               ))}

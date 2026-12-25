@@ -99,8 +99,19 @@ export function mapCourse(c: CourseRow) {
   }
 }
 
+const HOOKED: Record<string, string> = { 'ɓ': 'b', 'ɗ': 'd', 'ƙ': 'k', 'ƴ': 'y' } // Hausa; these do not decompose.
+
 export function slugify(value: string): string {
-  return (value ?? '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return (value ?? '').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[ɓɗƙƴ]/g, (c) => HOOKED[c])
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+}
+
+/** The slug asked for, or one from the title; a title in another script, such as Ajami, gets a random one. */
+export function courseSlug(requested: unknown, title: string): string {
+  const slug = typeof requested === 'string' ? slugify(requested) : ''
+  if (slug) return slug
+  const fromTitle = slugify(title)
+  return fromTitle.length > 1 && /[a-z]/.test(fromTitle) ? fromTitle : `course-${crypto.randomUUID().slice(0, 8)}`
 }
 
 export interface EnrollmentRow {
@@ -196,8 +207,7 @@ export async function handleAdminCreateCourse(req: Request): Promise<Response> {
   const status = (body.status as string) ?? 'draft'
   if (!COURSE_STATUSES.includes(status)) return errorResponse(422, 'Invalid course status.')
 
-  const baseSlug = slugify(body.slug as string) || slugify(title)
-  if (!baseSlug) return errorResponse(422, 'A valid slug is required.')
+  const baseSlug = courseSlug(body.slug, title)
   let slug = baseSlug
   const { count } = await supabase.from('courses').select('id', { count: 'exact', head: true }).eq('slug', slug)
   if ((count ?? 0) > 0) slug = `${baseSlug}-${Date.now().toString(36)}`
@@ -521,7 +531,8 @@ export async function handleListCourses(req: Request): Promise<Response> {
       if (byIlikeSlug) {
         courseData = byIlikeSlug as CourseRow
       } else {
-        const { data: byId } = await supabase.from('courses').select('*').eq('id', cleanSlug).maybeSingle()
+        const id = uuid(cleanSlug)
+        const { data: byId } = id ? await supabase.from('courses').select('*').eq('id', id).maybeSingle() : { data: null }
         if (byId) courseData = byId as CourseRow
       }
     }
@@ -697,8 +708,7 @@ export async function handleInstructorCreateCourse(req: Request): Promise<Respon
   const status = (body.status as string) ?? 'draft'
   if (!COURSE_STATUSES.includes(status)) return errorResponse(422, 'Invalid course status.')
 
-  const baseSlug = slugify(body.slug as string) || slugify(title)
-  if (!baseSlug) return errorResponse(422, 'A valid slug is required.')
+  const baseSlug = courseSlug(body.slug, title)
   let slug = baseSlug
   const { count } = await supabase.from('courses').select('id', { count: 'exact', head: true }).eq('slug', slug)
   if ((count ?? 0) > 0) slug = `${baseSlug}-${Date.now().toString(36)}`

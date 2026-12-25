@@ -12,13 +12,16 @@ import {
 import { matchesPayment, type Charge } from './rules.ts'
 import {
   alreadyRefunded, disputeEvent, instructorPayouts, lastMonths, needsAttention, paymentOutcome, refundEvent, refundOverdue,
-  refundedAmount, resolvePending, revenueTotals, unknownTransaction, unreadableEvent, type PaystackEvent, type RefundState
+  netTotal, refundedAmount, resolvePending, revenueTotals, unknownTransaction, unreadableEvent, type PaystackEvent, type RefundState
 } from './payment-rules.ts'
 import { selectAll } from './paging.ts'
 import { loadEnrollmentCourses } from './enrollments.ts'
 import { mapEnrollment } from './courses.ts'
 import { requireAdmin, requireUser } from './identity.ts'
 import { loadSettings } from './settings.ts'
+import { pathId, uuid } from './users.ts'
+
+const CANNOT_CHECK_OUT = 'Could not start checkout. Check enrollment, course availability and payment configuration.'
 
 // ---------------------------------------------------------------------------
 // Paystack helpers
@@ -189,6 +192,7 @@ export async function handleCheckout(req: Request) {
   if (!Array.isArray(courseIds) || !courseIds.length || !courseIds.every(id => typeof id === 'string')) {
     return errorResponse(422, 'Select at least one course.')
   }
+  if (!courseIds.every(uuid)) return errorResponse(409, CANNOT_CHECK_OUT) // As for an unknown course.
   const reference = paystackReference()
   const start = () => supabase.rpc('start_order', {
     p_user: guard.profile.id, p_courses: courseIds, p_reference: PAYSTACK_SECRET_KEY ? reference : null
@@ -202,7 +206,7 @@ export async function handleCheckout(req: Request) {
     ;({ data: order, error } = await start())
   }
   if (error?.code === 'PT409') return paymentError(409, 'payment_in_progress', 'You have several unfinished payments for these courses. Try again.')
-  if (error || !order) return errorResponse(409, 'Could not start checkout. Check enrollment, course availability and payment configuration.')
+  if (error || !order) return errorResponse(409, CANNOT_CHECK_OUT)
   if (order.status === 'completed') return completedOrder(order.id, guard.profile.id)
   const init = await paystackInitialize(guard.profile.email, Number(order.total) * 100, reference,
     `${corsOrigin(req)}/${mobile === true ? 'mobile-checkout' : 'checkout'}`, { user_id: guard.profile.id, course_ids: courseIds })
@@ -375,9 +379,8 @@ export async function handleAdminRefundOrder(req: Request): Promise<Response> {
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const orderId = url.pathname.split('/').filter(Boolean).at(-2) ?? ''
-  if (!orderId) return errorResponse(422, 'Order id is required.')
+  const orderId = pathId(req, -2)
+  if (!orderId) return errorResponse(404, 'Order not found.')
 
   const { data: order, error: loadError } = await supabase
     .from('orders')
@@ -443,7 +446,8 @@ export async function handleAdminResolveRefund(req: Request): Promise<Response> 
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const orderId = new URL(req.url).pathname.split('/').filter(Boolean).at(-3) ?? ''
+  const orderId = pathId(req, -3)
+  if (!orderId) return errorResponse(404, 'Order not found.')
   const { outcome, note } = await readBody(req)
   if (outcome !== 'processed' && outcome !== 'failed' && outcome !== 'dismissed') {
     return errorResponse(422, 'Outcome must be processed, failed or dismissed.')
@@ -453,7 +457,7 @@ export async function handleAdminResolveRefund(req: Request): Promise<Response> 
     p_order: orderId, p_actor: guard.profile.id, p_outcome: outcome, p_note: note
   })
   if (error?.code === 'PT409') return errorResponse(409, error.message)
-  if (error?.code === 'P0002' || error?.code === '22P02') return errorResponse(404, 'Order not found.')
+  if (error?.code === 'P0002') return errorResponse(404, 'Order not found.')
   if (error) return failure(500, 'REFUND_RESOLVE_FAILED', 'Could not record this decision.', error)
   const { data: order } = await supabase.from('orders').select('*').eq('id', orderId).single().throwOnError()
   return json({ order: { id: order.id, status: order.status, refundStatus: refundStatus ?? undefined,
@@ -477,7 +481,7 @@ export async function handleAdminPayments(req: Request): Promise<Response> {
     duplicate_course_ids: string[]
     order_items: { price: number; share_percent: number | null }[]
   } & RefundState>('orders', 'id, total, status, payment_method, created_at, duplicate_course_ids, refund_status, refund_status_at, ' +
-    'refund_alert, disputes, attention_resolved_at, order_items(price, share_percent)')
+    'refund_alert, refunds_processed, disputes, attention_resolved_at, order_items(price, share_percent)')
   if (error) return errorResponse(500, 'Failed to load payment data: ' + error.message)
   orders.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 
@@ -487,8 +491,8 @@ export async function handleAdminPayments(req: Request): Promise<Response> {
   const monthly = months.map((d) => ({ m: d.toLocaleString('en-US', { month: 'short' }), revenue: 0 }))
 
   for (const o of orders) {
-    const total = Number(o.total) || 0
     if (o.status === 'completed') {
+      const total = netTotal(o)
       const method = o.payment_method || 'other'
       byMethod[method] = byMethod[method] ?? { count: 0, revenue: 0 }
       byMethod[method].count++

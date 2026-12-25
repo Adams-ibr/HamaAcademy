@@ -392,8 +392,36 @@ test('orders refunded before the migration keep their state', async t => {
   const after = await one('select * from orders where id=$1', [order.id])
   assert.deepEqual({ ...after, ...before }, after)
   assert.deepEqual([after.status, after.refund_status, after.refund_failures], ['refunded', null, 0])
-  // Still in flight when the migration ran, and failed later.
+  // Still in flight when the migration ran, and failed later: an admin decides, because the progress is gone.
   await db.exec('set role service_role')
-  assert.equal((await one("select apply_refund_event('old','failed',10000,'F') as r")).r.outcome, 'restored')
-  assert.deepEqual((await all('select order_id,progress from enrollments where user_id=$1', [user])), [{ order_id: order.id, progress: 0 }])
+  const event = async (status, reference) => (await one("select apply_refund_event('old',$1,10000,$2) as r", [status, reference])).r.outcome
+  const load = () => one('select * from orders where id=$1', [order.id])
+  assert.equal(await event('pending', null), 'pending') // Must not make it look like a refund with records.
+  assert.equal(await event('failed', 'F'), 'failed_needs_review')
+  const flagged = await load()
+  assert.deepEqual([flagged.status, flagged.refund_status, flagged.refund_restored, needsAttention(flagged)], ['refunded', 'needs_attention', false, true])
+  assert.match(flagged.refund_failed_reason, /not given back automatically/)
+  for (const [status, reference] of [['failed', 'F'], ['pending', null], ['needs-attention', null]]) assert.equal(await event(status, reference), 'ignored', status)
+  assert.deepEqual(await all('select id from enrollments where user_id=$1', [user]), [])
+  await one("select resolve_refund($1,$2,'failed','seen in Paystack')", [order.id, user])
+  assert.deepEqual(await all('select order_id,progress from enrollments where user_id=$1', [user]), [{ order_id: order.id, progress: 0 }])
+  assert.deepEqual([(await load()).status, needsAttention(await load())], ['completed', false])
+  // From here on it has records like any other order.
+  await one("select request_refund($1,2,'id')", [order.id])
+  assert.equal(await event('failed', 'G'), 'restored')
+})
+
+test('access left behind by an early refund belongs to the order once it is restored', async t => {
+  const { db, all, one, profile, course } = await openDatabase(t)
+  const user = await profile(), order = await one("select * from start_order($1,array[$2::uuid],'old')", [user, await course()])
+  await one("select fulfill_order($1,'old',10000)", [order.id])
+  // As 202612250002 leaves an order refunded before it: access stays, without an order.
+  await one('update enrollments set order_id=null,progress=40 where user_id=$1', [user])
+  await one("update orders set status='refunded' where id=$1", [order.id])
+  await db.exec('set role service_role')
+  await one("select resolve_refund($1,$2,'failed','seen in Paystack')", [order.id, user])
+  assert.deepEqual(await all('select order_id from enrollments where user_id=$1', [user]), [{ order_id: order.id }])
+  assert.deepEqual((await one('select duplicate_course_ids as d from orders where id=$1', [order.id])).d, [])
+  await one("select request_refund($1,1,'id')", [order.id])
+  assert.deepEqual(await all('select id from enrollments where user_id=$1', [user]), [])
 })

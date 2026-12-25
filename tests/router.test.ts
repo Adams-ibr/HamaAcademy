@@ -80,6 +80,7 @@ async function withBackend(state: {
     console.error = realError
   }
 }
+const ID = '00000000-0000-4000-8000-000000000001'
 const sampleOrder = (over: Row = {}): Row => ({
   id: 'a', user_id: 'user', total: 100, status: 'pending', payment_method: 'paystack', payment_reference: 'ref', order_items: [],
   authorization_url: null, duplicate_course_ids: [], created_at: '2026-01-01T00:00:00Z', ...over
@@ -110,7 +111,7 @@ Deno.test('an old pending order is never replaced without an answer from Paystac
       paystack: (path) => path.endsWith('/initialize')
         ? [200, { status: true, data: { authorization_url: 'https://checkout.paystack.com/x' } }] : answer
     }, async (call) => {
-      const result = await call('POST', '/checkout', { courseIds: ['c'] })
+      const result = await call('POST', '/checkout', { courseIds: [ID] })
       equal([result.status, orders[0].status, created], [status, orderStatus, status === 201 ? 1 : 0], JSON.stringify(answer))
       if (status === 409) equal(result.body.code, 'payment_in_progress', 'code')
     })
@@ -143,16 +144,16 @@ Deno.test('a refund accepted by Paystack is finished by a retry', async () => {
   ] as const) {
     let refunds = 0, revoked = 0, broken = true
     await withBackend({
-      orders: [sampleOrder({ status: 'completed' })],
+      orders: [sampleOrder({ id: ID, status: 'completed' })],
       paystack: (path) => path.endsWith('/refund')
         ? refunds++ ? [400, { status: false, message }] : [200, { status: true }]
         : [200, { status: true, data: { status: chargeStatus } }],
       rpc: () => broken ? [500, { message: 'database down' }] : (revoked++, [200, null])
     }, async (call, logs) => {
-      equal((await call('POST', '/admin/orders/a/refund')).status, 500, 'first attempt')
+      equal((await call('POST', `/admin/orders/${ID}/refund`)).status, 500, 'first attempt')
       if (!logs[0]?.includes('refunded at Paystack but not here')) throw new Error('failure not logged')
       broken = false
-      equal([(await call('POST', '/admin/orders/a/refund')).status, revoked], [retry, retry === 200 ? 1 : 0], message)
+      equal([(await call('POST', `/admin/orders/${ID}/refund`)).status, revoked], [retry, retry === 200 ? 1 : 0], message)
     })
   }
 })

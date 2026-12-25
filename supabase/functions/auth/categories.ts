@@ -1,6 +1,7 @@
 import { requireAdmin } from './identity.ts'
 import { corsHeaders, errorResponse, json, readBody, supabase } from './runtime.ts'
 import { slugify } from './courses.ts'
+import { pathId } from './users.ts'
 
 interface CategoryRow {
   id: string
@@ -71,9 +72,8 @@ export async function handleAdminUpdateCategory(req: Request): Promise<Response>
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').pop() ?? ''
-  if (!id) return errorResponse(422, 'Category id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'Category not found.')
 
   const { data: existing } = await supabase.from('categories').select('id').eq('id', id).single()
   if (!existing) return errorResponse(404, 'Category not found.')
@@ -112,9 +112,8 @@ export async function handleAdminDeleteCategory(req: Request): Promise<Response>
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').pop() ?? ''
-  if (!id) return errorResponse(422, 'Category id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'Category not found.')
 
   const { data: existing } = await supabase.from('categories').select('id').eq('id', id).single()
   if (!existing) return errorResponse(404, 'Category not found.')
