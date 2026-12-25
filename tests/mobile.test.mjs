@@ -69,14 +69,29 @@ test('mobile video links play in the app only over https', () => {
 })
 
 test('mobile covers decode the course editor placeholder and reject what cannot be drawn', () => {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><text>Hama</text></svg>'
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><text x="320">Baƙi ɗa ’yan</text></svg>'
   const boxed = svg.replace('<svg', '<svg viewBox="0 0 640 360"')
   assert.deepEqual(coverSource(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`), { kind: 'svg', xml: boxed })
-  assert.deepEqual(coverSource(`data:image/svg+xml;base64,${btoa(svg)}`), { kind: 'svg', xml: boxed })
+  assert.deepEqual(coverSource(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`), { kind: 'svg', xml: boxed })
   assert.equal(coverSource('https://example.test/a.jpg').kind, 'image')
   for (const bad of [undefined, null, '', 'http://example.test/a.jpg', 'data:image/svg+xml;utf8,%E0%A4%A', 'data:text/html,<b>x']) {
     assert.equal(coverSource(bad).kind, 'none')
   }
+})
+
+test('mobile covers draw only the shapes the course editor writes', () => {
+  const cover = xml => coverSource(`data:image/svg+xml,${encodeURIComponent(xml)}`).kind
+  const box = (inside, attributes = 'width="640" height="360"') => `<svg xmlns="http://www.w3.org/2000/svg" ${attributes}>${inside}</svg>`
+  // CourseStudio.tsx placeholderThumb, and the sample covers in src/lib/data.ts.
+  assert.equal(cover(box('<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e3a8a"/><stop offset="100%" stop-color="#7c3aed"/></linearGradient></defs><rect width="640" height="360" fill="url(#g)"/><text x="320" y="190" font-family="system-ui" font-size="28" fill="#ffffff" text-anchor="middle" opacity="0.85">HamaAcademy</text>')), 'svg')
+  assert.equal(cover(box('<rect width="640" height="360" fill="#123564"/><text x="320" y="185" font-family="system-ui" font-size="26" fill="#ffffff" text-anchor="middle" opacity="0.9">Python & Data</text>')), 'svg')
+  // A path like the first one closed the Android app.
+  for (const bad of ["<svg width='10' height='5'><path d='foo'/></svg>", box('<image href="https://evil.test/a.png"/>'), box('<use href="#g"/>'),
+    box('<rect width="foo" height="5"/>'), box('<rect width="-1" height="5"/>'), box('<rect width="10" height="5" transform="foo"/>'),
+    box('<rect width="10" height="5" fill="url(https://evil.test)"/>'), box('<rect width="10" height="5" onclick="x()"/>'), box('<text>a</tspan>'),
+    box('<rect width="10" height="5">'), box('', 'viewBox="0 0 0 0"'), box('loose text'), box('<svg/>'), box('') + box(''), box('').slice(0, -1), 'x' + box(''),
+    '<!DOCTYPE svg [<!ENTITY a "b">]>' + box(''), box('<text>' + 'a'.repeat(20000) + '</text>'), box('<rect width="1" height="1"/>'.repeat(100)),
+    '<rect width="1" height="1"/>', '<svg', '']) assert.equal(cover(bad), 'none', bad.slice(0, 120))
 })
 
 test('mobile lesson text keeps code and decodes entities', () => {

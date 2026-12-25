@@ -11,15 +11,62 @@ function withViewBox(xml: string) {
   return width && height ? xml.replace(root, root.replace(/^<svg/i, `<svg viewBox="0 0 ${width} ${height}"`)) : xml
 }
 
+const size = /^[1-9]\d{0,4}(?:\.\d{1,4})?%?$/
+const place = /^-?\d{1,5}(?:\.\d{1,4})?%?$/
+const share = /^(?:0|1|0?\.\d{1,4})$/
+const colour = /^(?:#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})|white|black|none|url\(#[\w-]{1,40}\))$/i
+const lettering = { x: place, y: place, dx: place, dy: place, fill: colour, opacity: share, 'fill-opacity': share, 'font-size': size,
+  'font-family': /^[\w ,'-]{1,80}$/, 'font-weight': /^(?:normal|bold|[1-9]00)$/, 'text-anchor': /^(?:start|middle|end)$/ }
+/** All that the course editor draws with. The native renderer closes the app on a value it cannot read. */
+const drawn: Record<string, Record<string, RegExp>> = {
+  svg: { xmlns: /^http:\/\/www\.w3\.org\/2000\/svg$/, width: /^[1-9]\d{0,4}$/, height: /^[1-9]\d{0,4}$/, viewBox: /^-?\d{1,5} -?\d{1,5} [1-9]\d{0,4} [1-9]\d{0,4}$/ },
+  defs: {},
+  linearGradient: { id: /^[\w-]{1,40}$/, x1: place, y1: place, x2: place, y2: place },
+  stop: { offset: place, 'stop-color': /^#(?:[\da-f]{3}|[\da-f]{6})$/i, 'stop-opacity': share },
+  rect: { x: place, y: place, width: size, height: size, rx: size, ry: size, fill: colour, opacity: share, 'fill-opacity': share },
+  text: lettering, tspan: lettering
+}
+const largestCover = 20000
+
+/** Covers come from instructors, so only the shapes above are drawn, and only when every value is a known one. */
+function isDrawable(xml: string) {
+  if (xml.length > largestCover) return false
+  const open: string[] = []
+  let count = 0, at = 0
+  for (const match of xml.trim().matchAll(/<(\/?)([a-z]+)((?:\s+[\w:-]+\s*=\s*(?:"[^"<>]*"|'[^'<>]*'))*)\s*(\/?)>|[^<>]+/gi)) {
+    if (match.index !== at) return false
+    at += match[0].length
+    const [whole, closing, name, attributes, empty] = match
+    if (!name) {
+      if (whole.trim() && !/^(?:text|tspan)$/.test(open[open.length - 1] ?? '')) return false
+      continue
+    }
+    if (closing) {
+      if (attributes || empty || open.pop() !== name) return false
+      continue
+    }
+    if (!Object.hasOwn(drawn, name) || ++count > 60 || (name === 'svg') !== (count === 1) || (count > 1 && !open.length)) return false
+    for (const [, key, double, single] of attributes.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+      if (!Object.hasOwn(drawn[name], key) || !drawn[name][key].test(double ?? single)) return false
+    }
+    if (!empty) open.push(name)
+  }
+  return count > 0 && !open.length && at === xml.trim().length
+}
+
+/** atob gives bytes, and Hausa letters take two of them. */
+const base64Text = (value: string) =>
+  decodeURIComponent(atob(value).replace(/[\s\S]/g, byte => `%${byte.charCodeAt(0).toString(16).padStart(2, '0')}`))
+
 export function coverSource(thumbnail?: string | null): Cover {
   const value = thumbnail?.trim() ?? ''
   if (/^https:\/\//i.test(value) || /^data:image\/(?:png|jpe?g|webp|gif)[;,]/i.test(value)) return { kind: 'image', uri: value }
   const svg = /^data:image\/svg\+xml((?:;[^,]*)?),/i.exec(value)
-  if (!svg) return { kind: 'none' }
+  if (!svg || value.length > largestCover * 6) return { kind: 'none' }
   try {
     const payload = value.slice(svg[0].length)
-    const xml = /;base64/i.test(svg[1]) ? atob(payload) : decodeURIComponent(payload)
-    return /<svg\b/i.test(xml) ? { kind: 'svg', xml: withViewBox(xml) } : { kind: 'none' }
+    const xml = /;base64/i.test(svg[1]) ? base64Text(payload) : decodeURIComponent(payload)
+    return isDrawable(xml) ? { kind: 'svg', xml: withViewBox(xml.trim()) } : { kind: 'none' }
   } catch { return { kind: 'none' } }
 }
 
