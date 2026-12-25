@@ -65,6 +65,8 @@ type Props = { api: Client; go: Go; id: string; force: boolean }
 export function Contents({ api, go, id, force }: Props) {
   const study = useStudy(api, id, force)
   const { course, enrollment, done } = study
+  const active = useContext(Active)
+  useEffect(() => { if (active) void study.session.renew() }, [active, study.session])
   const quizzes = useResource<{ assessments: { id: string; courseId: string; title: string; passed: boolean }[] }>(api, 'me/assessments')
   if (!course) return <><Status resource={study.status} />
     {!!study.error && <Button secondary label="View course details" onPress={() => go({ name: 'Course', id })} />}</>

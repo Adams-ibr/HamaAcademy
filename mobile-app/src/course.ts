@@ -73,6 +73,18 @@ export class StudySession {
     }
   }
 
+  /** Passing an assessment changes the enrollment on the server without going through here. */
+  renew = async () => {
+    if (!this.state.course || this.loading || this.saving) return
+    const before = this.state.enrollment
+    try {
+      const { enrollments } = await this.api<{ enrollments: Enrollment[] }>('me/enrollments')
+      const enrollment = enrollments.find(e => e.courseId === this.id)
+      // An answer that a save has overtaken is older than what is shown.
+      if (enrollment && !this.saving && this.state.enrollment === before) this.set({ enrollment })
+    } catch { /* What is on screen stays. */ }
+  }
+
   open = (lesson: string) => {
     if (this.place === lesson || (!this.place && this.state.enrollment?.currentLessonId === lesson)) return
     this.place = lesson
