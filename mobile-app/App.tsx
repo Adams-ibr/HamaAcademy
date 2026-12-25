@@ -8,7 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { client, RequestError, type Session, type User } from './src/api'
 import { canGoBack, navigate, start, tabs, tools, top, type Go, type NavAction, type Route } from './src/navigation'
 import { Active, Button, Empty, Frame, green, type Guard, LeaveGuard, s } from './src/ui'
-import { Catalogue, CourseDetail, Saved, Purchases } from './src/Catalogue'
+import { Catalogue, CourseDetail, PendingPayment, Saved, Purchases } from './src/Catalogue'
 import { Checkout } from './src/Checkout'
 import { Contents, LessonScreen } from './src/Lesson'
 import { Login } from './src/Login'
@@ -135,6 +135,7 @@ function Academy() {
       {to.name === 'Home' && <>
         <Text accessibilityRole="header" style={s.hero}>{user ? `Welcome, ${user.name.split(' ')[0]}` : 'Your learning, on the go.'}</Text>
         {(user || !account) && <Button label={user ? 'Continue learning' : 'Sign in or create account'} onPress={() => go(user ? 'Learning' : 'Sign in')} />}
+        {user && <PendingPayment userId={user.id} go={go} />}
         {user && <View style={s.row}>{(['Assignments', 'Messages', 'Cart'] as const).map(label =>
           <Button key={label} secondary label={label} onPress={() => go(label)} />)}</View>}
       </>}

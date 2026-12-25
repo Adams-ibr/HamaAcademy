@@ -283,12 +283,28 @@ test('mobile payment counts only a completed order as paid, on old and new serve
   assert.deepEqual(refuse(409, { code: 'payment_abandoned', authorizationUrl: url }), { kind: 'unpaid', url })
   assert.equal(refuse(409, { code: 'payment_abandoned', authorizationUrl: 'https://evil.test' }).url, undefined)
   for (const code of ['payment_failed', 'payment_reversed', 'order_refunded']) assert.equal(refuse(409, { code }).kind, 'failed', code)
-  assert.equal(refuse(400, { code: 'payment_mismatch' }).kind, 'pending')
+  // Checking again never settles a mismatch, so the student needs a way out of it.
+  assert.deepEqual(refuse(400, { code: 'payment_mismatch' }), { kind: 'mismatch' })
   assert.equal(refuse(503, { code: 'payment_not_finalized' }).kind, 'pending')
-  // Today's server: any unsuccessful payment is a bare 400, and the reference is kept.
-  assert.equal(refuse(400).kind, 'unpaid')
+  // Today's server: any unsuccessful payment is a bare 400, also a transfer that is still on its way.
+  assert.deepEqual(refuse(400), { kind: 'unsure', message: 'Server message' })
   // These say nothing about the payment, so nothing is cleared.
   for (const status of [0, 401, 404, 409, 500, 502, 503]) assert.deepEqual(refuse(status), { kind: 'unknown', message: 'Server message' })
+})
+
+test('mobile payment return waits for a quiet check instead of being lost', async () => {
+  const turn = inTurn(), log = []
+  let release
+  const slow = turn(() => new Promise(resolve => { release = () => { log.push('quiet'); resolve('quiet') } }), true)
+  assert.equal(await turn(async () => 'dropped', true), undefined)
+  const returned = turn(async () => { log.push('return'); return 'return' })
+  assert.equal(await turn(async () => 'third'), undefined)
+  assert.deepEqual(log, [])
+  release()
+  assert.deepEqual([await slow, await returned], ['quiet', 'return'])
+  assert.deepEqual(log, ['quiet', 'return'])
+  await assert.rejects(turn(async () => { throw new Error('No') }), /No/)
+  assert.equal(await turn(async () => 'next', true), 'next')
 })
 
 test('mobile explains rate limits in minutes', async t => {

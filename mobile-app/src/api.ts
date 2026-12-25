@@ -91,6 +91,10 @@ export type Payment =
   | { kind: 'pending'; message: string; reference?: string; url?: string }
   /** No payment arrived. The reference is kept, because a slow one still can. */
   | { kind: 'unpaid'; url?: string }
+  /** An older server says only that it is not paid. It may still be on its way, so nothing here may lead to a second payment. */
+  | { kind: 'unsure'; message: string }
+  /** The server will never accept this payment. Only support can settle it. */
+  | { kind: 'mismatch' }
   /** Settled without a purchase, so the reference can go. */
   | { kind: 'failed'; message: string }
   /** The server has not said anything about the payment. */
@@ -123,7 +127,28 @@ export function paymentRefusal(error: unknown): Payment {
   if (code === 'payment_in_progress') return { kind: 'pending', reference: text(details.reference), url, message: 'You already started a payment for this order.' }
   if (code === 'payment_pending') return { kind: 'pending', reference: text(details.reference), message: 'Your payment is not confirmed yet.' }
   if (code === 'payment_not_finalized') return { kind: 'pending', message: 'Your payment is still being added to your account.' }
-  if (code === 'payment_mismatch') return { kind: 'pending', message: 'The payment does not match this order. Contact support if money left your account.' }
-  if (code === 'payment_abandoned' || (status === 400 && !code)) return { kind: 'unpaid', url }
+  if (code === 'payment_mismatch') return { kind: 'mismatch' }
+  if (code === 'payment_abandoned') return { kind: 'unpaid', url }
+  if (status === 400 && !code) return { kind: 'unsure', message }
   return { kind: 'unknown', message }
+}
+
+/**
+ * Runs one job at a time. A job that arrives meanwhile waits for its turn, and one more like it is dropped.
+ * An optional job is dropped at once.
+ */
+export function inTurn() {
+  let running: Promise<unknown> | undefined
+  let waiting = false
+  return async <T>(job: () => Promise<T>, optional = false): Promise<T | undefined> => {
+    while (running) {
+      if (optional || waiting) return
+      waiting = true
+      await running
+      waiting = false
+    }
+    const current = job()
+    running = current.catch(() => {})
+    try { return await current } finally { running = undefined }
+  }
 }

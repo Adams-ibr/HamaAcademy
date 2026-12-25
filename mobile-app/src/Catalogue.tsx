@@ -113,19 +113,29 @@ export function CourseLine({ course, note, onPress }: { course: Partial<Course>;
   </Pressable>
 }
 
+function usePendingPayment(userId: string) {
+  const active = useContext(Active)
+  const [pending, setPending] = useState(false)
+  useEffect(() => {
+    if (active) AsyncStorage.getItem(paymentKey(userId)).then(reference => setPending(!!reference)).catch(() => {})
+  }, [active, userId])
+  return pending
+}
+
+export function PendingPayment({ userId, go, ids = [] }: { userId: string; go: Go; ids?: string[] }) {
+  if (!usePendingPayment(userId)) return null
+  return <Empty title="A payment is waiting" text="You left a payment before it was confirmed. Check it before you pay again.">
+    <Button label="Check payment" onPress={() => go({ name: 'Checkout', ids })} /></Empty>
+}
+
 export function Saved({ api, go, cart, userId }: Navigation & { cart: boolean; userId: string }) {
   const lists = useResource<Lists>(api, 'me/lists')
   const list = cart ? 'cart' : 'wishlist'
   const rows = lists.data?.[list] ?? []
-  const active = useContext(Active)
-  const [pending, setPending] = useState(false)
-  useEffect(() => {
-    if (cart && active) AsyncStorage.getItem(paymentKey(userId)).then(reference => setPending(!!reference)).catch(() => {})
-  }, [cart, active, userId])
+  const pending = usePendingPayment(userId)
   return <>
     <Text accessibilityRole="header" style={s.hero}>{cart ? 'Cart' : 'Wishlist'}</Text>
-    {pending && <Empty title="A payment is waiting" text="You left a payment before it was confirmed. Check it before you pay again.">
-      <Button label="Check payment" onPress={() => go({ name: 'Checkout', ids: rows.map(c => c.id) })} /></Empty>}
+    {cart && <PendingPayment userId={userId} go={go} ids={rows.map(c => c.id)} />}
     <Status resource={lists} />
     {lists.data && !rows.length && <Empty title={`Your ${list} is empty`} text={cart ? 'Add a paid course to check out.' : 'Save a course to find it here later.'}>
       <Button secondary label="Find a course" onPress={() => go('Courses')} /></Empty>}
