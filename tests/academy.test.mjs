@@ -42,7 +42,7 @@ test('Academy migrations on a fresh database', async t => {
     insert into storage.buckets values ('course-media', true);
     alter default privileges grant all on tables to anon, authenticated;
   `)
-  for (const file of ['schema.sql', 'supabase/migrations/202612220001_phase_one.sql', 'supabase/migrations/202612220002_learning.sql', 'supabase/migrations/202612240001_edge_access.sql']) {
+  for (const file of ['schema.sql', 'supabase/migrations/202612220001_phase_one.sql', 'supabase/migrations/202612220002_learning.sql', 'supabase/migrations/202612240001_edge_access.sql', 'supabase/migrations/202612250001_roles_and_accounts.sql']) {
     await db.exec(await readFile(file, 'utf8'))
   }
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0]
