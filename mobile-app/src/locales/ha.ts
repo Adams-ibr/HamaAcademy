@@ -250,7 +250,7 @@ export const ha: Record<Key, string> = {
   'quiz.leaveTitle': 'Za ka fita daga jarrabawar?', // new
   'quiz.leaveText': 'Ba a aika amsoshinka ba, kuma za su ɓace.', // new
   'quiz.stay': 'Ci gaba da jarrabawa', // new
-  'quiz.essay': 'Ba a ba da maki kai tsaye ga amsoshin da aka rubuta, kuma ba sa cikin makin.', // new
+  'quiz.essay': 'Ba a ba da maki kai tsaye ga dogayen amsoshi, kuma ba sa cikin makin.', // new
   // Assignments
   'work.calendar': 'Kalandar ayyukan aji', // new
   'work.empty': 'Babu ayyukan aji tukuna',

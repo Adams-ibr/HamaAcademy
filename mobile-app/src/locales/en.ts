@@ -247,7 +247,7 @@ export const en = {
   'quiz.leaveTitle': 'Leave this assessment?',
   'quiz.leaveText': 'Your answers have not been submitted and will be lost.',
   'quiz.stay': 'Keep working',
-  'quiz.essay': 'Written answers are not marked automatically and are not part of the score.',
+  'quiz.essay': 'Essay answers are not marked automatically and are not part of the score.',
   // Assignments
   'work.calendar': 'Deadline calendar',
   'work.empty': 'No assignments yet',

@@ -110,7 +110,7 @@ function Grade({ item, busy, save }: { item: Submission; busy: boolean
   const [error, setError] = useState('')
   return <View style={s.card}>
     <Text style={s.title}>{item.name} · {item.grade ?? t('teach.ungraded')}</Text>
-    <Text selectable style={s.text}>{item.text} {item.link}</Text>
+    <Text selectable style={s.text}>{[item.text, item.link].filter(Boolean).join(' ')}</Text>
     <Field label={t('teach.grade')} placeholder="0" keyboardType="numeric" value={grade} onChangeText={setGrade} />
     <Field label={t('teach.feedback')} placeholder={t('teach.feedbackPlaceholder')} value={feedback} onChangeText={setFeedback} />
     <Failed error={error} />
