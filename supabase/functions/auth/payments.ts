@@ -4,16 +4,21 @@ import {
   PAYSTACK_SECRET_KEY,
   corsOrigin,
   errorResponse,
+  failure,
   json,
   readBody,
   supabase
 } from './runtime.ts'
 import { matchesPayment, type Charge } from './rules.ts'
-import { alreadyRefunded, paymentOutcome, resolvePending, revenueTotals, unknownTransaction } from './payment-rules.ts'
+import {
+  alreadyRefunded, disputeEvent, instructorPayouts, lastMonths, needsAttention, paymentOutcome, refundEvent, refundOverdue,
+  refundedAmount, resolvePending, revenueTotals, unknownTransaction, unreadableEvent, type PaystackEvent, type RefundState
+} from './payment-rules.ts'
 import { selectAll } from './paging.ts'
 import { loadEnrollmentCourses } from './enrollments.ts'
 import { mapEnrollment } from './courses.ts'
 import { requireAdmin, requireUser } from './identity.ts'
+import { loadSettings } from './settings.ts'
 
 // ---------------------------------------------------------------------------
 // Paystack helpers
@@ -65,18 +70,18 @@ async function paystackVerify(reference: string) {
 
 async function paystackSignatureValid(req: Request, rawBody: string): Promise<boolean> {
   const signature = req.headers.get('x-paystack-signature')
-  if (!signature || !PAYSTACK_SECRET_KEY) return false
+  if (!signature || !/^[0-9a-f]{128}$/.test(signature) || !PAYSTACK_SECRET_KEY) return false
   try {
     const key = await crypto.subtle.importKey(
       'raw',
       new TextEncoder().encode(PAYSTACK_SECRET_KEY),
       { name: 'HMAC', hash: 'SHA-512' },
       false,
-      ['sign']
+      ['verify']
     )
-    const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(rawBody))
-    const hex = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('')
-    return hex === signature
+    // Compares in constant time.
+    return await crypto.subtle.verify('HMAC', key, Uint8Array.from(signature.match(/../g)!, (hex) => parseInt(hex, 16)),
+      new TextEncoder().encode(rawBody))
   } catch {
     return false
   }
@@ -146,8 +151,8 @@ async function resolveUnfinished(detail: string, userId: string): Promise<Respon
   const preparing = !order.authorization_url && Date.now() - Date.parse(order.created_at) < 60_000
   switch (resolvePending(charge ? paymentOutcome(charge.status) : unknown ? 'unknown' : 'unreachable', { resumable, expired, preparing })) {
     case 'fulfill': {
-      const failure = await fulfillPayment(order, charge!)
-      return failure ?? (resumable ? completedOrder(order.id, userId) : null)
+      const refused = await fulfillPayment(order, charge!)
+      return refused ?? (resumable ? completedOrder(order.id, userId) : null)
     }
     case 'resume':
       return json({ ...resume, reference: order.payment_reference, publicKey: PAYSTACK_PUBLIC_KEY || undefined, resumed: true })
@@ -242,23 +247,46 @@ export async function handleCheckoutVerify(req: Request) {
       { status: 'abandoned', reference, authorizationUrl: (order.status === 'pending' && order.authorization_url) || undefined })
     if (outcome === 'failed') return paymentError(409, 'payment_failed', 'Payment was declined. You have not been enrolled.', { status: 'failed', reference })
     if (outcome === 'reversed') return paymentError(409, 'payment_reversed', 'This payment was reversed.', { status: 'reversed', reference })
-    const failure = await fulfillPayment(order, verified.data)
-    if (failure) return failure
+    const refused = await fulfillPayment(order, verified.data)
+    if (refused) return refused
   }
   return completedOrder(order.id, guard.profile.id)
+}
+
+// One line for each change that an admin may have to act on.
+function logEvent(kind: 'refund' | 'dispute', event: { p_reference: string; p_refund_reference?: string | null; p_resolution?: string | null },
+  result: { orderId: string; userId: string; outcome: string } | null) {
+  if (!result) return console.error(JSON.stringify({ event: `${kind}_unknown_payment`, reference: event.p_reference }))
+  if (['ignored', 'pending', 'processed', 'revoked'].includes(result.outcome)) return
+  const { orderId, userId, outcome } = result
+  console.error(JSON.stringify({
+    event: kind === 'dispute' ? `dispute_${outcome}` : outcome === 'restored' || outcome === 'failed' ? 'refund_failed' : `refund_${outcome}`,
+    orderId, userId, reference: event.p_reference,
+    ...(kind === 'dispute' ? { resolution: event.p_resolution }
+      : { refundReference: event.p_refund_reference, accessRestored: outcome === 'restored' })
+  }))
 }
 
 export async function handlePaystackWebhook(req: Request) {
   const raw = await req.text()
   if (!await paystackSignatureValid(req, raw)) return errorResponse(401, 'Invalid signature.')
-  const payload = JSON.parse(raw) as { event?: string; data?: Charge }
-  if (payload.event === 'charge.success' && payload.data?.reference) {
+  const payload = JSON.parse(raw) as PaystackEvent
+  // A database error answers 500, and Paystack then sends the event again.
+  const refund = refundEvent(payload)
+  if (refund) logEvent('refund', refund, (await supabase.rpc('apply_refund_event', refund).throwOnError()).data)
+  const dispute = disputeEvent(payload)
+  if (dispute) logEvent('dispute', dispute, (await supabase.rpc('apply_dispute_event', dispute).throwOnError()).data)
+  const unreadable = !refund && !dispute && unreadableEvent(payload)
+  if (unreadable) console.error(JSON.stringify(unreadable))
+
+  const charge = payload.data as unknown as Charge | undefined
+  if (payload.event === 'charge.success' && charge?.reference) {
     const { data: order } = await supabase.from('orders').select('*')
-      .eq('payment_reference', payload.data.reference).maybeSingle().throwOnError()
+      .eq('payment_reference', charge.reference).maybeSingle().throwOnError()
     // A superseded order is 'failed' but its payment page may still be paid.
     if (order?.status === 'pending' || order?.status === 'failed') {
-      const failure = await fulfillPayment(order, payload.data)
-      if (failure) return failure
+      const refused = await fulfillPayment(order, charge)
+      if (refused) return refused
     }
   }
   return json({ received: true })
@@ -296,15 +324,20 @@ export async function handleAdminListOrders(req: Request): Promise<Response> {
   if (guard instanceof Response) return guard
 
   const columns = '*, order_items(*), profiles!orders_user_id_fkey(id, name)'
-  const [recent, flagged] = await Promise.all([
+  const [recent, ...flagged] = await Promise.all([
     supabase.from('orders').select(columns).order('created_at', { ascending: false }).limit(100),
-    // Buyers owed a refund come first, however old their orders are.
-    selectAll<{ id: string }>('orders', columns, { status: 'eq.completed', duplicate_course_ids: 'neq.{}' })
+    // Buyers owed a refund, unsettled refunds and disputes come first, however old.
+    selectAll<{ id: string }>('orders', columns, { status: 'eq.completed', duplicate_course_ids: 'neq.{}' }),
+    selectAll<{ id: string }>('orders', columns, { refund_status: 'in.(pending,failed,partial,needs_attention)' }),
+    selectAll<{ id: string }>('orders', columns, { disputes: 'neq.{}' }),
+    selectAll<{ id: string }>('orders', columns, { refund_alert: 'in.(failed_after_processed,failed_unidentified)' })
   ])
-  const error = recent.error ?? flagged.error
+  const error = recent.error ?? flagged.find((result) => result.error)?.error
   if (error) return errorResponse(500, 'Failed to load orders: ' + error.message)
 
-  const first = flagged.data as NonNullable<typeof recent.data>
+  const found = flagged.flatMap((result) => result.data) as NonNullable<typeof recent.data>
+  const first = [...new Map(found.map((o) => [o.id, o])).values()]
+    .filter((o) => needsRefund(o) || needsAttention(o) || o.refund_status === 'pending')
   first.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
   const listed = new Set(first.map((o) => o.id))
   const orders = [...first, ...(recent.data ?? []).filter((o) => !listed.has(o.id))].map((o) => ({
@@ -317,6 +350,17 @@ export async function handleAdminListOrders(req: Request): Promise<Response> {
     reference: o.payment_reference ?? undefined,
     needsRefund: needsRefund(o),
     duplicateCourseIds: o.duplicate_course_ids ?? [],
+    refundStatus: o.refund_status ?? undefined,
+    refundRequestedAt: o.refund_requested_at ?? undefined,
+    refundReference: o.refund_reference ?? undefined,
+    refundFailedReason: o.refund_failed_reason ?? undefined,
+    refundAccessRestored: !!o.refund_restored,
+    refundOverdue: refundOverdue(o),
+    refundAlert: o.refund_alert ?? undefined,
+    refundedAmount: refundedAmount(o),
+    refundNotes: o.refund_notes ?? [],
+    disputes: Object.entries((o as RefundState).disputes ?? {}).map(([id, d]) => ({ id, status: d.status, resolution: d.resolution ?? undefined })),
+    needsAttention: needsAttention(o),
     createdAt: o.created_at,
     items: (o.order_items ?? []).map((it: { course_id: string; title: string; price: number }) => ({
       courseId: it.course_id,
@@ -345,33 +389,39 @@ export async function handleAdminRefundOrder(req: Request): Promise<Response> {
   if (order.status !== 'completed' || Number(order.total) <= 0) return errorResponse(409, 'Only completed paid orders can be refunded.')
   if (!order.payment_reference || !PAYSTACK_SECRET_KEY) return errorResponse(503, 'Cannot confirm a Paystack refund for this order.')
 
-  if (order.payment_reference && PAYSTACK_SECRET_KEY) {
-    try {
-      const res = await fetch(`${PAYSTACK_API}/refund`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transaction: order.payment_reference })
-      })
-      const data = await res.json().catch(() => null)
+  let refundId: string | null = null
+  try {
+    const res = await fetch(`${PAYSTACK_API}/refund`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transaction: order.payment_reference })
+    })
+    const data = await res.json().catch(() => null)
+    if (res.ok && data?.status) {
+      if (data.data?.id != null) refundId = String(data.data.id)
+    } else {
       // An earlier attempt may have been accepted without finishing on our side.
-      // Then this one is refused, and must still go on to remove access.
-      const accepted = (res.ok && data?.status) || alreadyRefunded(data?.message) ||
-        (await paystackVerify(order.payment_reference)).data?.status === 'reversed'
+      // Then this one is refused, and must still go on to remove access. That does
+      // not settle the refund: Paystack may still fail it.
+      const accepted = alreadyRefunded(data?.message) || (await paystackVerify(order.payment_reference)).data?.status === 'reversed'
       if (!accepted) {
         return errorResponse(502, data?.message ?? 'Paystack could not process the refund.')
       }
-    } catch {
-      return errorResponse(502, 'Could not reach Paystack to process the refund.')
     }
+  } catch {
+    return errorResponse(502, 'Could not reach Paystack to process the refund.')
   }
 
-  // TODO: Paystack refunds are asynchronous. Access is revoked on acceptance; the
-  // refund.processed and refund.failed webhook events are not handled.
-  const { error: updateError } = await supabase.rpc('refund_order', { p_order: order.id })
+  // Paystack has only accepted the refund. Access ends now; the refund webhook
+  // events settle it, and give access back if it fails.
+  const { data: refundStatus, error: updateError } = await supabase.rpc('request_refund', {
+    p_order: order.id, p_failures: order.refund_failures ?? 0, p_refund_id: refundId
+  })
   if (updateError) {
     console.error(`Order ${order.id}: refunded at Paystack but not here:`, updateError)
     return errorResponse(500, 'Paystack accepted the refund, but access was not removed. Refund the order again to finish.')
   }
+  if (refundStatus === 'failed') return errorResponse(502, 'Paystack accepted the refund but could not complete it. Access was not removed.')
 
   return json({
     order: {
@@ -379,6 +429,7 @@ export async function handleAdminRefundOrder(req: Request): Promise<Response> {
       userId: order.user_id,
       total: Number(order.total),
       status: 'refunded',
+      refundStatus,
       paymentMethod: order.payment_method,
       reference: order.payment_reference ?? undefined,
       createdAt: order.created_at
@@ -386,11 +437,32 @@ export async function handleAdminRefundOrder(req: Request): Promise<Response> {
   })
 }
 
+// For refunds and disputes the webhook cannot settle: an admin records what the
+// Paystack dashboard says.
+export async function handleAdminResolveRefund(req: Request): Promise<Response> {
+  const guard = await requireAdmin(req)
+  if (guard instanceof Response) return guard
+
+  const orderId = new URL(req.url).pathname.split('/').filter(Boolean).at(-3) ?? ''
+  const { outcome, note } = await readBody(req)
+  if (outcome !== 'processed' && outcome !== 'failed' && outcome !== 'dismissed') {
+    return errorResponse(422, 'Outcome must be processed, failed or dismissed.')
+  }
+  if (typeof note !== 'string' || !note.trim() || note.length > 1000) return errorResponse(422, 'Add a note of up to 1000 characters.')
+  const { data: refundStatus, error } = await supabase.rpc('resolve_refund', {
+    p_order: orderId, p_actor: guard.profile.id, p_outcome: outcome, p_note: note
+  })
+  if (error?.code === 'PT409') return errorResponse(409, error.message)
+  if (error?.code === 'P0002' || error?.code === '22P02') return errorResponse(404, 'Order not found.')
+  if (error) return failure(500, 'REFUND_RESOLVE_FAILED', 'Could not record this decision.', error)
+  const { data: order } = await supabase.from('orders').select('*').eq('id', orderId).single().throwOnError()
+  return json({ order: { id: order.id, status: order.status, refundStatus: refundStatus ?? undefined,
+    needsAttention: needsAttention(order), refundNotes: order.refund_notes } })
+}
+
 // ---------------------------------------------------------------------------
 // Payments dashboard
 // ---------------------------------------------------------------------------
-
-const INSTRUCTOR_SHARE = 0.7
 
 export async function handleAdminPayments(req: Request): Promise<Response> {
   const guard = await requireAdmin(req)
@@ -403,21 +475,16 @@ export async function handleAdminPayments(req: Request): Promise<Response> {
     payment_method: string | null
     created_at: string
     duplicate_course_ids: string[]
-  }>('orders', 'id, total, status, payment_method, created_at, duplicate_course_ids')
+    order_items: { price: number; share_percent: number | null }[]
+  } & RefundState>('orders', 'id, total, status, payment_method, created_at, duplicate_course_ids, refund_status, refund_status_at, ' +
+    'refund_alert, disputes, attention_resolved_at, order_items(price, share_percent)')
   if (error) return errorResponse(500, 'Failed to load payment data: ' + error.message)
   orders.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 
   const { gross, net, refunds, completed, refunded } = revenueTotals(orders)
   const byMethod: Record<string, { count: number; revenue: number }> = {}
-  const monthStart = new Date()
-  monthStart.setMonth(monthStart.getMonth() - 5)
-  monthStart.setDate(1)
-  monthStart.setHours(0, 0, 0, 0)
-  const monthly: { m: string; revenue: number }[] = []
-  for (let i = 0; i < 6; i++) {
-    const d = new Date(monthStart.getFullYear(), monthStart.getMonth() + i, 1)
-    monthly.push({ m: d.toLocaleString('en-US', { month: 'short' }), revenue: 0 })
-  }
+  const months = lastMonths(new Date(), 6), monthStart = months[0]
+  const monthly = months.map((d) => ({ m: d.toLocaleString('en-US', { month: 'short' }), revenue: 0 }))
 
   for (const o of orders) {
     const total = Number(o.total) || 0
@@ -440,18 +507,25 @@ export async function handleAdminPayments(req: Request): Promise<Response> {
     status: o.status,
     paymentMethod: o.payment_method ?? 'other',
     createdAt: o.created_at,
-    needsRefund: needsRefund(o)
+    needsRefund: needsRefund(o),
+    refundStatus: o.refund_status ?? undefined
   }))
 
   return json({
     grossRevenue: gross,
     netRevenue: net,
     refunds,
-    instructorPayouts: Math.round(net * INSTRUCTOR_SHARE),
+    instructorPayouts: instructorPayouts(orders),
+    // The rate for new orders. Payouts use the rate stored with each sale.
+    instructorShare: (await loadSettings())?.instructor_share ?? 70,
     orderCount: orders.length,
     completedCount: completed,
     refundedCount: refunded,
     needsRefundCount: orders.filter(needsRefund).length,
+    refundPendingCount: orders.filter((o) => o.refund_status === 'pending').length,
+    refundFailedCount: orders.filter((o) => o.refund_status === 'failed' && needsAttention(o)).length,
+    refundOverdueCount: orders.filter((o) => refundOverdue(o)).length,
+    needsAttentionCount: orders.filter((o) => needsAttention(o)).length,
     monthly,
     byMethod,
     recent
