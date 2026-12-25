@@ -1,4 +1,5 @@
 // Pure rules for course covers and lesson content. Nothing here is given the student's token.
+import { t } from './i18n.ts'
 
 export type Cover = { kind: 'image'; uri: string } | { kind: 'svg'; xml: string } | { kind: 'none' }
 
@@ -73,14 +74,15 @@ export function coverSource(thumbnail?: string | null): Cover {
 export function minutes(value?: number) {
   const total = Math.round(value ?? 0)
   if (total < 1) return ''
-  if (total < 60) return `${total} min`
-  return `${Math.floor(total / 60)} h${total % 60 ? ` ${total % 60} min` : ''}`
+  const hours = Math.floor(total / 60), rest = total % 60
+  if (!hours) return t('common.minutes', { minutes: rest })
+  return rest ? t('common.hoursMinutes', { hours, minutes: rest }) : t('common.hours', { hours })
 }
 
 export type Video =
   | { kind: 'embed'; url: string }
   | { kind: 'file'; url: string }
-  | { kind: 'unsupported'; reason: string; open?: string }
+  | { kind: 'unsupported'; reason: 'missing' | 'invalid' | 'insecure' | 'youtube' | 'vimeo'; open?: string }
 
 const youtube = /^(?:(?:www|m|music)\.)?youtube\.com$|^(?:www\.)?youtube-nocookie\.com$/
 const vimeo = /^(?:www\.|player\.)?vimeo\.com$/
@@ -88,11 +90,11 @@ const vimeo = /^(?:www\.|player\.)?vimeo\.com$/
 /** YouTube and Vimeo play in a frame. Any other https link is tried in the native player. */
 export function parseVideo(raw?: string): Video {
   const value = raw?.trim()
-  if (!value) return { kind: 'unsupported', reason: 'This lesson has no video yet.' }
+  if (!value) return { kind: 'unsupported', reason: 'missing' }
   let url: URL
-  try { url = new URL(value) } catch { return { kind: 'unsupported', reason: 'The video link for this lesson is not valid.' } }
+  try { url = new URL(value) } catch { return { kind: 'unsupported', reason: 'invalid' } }
   if (url.protocol !== 'https:') return {
-    kind: 'unsupported', reason: 'This video link is not secure, so it cannot play in the app.',
+    kind: 'unsupported', reason: 'insecure',
     open: url.protocol === 'http:' ? value : undefined
   }
   const host = url.hostname.toLowerCase()
@@ -101,13 +103,13 @@ export function parseVideo(raw?: string): Video {
     const id = host === 'youtu.be' ? parts[0] : parts[0] === 'watch' ? url.searchParams.get('v') :
       ['embed', 'shorts', 'live', 'v'].includes(parts[0]) ? parts[1] : ''
     if (id && /^[\w-]{11}$/.test(id)) return { kind: 'embed', url: `https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1` }
-    return { kind: 'unsupported', reason: 'This YouTube link is not a single video.', open: value }
+    return { kind: 'unsupported', reason: 'youtube', open: value }
   }
   if (vimeo.test(host)) {
     const match = /^\/(?:video\/)?(\d+)(?:\/(\w+))?/.exec(url.pathname)
     const hash = match?.[2] ?? url.searchParams.get('h')
     if (match) return { kind: 'embed', url: `https://player.vimeo.com/video/${match[1]}${hash ? `?h=${encodeURIComponent(hash)}` : ''}` }
-    return { kind: 'unsupported', reason: 'This Vimeo link is not a single video.', open: value }
+    return { kind: 'unsupported', reason: 'vimeo', open: value }
   }
   return { kind: 'file', url: url.href }
 }
@@ -162,7 +164,7 @@ const page = (kind: string, body: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style></head><body class="${kind}">${body}</body></html>`
 
 const frame = (url: string) =>
-  `<iframe src="${attribute(url)}" title="Lesson video" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+  `<iframe src="${attribute(url)}" title="${attribute(t('lesson.videoTitle'))}" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
 
 /** Instructors paste ordinary watch links into frames, which video sites refuse to show. */
 const frames = (html: string) => html.replace(/<iframe\b([^<>]*)>(?:[^<]*<\/iframe\s*>)?/gi, (_all, attributes: string) => {
@@ -170,7 +172,7 @@ const frames = (html: string) => html.replace(/<iframe\b([^<>]*)>(?:[^<]*<\/ifra
   const url = decodeEntities(src?.[1] ?? src?.[2] ?? src?.[3] ?? '')
   const video = parseVideo(url)
   if (video.kind === 'embed') return `<div class="embed">${frame(video.url)}</div>`
-  return /^https?:\/\//i.test(url) ? `<p><a href="${attribute(url)}">Open this content in your browser</a></p>` : ''
+  return /^https?:\/\//i.test(url) ? `<p><a href="${attribute(url)}">${attribute(t('lesson.openContent'))}</a></p>` : ''
 })
 
 /** Only the players need scripts. */

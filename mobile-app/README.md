@@ -5,6 +5,13 @@ Apply all LMS migrations and deploy that function before testing a new environme
 `EXPO_PUBLIC_API_URL` is the HTTPS site origin, without `/api/auth`. It defaults
 to `https://www.hamaacademy.com`. Never put service keys in Expo public variables.
 
+## Languages
+
+Interface text is in `src/locales/en.ts` and `src/locales/ha.ts`, with the same keys in both. Use the website's
+Hausa wording (`../src/lib/i18n/resources/ha.ts`) where it has the phrase, and mark other Hausa lines `new`
+until a native speaker has checked them. The app starts in the student's own choice from Profile, then in English
+on an English phone, then in Hausa. Course content and server messages are shown as they come.
+
 ## Android
 
 Use Node 22.14+ or 24, JDK 17, Android SDK 36, NDK 27.1.12297006 and CMake

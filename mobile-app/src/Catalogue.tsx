@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Client, Course, Enrollment, Lists, money, Outline, price } from './api'
+import { date, known, t } from './i18n'
 import { minutes } from './media'
 import type { Go } from './navigation'
 import { paymentKey } from './Checkout'
@@ -20,21 +21,21 @@ export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
   }, [query])
   const catalogue = useResource<{ courses: Course[] }>(api, home ? 'courses?limit=4' : `courses?search=${encodeURIComponent(term)}`)
   return <>
-    <Text accessibilityRole="header" style={s.title}>Explore courses</Text>
-    {!home && <Field label="Search courses" placeholder="Python, design, Hausa…" returnKeyType="search" autoCorrect={false} value={query} onChangeText={setQuery} />}
+    <Text accessibilityRole="header" style={s.title}>{t('courses.explore')}</Text>
+    {!home && <Field label={t('courses.search')} placeholder={t('courses.searchPlaceholder')} returnKeyType="search" autoCorrect={false} value={query} onChangeText={setQuery} />}
     <Status resource={catalogue} />
     {catalogue.data?.courses.length === 0 && (term ?
-      <Empty title="No matching courses" text={`Nothing matches “${term}”.`}><Button secondary label="Show all courses" onPress={() => setQuery('')} /></Empty> :
-      <Empty title="No courses yet" text="New courses will appear here when they are published."><Button secondary label="Check again" onPress={() => catalogue.load()} /></Empty>)}
+      <Empty title={t('courses.noMatch')} text={t('courses.noMatchText', { term })}><Button secondary label={t('courses.showAll')} onPress={() => setQuery('')} /></Empty> :
+      <Empty title={t('common.noCourses')} text={t('courses.emptyText')}><Button secondary label={t('common.checkAgain')} onPress={() => catalogue.load()} /></Empty>)}
     {catalogue.data?.courses.map(course => <Pressable key={course.id} accessibilityRole="button"
       accessibilityLabel={`${course.title}, ${money(price(course))}`} onPress={() => go({ name: 'Course', id: course.id })}
       style={({ pressed }) => [s.card, pressed && { opacity: 0.6 }]}>
       <CourseCover course={course} />
-      <Text style={s.muted}>{[course.categoryName, course.level].filter(Boolean).join(' · ')}</Text>
+      <Text style={s.muted}>{[course.categoryName, known('level', course.level)].filter(Boolean).join(' · ')}</Text>
       <Text style={s.title}>{course.title}</Text>
       <Text style={s.price}>{money(price(course))}</Text>
     </Pressable>)}
-    {home && !!catalogue.data?.courses.length && <Button label="See all courses" onPress={() => go('Courses')} />}
+    {home && !!catalogue.data?.courses.length && <Button label={t('courses.seeAll')} onPress={() => go('Courses')} />}
   </>
 }
 
@@ -49,19 +50,19 @@ export function CourseDetail({ api, go, id, signedIn }: Navigation & { id: strin
   const course = resource.data?.course
   if (!course) return <Status resource={resource} />
   const lessons = course.sections.flatMap(section => section.lessons)
-  const facts = [course.level, minutes(lessons.reduce((sum, l) => sum + l.duration, 0)), `${lessons.length} lesson${lessons.length === 1 ? '' : 's'}`, course.instructorName]
+  const facts = [known('level', course.level), minutes(lessons.reduce((sum, l) => sum + l.duration, 0)), t('course.lessons', { count: lessons.length }), course.instructorName]
   return <>
     <CourseCover course={course} />
     <Text accessibilityRole="header" style={s.hero}>{course.title}</Text>
     {!!course.subtitle && <Text style={s.text}>{course.subtitle}</Text>}
     <Text style={s.muted}>{facts.filter(Boolean).join(' · ')}</Text>
     <Text style={s.price}>{money(price(course))}{course.price > price(course) && <Text style={[s.muted, { textDecorationLine: 'line-through' }]}>  {money(course.price)}</Text>}</Text>
-    {signedIn ? <Options api={api} course={course} go={go} /> : <Button label="Sign in to enroll" onPress={() => go('Sign in')} />}
+    {signedIn ? <Options api={api} course={course} go={go} /> : <Button label={t('course.signIn')} onPress={() => go('Sign in')} />}
     {!!course.description && <Text style={s.text}>{course.description}</Text>}
-    <Points title="What you will learn" items={course.objectives} />
-    <Points title="What you need" items={course.requirements} />
-    <Text accessibilityRole="header" style={s.title}>Course content</Text>
-    {!lessons.length && <Text style={s.text}>No lessons have been added yet.</Text>}
+    <Points title={t('course.willLearn')} items={course.objectives} />
+    <Points title={t('course.needs')} items={course.requirements} />
+    <Text accessibilityRole="header" style={s.title}>{t('course.content')}</Text>
+    {!lessons.length && <Text style={s.text}>{t('course.noLessons')}</Text>}
     {course.sections.map(section => <View key={section.id} style={s.card}>
       <Text style={s.title}>{section.title}</Text>
       {section.lessons.map(lesson => <LessonFacts key={lesson.id} lesson={lesson} />)}
@@ -89,16 +90,16 @@ function Options({ api, course, go }: Navigation & { course: Course }) {
       void mine.refresh()
     } finally { setBusy(false) }
   }
-  if (mine.data?.enrollments.some(e => e.courseId === course.id)) return <Button label="Continue learning" onPress={learn} />
+  if (mine.data?.enrollments.some(e => e.courseId === course.id)) return <Button label={t('common.continueLearning')} onPress={learn} />
   return <>
     <Status resource={mine} />{!mine.busy && <Status resource={lists} />}
     {!!error && <Text style={s.error}>{error}</Text>}
     {mine.data && lists.data && <>
-      {price(course) === 0 ? <Button label={busy ? 'Enrolling…' : 'Enroll free'} disabled={busy} onPress={enroll} /> :
-        <Button label={inCart ? 'View cart' : 'Add to cart'} disabled={lists.busy} onPress={async () => {
+      {price(course) === 0 ? <Button label={t(busy ? 'course.enrolling' : 'course.enroll')} disabled={busy} onPress={enroll} /> :
+        <Button label={t(inCart ? 'course.viewCart' : 'course.addToCart')} disabled={lists.busy} onPress={async () => {
           if (inCart || await lists.load({ list: 'cart', courseId: course.id, add: true })) go('Cart')
         }} />}
-      <Button secondary label={saved ? 'Remove from wishlist' : 'Save to wishlist'} disabled={lists.busy}
+      <Button secondary label={t(saved ? 'course.wishlistRemove' : 'course.wishlistAdd')} disabled={lists.busy}
         onPress={() => lists.load({ list: 'wishlist', courseId: course.id, add: !saved })} />
     </>}
   </>
@@ -109,7 +110,7 @@ export function CourseLine({ course, note, onPress }: { course: Partial<Course>;
   return <Pressable accessibilityRole="button" accessibilityLabel={[course.title, note].filter(Boolean).join(', ')} onPress={onPress}
     style={({ pressed }) => [s.row, { justifyContent: 'flex-start', gap: 12, opacity: pressed ? 0.6 : 1 }]}>
     <CourseCover compact course={course} />
-    <View style={{ flex: 1 }}><Text style={s.title}>{course.title ?? 'Course'}</Text>{!!note && <Text style={s.text}>{note}</Text>}</View>
+    <View style={{ flex: 1 }}><Text style={s.title}>{course.title ?? t('common.course')}</Text>{!!note && <Text style={s.text}>{note}</Text>}</View>
   </Pressable>
 }
 
@@ -124,8 +125,8 @@ function usePendingPayment(userId: string) {
 
 export function PendingPayment({ userId, go, ids = [] }: { userId: string; go: Go; ids?: string[] }) {
   if (!usePendingPayment(userId)) return null
-  return <Empty title="A payment is waiting" text="You left a payment before it was confirmed. Check it before you pay again.">
-    <Button label="Check payment" onPress={() => go({ name: 'Checkout', ids })} /></Empty>
+  return <Empty title={t('cart.pending')} text={t('cart.pendingText')}>
+    <Button label={t('cart.pendingCheck')} onPress={() => go({ name: 'Checkout', ids })} /></Empty>
 }
 
 export function Saved({ api, go, cart, userId }: Navigation & { cart: boolean; userId: string }) {
@@ -134,19 +135,19 @@ export function Saved({ api, go, cart, userId }: Navigation & { cart: boolean; u
   const rows = lists.data?.[list] ?? []
   const pending = usePendingPayment(userId)
   return <>
-    <Text accessibilityRole="header" style={s.hero}>{cart ? 'Cart' : 'Wishlist'}</Text>
+    <Text accessibilityRole="header" style={s.hero}>{t(cart ? 'page.Cart' : 'page.Wishlist')}</Text>
     {cart && <PendingPayment userId={userId} go={go} ids={rows.map(c => c.id)} />}
     <Status resource={lists} />
-    {lists.data && !rows.length && <Empty title={`Your ${list} is empty`} text={cart ? 'Add a paid course to check out.' : 'Save a course to find it here later.'}>
-      <Button secondary label="Find a course" onPress={() => go('Courses')} /></Empty>}
+    {lists.data && !rows.length && <Empty title={t(cart ? 'cart.empty' : 'cart.wishlistEmpty')} text={t(cart ? 'cart.emptyText' : 'cart.wishlistEmptyText')}>
+      <Button secondary label={t('common.findCourse')} onPress={() => go('Courses')} /></Empty>}
     {rows.map(c => <View key={c.id} style={s.card}>
       <CourseLine course={c} note={money(price(c))} onPress={() => go({ name: 'Course', id: c.id })} />
-      {!cart && price(c) > 0 && <Button disabled={lists.busy} label="Add to cart" onPress={async () => {
+      {!cart && price(c) > 0 && <Button disabled={lists.busy} label={t('course.addToCart')} onPress={async () => {
         if (await lists.load({ list: 'cart', courseId: c.id, add: true })) go('Cart')
       }} />}
-      <Button secondary disabled={lists.busy} label="Remove" onPress={() => lists.load({ list, courseId: c.id, add: false })} />
+      <Button secondary disabled={lists.busy} label={t('common.remove')} onPress={() => lists.load({ list, courseId: c.id, add: false })} />
     </View>)}
-    {cart && !pending && !!rows.length && <Button disabled={lists.busy} label={`Checkout · ${money(rows.reduce((sum, c) => sum + price(c), 0))}`}
+    {cart && !pending && !!rows.length && <Button disabled={lists.busy} label={t('cart.checkout', { total: money(rows.reduce((sum, c) => sum + price(c), 0)) })}
       onPress={() => go({ name: 'Checkout', ids: rows.map(c => c.id) })} />}
   </>
 }
@@ -155,11 +156,11 @@ export function Purchases({ api }: { api: Client }) {
   type Order = { id: string; status: string; total: number; createdAt: string; items: { title: string }[] }
   const orders = useResource<{ orders: Order[] }>(api, 'me/orders')
   return <>
-    <Text accessibilityRole="header" style={s.hero}>My orders</Text><Status resource={orders} />
-    {orders.data?.orders.length === 0 && <Empty title="No orders yet" text="Courses you pay for are listed here." />}
+    <Text accessibilityRole="header" style={s.hero}>{t('orders.title')}</Text><Status resource={orders} />
+    {orders.data?.orders.length === 0 && <Empty title={t('orders.empty')} text={t('orders.emptyText')} />}
     {orders.data?.orders.map(o => <View key={o.id} style={s.card}>
       <Text style={s.title}>{o.items.map(i => i.title).join(', ')}</Text>
-      <Text style={s.text}>{new Date(o.createdAt).toLocaleDateString()} · {money(o.total)} · {o.status}</Text>
+      <Text style={s.text}>{date(o.createdAt)} · {money(o.total)} · {known('order', o.status)}</Text>
     </View>)}
   </>
 }

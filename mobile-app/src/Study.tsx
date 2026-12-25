@@ -2,22 +2,24 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Share, Text, View } from 'react-native'
 import { Client, Course, Enrollment, origin } from './api'
 import { CourseLine } from './Catalogue'
+import { date, t } from './i18n'
+import { minutes } from './media'
 import type { Go } from './navigation'
 import { Button, Empty, Field, openExternal, s, Status, useLeaveGuard, useResource } from './ui'
 
 export function Library({ api, go }: { api: Client; go: Go }) {
   const mine = useResource<{ enrollments: Enrollment[] }>(api, 'me/enrollments')
   return <>
-    <Text accessibilityRole="header" style={s.hero}>My learning</Text>
+    <Text accessibilityRole="header" style={s.hero}>{t('study.title')}</Text>
     <Status resource={mine} />
-    {mine.data?.enrollments.length === 0 && <Empty title="No courses yet" text="Courses you enroll in are kept here.">
-      <Button label="Find a course" onPress={() => go('Courses')} /></Empty>}
+    {mine.data?.enrollments.length === 0 && <Empty title={t('common.noCourses')} text={t('study.emptyText')}>
+      <Button label={t('common.findCourse')} onPress={() => go('Courses')} /></Empty>}
     {mine.data?.enrollments.map(e => <View key={e.courseId} style={s.card}>
-      <CourseLine course={e.course ?? {}} note={`${e.progress}% complete`} onPress={() => go({ name: 'Contents', id: e.courseId })} />
-      <Button label={e.progress ? 'Continue learning' : 'Start course'} onPress={() => go({ name: 'Contents', id: e.courseId })} />
+      <CourseLine course={e.course ?? {}} note={t('lesson.percent', { percent: e.progress })} onPress={() => go({ name: 'Contents', id: e.courseId })} />
+      <Button label={t(e.progress ? 'common.continueLearning' : 'study.start')} onPress={() => go({ name: 'Contents', id: e.courseId })} />
     </View>)}
     {(['Assignments', 'Assessments', 'Community', 'Certificates'] as const).map(label =>
-      <Button key={label} secondary label={label} onPress={() => go(label)} />)}
+      <Button key={label} secondary label={t(`page.${label}`)} onPress={() => go(label)} />)}
   </>
 }
 
@@ -25,20 +27,20 @@ export function Certificates({ api, student }: { api: Client; student: string })
   type Certificate = { id: string; verificationCode: string; course?: Course; completionDate: string }
   const resource = useResource<{ certificates: Certificate[] }>(api, 'me/certificates')
   return <>
-    <Text accessibilityRole="header" style={s.hero}>Certificates</Text><Status resource={resource} />
-    {resource.data?.certificates.length === 0 && <Empty title="No certificates yet" text="Finish the lessons and pass every assessment in a course to earn its certificate." />}
+    <Text accessibilityRole="header" style={s.hero}>{t('page.Certificates')}</Text><Status resource={resource} />
+    {resource.data?.certificates.length === 0 && <Empty title={t('certificate.empty')} text={t('certificate.emptyText')} />}
     {resource.data?.certificates.map(c => {
       const link = `${origin}/verify-certificate/${encodeURIComponent(c.verificationCode)}`
-      const title = c.course?.title ?? 'Hama Academy course'
+      const title = c.course?.title ?? t('certificate.course')
       return <View key={c.id} style={s.card}>
-        <Text style={s.muted}>Certificate of completion</Text>
+        <Text style={s.muted}>{t('certificate.heading')}</Text>
         <Text style={s.title}>{title}</Text>
-        <Text style={s.text}>Awarded to {student}</Text>
-        <Text style={s.text}>Completed {new Date(c.completionDate).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</Text>
+        <Text style={s.text}>{t('certificate.awarded', { name: student })}</Text>
+        <Text style={s.text}>{t('certificate.completed', { date: date(c.completionDate) })}</Text>
         <Text selectable style={s.muted}>{c.verificationCode}</Text>
         <Text selectable style={s.muted}>{link}</Text>
-        <Button label="Share certificate" onPress={() => { Share.share({ message: `${title} certificate from Hama Academy: ${link}` }).catch(() => {}) }} />
-        <Button secondary label="Open public certificate page" onPress={() => openExternal(link)} />
+        <Button label={t('certificate.share')} onPress={() => { Share.share({ message: t('certificate.message', { title, link }) }).catch(() => {}) }} />
+        <Button secondary label={t('certificate.open')} onPress={() => openExternal(link)} />
       </View>
     })}
   </>
@@ -54,13 +56,14 @@ type Result = { score: number; passed: boolean; correct: number; total: number }
 export function Assessments({ api, go }: { api: Client; go: Go }) {
   const list = useResource<{ assessments: Assessment[] }>(api, 'me/assessments')
   return <>
-    <Text style={s.hero}>Assessments</Text><Status resource={list} />
-    {list.data?.assessments.length === 0 && <Empty title="No assessments yet" text="Quizzes and exams from your courses appear here." />}
+    <Text accessibilityRole="header" style={s.hero}>{t('page.Assessments')}</Text><Status resource={list} />
+    {list.data?.assessments.length === 0 && <Empty title={t('quiz.empty')} text={t('quiz.emptyText')} />}
     {list.data?.assessments.map(a => <View key={a.id} style={s.card}>
       <Text style={s.muted}>{a.courseTitle}</Text><Text style={s.title}>{a.title}</Text>
-      <Text style={s.text}>{a.timeLimit} min · Pass at {a.passingScore}% · Attempts {a.attemptCount}/{a.retakeLimit}</Text>
-      {a.bestScore != null && <Text style={s.text}>Best score: {a.bestScore}%</Text>}
-      <Button label={a.passed ? 'Passed' : 'Start assessment'} disabled={a.passed || a.attemptCount >= a.retakeLimit} onPress={() => go({ name: 'Quiz', id: a.id })} />
+      <Text style={s.text}>{[minutes(a.timeLimit) || t('quiz.untimed'), t('quiz.passMark', { score: a.passingScore }),
+        t('quiz.attempts', { used: a.attemptCount, limit: a.retakeLimit })].join(' · ')}</Text>
+      {a.bestScore != null && <Text style={s.text}>{t('quiz.best', { score: a.bestScore })}</Text>}
+      <Button label={t(a.passed ? 'quiz.passed' : 'quiz.start')} disabled={a.passed || a.attemptCount >= a.retakeLimit} onPress={() => go({ name: 'Quiz', id: a.id })} />
     </View>)}
   </>
 }
@@ -97,12 +100,12 @@ export function Attempt({ api, id, exit }: { api: Client; id: string; exit: () =
   }, [remaining, error, result])
   const answered = Object.values(answers).some(value => value.length)
   useLeaveGuard(answered && !result && {
-    title: 'Leave this assessment?', message: 'Your answers have not been submitted and will be lost.', leave: 'Leave', stay: 'Keep working'
+    title: t('quiz.leaveTitle'), message: t('quiz.leaveText'), leave: t('common.leave'), stay: t('quiz.stay')
   })
   if (result) return <>
-    <Text style={s.hero}>{result.passed ? 'Passed' : 'Not passed'} · {result.score}%</Text>
-    <Text style={s.text}>{result.correct} of {result.total} correct</Text>
-    <Button label="Back to assessments" onPress={exit} />
+    <Text style={s.hero}>{t(result.passed ? 'quiz.passed' : 'quiz.notPassed')} · {result.score}%</Text>
+    <Text style={s.text}>{t('quiz.correct', { correct: result.correct, total: result.total })}</Text>
+    <Button label={t('quiz.back')} onPress={exit} />
   </>
   const locked = busy || remaining === 0
   return <>
@@ -113,17 +116,19 @@ export function Attempt({ api, id, exit }: { api: Client; id: string; exit: () =
       const set = (value: string | string[]) => setAnswers(prev => ({ ...prev, [q.id]: value }))
       return <View key={q.id} style={s.card}>
         <Text style={s.title}>{q.question}</Text>
-        {['mc','multi','truefalse'].includes(q.type) ? q.options.map((label, i) => {
+        {['mc','multi','truefalse'].includes(q.type) ? q.options.map((option, i) => {
           const index = String(i)
           const values = Array.isArray(answer) ? answer : []
           const checked = answer === index || values.includes(index)
-          return <Button key={i} label={label} secondary={!checked} disabled={locked} onPress={() =>
+          // The server always sends these two in English.
+          const label = q.type === 'truefalse' ? t(i ? 'quiz.false' : 'quiz.true') : option
+          return <Button key={i} label={label} selected={checked} secondary={!checked} disabled={locked} onPress={() =>
             set(q.type !== 'multi' ? index : checked ? values.filter(v => v !== index) : [...values, index])} />
-        }) : <Field editable={!locked} label="Your answer" placeholder="Type your answer" multiline value={String(answer ?? '')} onChangeText={set} />}
+        }) : <Field editable={!locked} label={t('common.yourAnswer')} placeholder={t('common.typeAnswer')} multiline value={String(answer ?? '')} onChangeText={set} />}
       </View>
     })}
     {!!error && <Text style={s.error}>{error}</Text>}
-    {!!item && <Button label="Submit answers" disabled={busy} onPress={submit} />}
-    <Button label="Leave assessment" secondary disabled={busy} onPress={exit} />
+    {!!item && <Button label={t('quiz.submit')} disabled={busy} onPress={submit} />}
+    <Button label={t('quiz.leave')} secondary disabled={busy} onPress={exit} />
   </>
 }

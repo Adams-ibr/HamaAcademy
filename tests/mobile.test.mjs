@@ -1,9 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { client, price, checkoutHost, checkoutReturn, inTurn, paymentAnswer, paymentPage, paymentRefusal, RequestError, waitMessage } from '../mobile-app/src/api.ts'
-import { articlePage, coverSource, hasPlayer, isExternal, isHtml, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
+import { client, price, checkoutHost, checkoutReturn, inTurn, money, paymentAnswer, paymentPage, paymentRefusal, RequestError, waitMessage } from '../mobile-app/src/api.ts'
+import { articlePage, coverSource, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
 import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
 import { StudySession } from '../mobile-app/src/course.ts'
+import { date, known, language, pickLanguage, setLanguage, subscribeLanguage, t as say } from '../mobile-app/src/i18n.ts'
+import { en } from '../mobile-app/src/locales/en.ts'
+import { ha } from '../mobile-app/src/locales/ha.ts'
+
+/** Runs one test in English. The app starts in Hausa. */
+const inEnglish = t => { setLanguage('en'); t.after(() => setLanguage('ha')) }
 
 test('mobile enrollment progress uses the authenticated API and preserves zero discounts', async t => {
   const patch = { completedLessons: ['first'], currentLessonId: 'first' }
@@ -65,6 +71,12 @@ test('mobile video links play in the app only over https', () => {
   for (const url of ['javascript:alert(1)', 'file:///sdcard/x.mp4', 'nonsense', '', undefined]) {
     assert.equal(parseVideo(url).kind, 'unsupported')
     assert.equal(parseVideo(url).open, undefined)
+  }
+  // Each reason is the end of a key, so that it can be said in both languages.
+  for (const [url, reason] of [['', 'missing'], ['nonsense', 'invalid'], ['http://youtu.be/YqQx75OPRa0', 'insecure'],
+    ['https://www.youtube.com/@hama', 'youtube'], ['https://vimeo.com/about', 'vimeo']]) {
+    assert.equal(parseVideo(url).reason, reason, url)
+    assert.ok(Object.hasOwn(en, `video.${reason}`))
   }
 })
 
@@ -307,16 +319,64 @@ test('mobile payment return waits for a quiet check instead of being lost', asyn
   assert.equal(await turn(async () => 'next', true), 'next')
 })
 
+test('mobile wording has the same keys and parameters in both languages', t => {
+  const names = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
+  assert.deepEqual(Object.keys(ha), Object.keys(en))
+  for (const key of Object.keys(en)) {
+    assert.ok(en[key].trim() && ha[key].trim(), key)
+    assert.deepEqual(names(ha[key]), names(en[key]), key)
+    const params = Object.fromEntries(names(en[key]).map(name => [name, '7']))
+    for (const next of ['en', 'ha']) { setLanguage(next); assert.doesNotMatch(say(key, params), /[{}]|undefined/, `${next} ${key}`) }
+  }
+  t.after(() => setLanguage('ha'))
+  // Text from a course is not read as a parameter or as a replacement pattern.
+  assert.equal(say('lesson.start', { title: "$& {title} $'" }), "Fara: $& {title} $'")
+})
+
+test('mobile warnings against paying twice are in both languages', () => {
+  for (const key of ['pay.help.pending', 'pay.help.unsure', 'pay.help.unknown', 'pay.restartText']) {
+    assert.match(en[key], /do not pay again/i, key)
+    assert.match(ha[key], /kada ka sake biya/i, key)
+  }
+  for (const key of ['pay.help.unpaid', 'pay.help.mismatch', 'pay.reversed', 'pay.failed']) assert.match(ha[key], /ba a yi maka rijista ba/i, key)
+})
+
+test('mobile starts in the chosen language, then English on an English phone, then Hausa', () => {
+  assert.equal(language(), 'ha')
+  assert.equal(pickLanguage(null, 'en-US'), 'en')
+  assert.equal(pickLanguage('ha', 'en-US'), 'ha')
+  assert.equal(pickLanguage('en', 'ha-NG'), 'en')
+  for (const device of ['ha-NG', 'fr-FR', 'yo', '', undefined]) assert.equal(pickLanguage(null, device), 'ha', device)
+  assert.equal(pickLanguage('nonsense', 'en-GB'), 'en')
+  let changes = 0
+  const stop = subscribeLanguage(() => changes++)
+  setLanguage('en'); stop(); setLanguage('ha')
+  assert.equal(changes, 1)
+})
+
+test('mobile words, amounts and times follow the language', t => {
+  assert.deepEqual([money(0), minutes(5), minutes(60), minutes(80), minutes(0)], ['Kyauta', 'minti 5', 'awa 1', 'awa 1 da minti 20', ''])
+  assert.deepEqual([known('level', 'Beginner'), known('role', 'student'), known('order', 'refunded'), known('role', 'support'), known('level')],
+    ['Mafari', 'Ɗalibi', 'An maido kuɗi', 'support', ''])
+  assert.equal(waitMessage('61'), 'Ka gwada sau da yawa. Ka sake gwadawa bayan minti 2.')
+  assert.equal(paymentRefusal(new RequestError(409, 'x', { code: 'payment_failed' })).message, ha['pay.failed'])
+  assert.match(articlePage('<iframe src="https://evil.test"></iframe>'), /Buɗe wannan a burauzarka/)
+  inEnglish(t)
+  assert.deepEqual([money(0), minutes(80)], ['Free', '1 h 20 min'])
+  assert.match(date('2026-12-05T12:00:00Z'), /5 December 2026/)
+})
+
 test('mobile explains rate limits in minutes', async t => {
-  assert.equal(waitMessage('61'), 'Too many attempts. Try again in 2 minutes.')
-  assert.equal(waitMessage('5'), 'Too many attempts. Try again in 1 minute.')
-  assert.equal(waitMessage(new Date(Date.now() + 590000).toUTCString()), 'Too many attempts. Try again in 10 minutes.')
+  inEnglish(t)
+  assert.equal(waitMessage('61'), 'Too many attempts. Try again in 2 min.')
+  assert.equal(waitMessage('5'), 'Too many attempts. Try again in 1 min.')
+  assert.equal(waitMessage(new Date(Date.now() + 590000).toUTCString()), 'Too many attempts. Try again in 10 min.')
   assert.equal(waitMessage('soon'), '')
   const replies = [
     Response.json({ error: 'Too many attempts.', code: 'RATE_LIMITED' }, { status: 429, headers: { 'Retry-After': '840' } }),
     Response.json({ error: 'Wait one minute before resending.' }, { status: 429 })
   ]
   t.mock.method(globalThis, 'fetch', async () => replies.shift())
-  await assert.rejects(client()('login', {}), e => e.details.code === 'RATE_LIMITED' && e.message === 'Too many attempts. Try again in 14 minutes.')
+  await assert.rejects(client()('login', {}), e => e.details.code === 'RATE_LIMITED' && e.message === 'Too many attempts. Try again in 14 min.')
   await assert.rejects(client()('resend-confirmation', {}), e => e.message === 'Wait one minute before resending.')
 })
