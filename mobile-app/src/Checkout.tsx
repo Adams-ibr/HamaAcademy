@@ -2,15 +2,14 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, AppState, Linking, StyleSheet, Text, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { WebView } from 'react-native-webview'
-import { checkoutReturn, Client, origin, paymentPage, RequestError } from './api'
+import { checkoutReturn, Client, origin, type Payment, paymentAnswer, paymentRefusal } from './api'
 import type { Go } from './navigation'
 import { Button, green, openExternal, s, useLeaveGuard } from './ui'
 
 /** The unconfirmed payment of one student. It outlives the app until the server or the student settles it. */
 export const paymentKey = (userId: string) => `hama.payment.${userId}`
 
-type Paid = { order: { status: string; items: { courseId: string }[] } }
-type Phase = 'checking' | 'starting' | 'paying' | 'unpaid' | 'unknown' | 'failed' | 'none'
+type Phase = 'checking' | 'starting' | 'paying' | 'pending' | 'unpaid' | 'failed' | 'unknown' | 'refused' | 'none'
 
 /** Bank pages can be on any https host. The mock API is plain http. */
 const mayLoad = (url: string) => /^https:\/\//i.test(url) || url.startsWith('about:') || (origin.startsWith('http://') && url.startsWith(`${origin}/`))
@@ -28,48 +27,52 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
   const mounted = useRef(true)
   const show = (next: Phase, text = '') => { if (mounted.current) { setPhase(next); setMessage(text) } }
 
-  const finish = async ({ order }: Paid) => {
-    if (order.status !== 'completed') throw Error('The payment is not confirmed yet.')
-    reference.current = null
-    await AsyncStorage.removeItem(key).catch(() => {})
-    if (mounted.current) paid(order.items.map(item => item.courseId))
-  }
-  /** True when the server says this order is unpaid. Quiet checks run while the payment page is open, and change nothing unless it is paid. */
-  const verify = async (quiet = false) => {
-    if (lock.current || !reference.current) return
-    lock.current = true
-    if (!quiet) show('checking')
-    try { await finish(await api<Paid>('checkout/verify', { reference: reference.current })) }
-    catch (e) {
-      const { status, message: text } = e as RequestError
-      if (quiet) return
-      // 400: Paystack has no successful charge for this order, which is what an abandoned page looks like.
-      if (status === 400) show('unpaid')
-      else if (status === 404 || status === 409) show('unpaid', `${text} Contact support if money left your account.`)
-      else return show('unknown', text)
-      return true
-    } finally { lock.current = false }
-  }
-  const begin = async () => {
-    if (lock.current) return
-    lock.current = true
-    show('starting')
-    try {
-      const result = await api<{ authorizationUrl: string; reference: string } | Paid>('checkout', { courseIds: ids, mobile: true })
-      if ('order' in result) return await finish(result)
-      if (!paymentPage(result.authorizationUrl) || !result.reference) throw Error('The payment link was not valid. You have not been charged.')
-      await AsyncStorage.setItem(key, result.reference)
-      reference.current = result.reference
-      setUrl(result.authorizationUrl)
-      show('paying')
-    } catch (e) {
-      const { status, message: text } = e as RequestError
-      show('failed', status === 502 || status === 503 ? 'The payment service did not respond. You have not been charged.' : text)
-    } finally { lock.current = false }
+  const keep = async (value: string) => {
+    await AsyncStorage.setItem(key, value)
+    reference.current = value
   }
   const forget = async () => {
     try { await AsyncStorage.removeItem(key); reference.current = null; return true }
-    catch { setMessage('Could not clear the payment. Try again.'); return false }
+    catch { if (mounted.current) setMessage('Could not clear the payment. Try again.'); return false }
+  }
+  const handle = async (answer: Payment) => {
+    if (mounted.current) setUrl('url' in answer && answer.url || '')
+    switch (answer.kind) {
+      case 'paid':
+        await forget()
+        if (mounted.current) paid(answer.courseIds)
+        return
+      case 'pay':
+        await keep(answer.reference)
+        return show('paying')
+      case 'pending':
+        if (answer.reference) await keep(answer.reference)
+        return show('pending', answer.message)
+      case 'failed':
+        await forget()
+        return show('failed', answer.message)
+      case 'unpaid': return show('unpaid')
+      case 'unknown': return show(reference.current ? 'unknown' : 'refused', answer.message)
+    }
+  }
+  const ask = async (path: string, body: object, quiet = false) => {
+    if (lock.current) return
+    lock.current = true
+    if (!quiet) show(path === 'checkout' ? 'starting' : 'checking')
+    try {
+      const answer = await api(path, body).then(paymentAnswer, paymentRefusal)
+      if (!quiet || answer.kind === 'paid') await handle(answer)
+      return answer.kind
+    } catch (e) { if (!quiet) show(reference.current ? 'unknown' : 'refused', (e as Error).message) }
+    finally { lock.current = false }
+  }
+  /** Quiet checks run while the payment page is open, and change nothing unless it is paid. */
+  const verify = async (quiet = false) => reference.current ? ask('checkout/verify', { reference: reference.current }, quiet) : undefined
+  const begin = () => ask('checkout', { courseIds: ids, mobile: true })
+  /** Asks about the old payment first: a slow bank transfer may have arrived. A new reference then replaces it. */
+  const again = async () => {
+    const answer = await verify()
+    if (!answer || answer === 'unpaid' || answer === 'failed') await begin()
   }
 
   const latest = useRef(verify)
@@ -84,7 +87,7 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
         if (saved) void verify()
         else if (ids.length) void begin()
         else show('none')
-      }).catch(() => show('failed', 'Could not read your pending payment.'))
+      }).catch(() => show('refused', 'Could not read your pending payment.'))
     }
     const state = AppState.addEventListener('change', next => { if (next === 'active') void latest.current(true) })
     const link = Linking.addEventListener('url', event => { if (checkoutReturn(event.url)) void latest.current() })
@@ -107,29 +110,31 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
     }}
     // A form can bring the student back without the check above seeing it.
     onNavigationStateChange={({ url: next }) => { if (checkoutReturn(next)) void verify() }}
-    onError={() => show('unknown', 'The payment page stopped loading.')} />
+    onError={() => { setUrl(''); show('unknown', 'The payment page stopped loading.') }} />
 
   if (phase === 'checking' || phase === 'starting') return <View style={[s.body, { alignItems: 'center' }]}>
     <ActivityIndicator color={green} /><Text accessibilityLiveRegion="polite" style={s.text}>{phase === 'starting' ? 'Opening the payment page…' : 'Checking your payment…'}</Text>
   </View>
-  const titles = { unpaid: 'Payment not completed', unknown: 'Could not confirm the payment', failed: 'Payment did not start', none: 'No payment is waiting' }
+  const titles = { pending: 'Payment not confirmed yet', unpaid: 'Payment not completed', failed: 'Payment not completed',
+    unknown: 'Could not check the payment', refused: 'Payment did not start', none: 'No payment is waiting' }
   const help = {
+    pending: 'Do not pay again. Check once more in a few minutes.',
     unpaid: 'You have not been enrolled. If money left your account, wait a few minutes and check again before you pay a second time.',
-    unknown: 'If you have paid, do not pay again. Check once more in a moment.', failed: '', none: ''
+    unknown: 'If you have paid, do not pay again. Check once more in a moment.', failed: '', refused: '', none: ''
   }
+  const waiting = phase === 'pending' || phase === 'unpaid' || phase === 'unknown'
   return <View style={s.body}><View style={s.card}>
     <Text accessibilityRole="header" style={s.title}>{titles[phase]}</Text>
-    {!!message && <Text style={s.error}>{message}</Text>}
+    {!!message && <Text style={phase === 'pending' ? s.text : s.error}>{message}</Text>}
     {!!help[phase] && <Text style={s.text}>{help[phase]}</Text>}
-    {phase === 'unpaid' && !!ids.length && <Button label="Pay again" onPress={async () => {
-      // A slow bank transfer may have arrived since the last check.
-      if (await verify() && await forget()) await begin()
-    }} />}
-    {phase === 'failed' && !!ids.length && <Button label="Try again" onPress={begin} />}
-    {(phase === 'unpaid' || phase === 'unknown') && <>
-      <Button secondary={phase === 'unpaid'} label="Check payment again" onPress={() => verify()} />
-      <Button secondary label="I cancelled this payment" onPress={async () => { if (await forget()) back() }} />
-    </>}
-    {(phase === 'failed' || phase === 'none') && <Button secondary label="Go to cart" onPress={() => go('Cart')} />}
+    {waiting && !!url && <Button label="Continue payment" onPress={() => show('paying')} />}
+    {waiting && (!!reference.current || !!ids.length) && <Button secondary={!!url} label="Check again"
+      // Without a reference only checkout can tell. The server resumes or refuses, and does not charge twice.
+      onPress={() => reference.current ? verify() : begin()} />}
+    {phase === 'unpaid' && !url && !!ids.length && <Button secondary label="Pay again" onPress={again} />}
+    {(phase === 'failed' || phase === 'refused') && !!ids.length && <Button label="Try again" onPress={again} />}
+    {(phase === 'unpaid' || phase === 'unknown') && <Button secondary label="I cancelled this payment" onPress={async () => { if (await forget()) back() }} />}
+    {phase === 'pending' && <Button secondary label="My learning" onPress={() => go('Learning')} />}
+    {(phase === 'failed' || phase === 'refused' || phase === 'none') && <Button secondary label="Go to cart" onPress={() => go('Cart')} />}
   </View></View>
 }

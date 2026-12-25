@@ -45,7 +45,7 @@ export function Login({ success }: { success: (session: Session) => Promise<void
       const api = client()
       const details = { email: email.trim(), password }
       if (mode === 'Sign in') return await success(await api<Session>('login', details))
-      if (mode === 'Register') await api('register', { ...details, name: name.trim(), role: 'student' })
+      if (mode === 'Register') await api('register', { ...details, name: name.trim() })
       else if (mode === 'Resend confirmation') await api('resend-confirmation', details)
       else await api('forgot-password', { email: details.email })
       if (mode === 'Reset password') setPassword('')
@@ -66,7 +66,7 @@ export function Login({ success }: { success: (session: Session) => Promise<void
   }
   return <View style={s.card}>
     <Text accessibilityRole="header" style={s.hero}>{mode}</Text>
-    {mode === 'Resend confirmation' && <Text style={s.text}>Enter the email and password you registered with. You can ask for a new link once a minute.</Text>}
+    {mode === 'Resend confirmation' && <Text style={s.text}>Enter the email and password you registered with. If a link was sent in the last minute, use that one.</Text>}
     {mode === 'Reset password' && <Text style={s.text}>We will email you a link to choose a new password.</Text>}
     {!!notice && <Text accessibilityLiveRegion="polite" style={failed ? s.error : s.text}>{notice}</Text>}
     {unconfirmed && <Button secondary disabled={busy} label="Resend confirmation email" onPress={() => change('Resend confirmation')} />}

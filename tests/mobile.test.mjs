@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { client, price, checkoutHost, checkoutReturn, paymentPage, RequestError } from '../mobile-app/src/api.ts'
+import { client, price, checkoutHost, checkoutReturn, paymentAnswer, paymentPage, paymentRefusal, RequestError, waitMessage } from '../mobile-app/src/api.ts'
 import { articlePage, coverSource, isExternal, isHtml, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
 import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
 import { StudySession } from '../mobile-app/src/course.ts'
@@ -177,6 +177,11 @@ test('mobile progress survives a failed save and is sent again', async () => {
   assert.equal(study.get().enrollment.progress, 66)
   study.complete('3'); await study.save()
   assert.deepEqual(server.sent.at(-1).completedLessons, ['3'])
+  // Progress made elsewhere, such as on the web, appears without loading the lessons again.
+  server.current = '1'
+  await study.renew()
+  assert.equal(study.get().enrollment.currentLessonId, '1')
+  assert.equal(server.loads, 1)
 })
 
 test('mobile progress refetches a changed course and drops lessons it no longer has', async () => {
@@ -210,4 +215,47 @@ test('mobile lesson content is fetched again before its media links expire', asy
   server.down = false
   await study.load()
   assert.equal(server.loads, 2)
+})
+
+test('mobile payment counts only a completed order as paid, on old and new servers', () => {
+  const url = 'https://checkout.paystack.com/abc'
+  const refuse = (status, details) => paymentRefusal(new RequestError(status, 'Server message', details))
+  const order = { status: 'completed', items: [{ courseId: 'c' }] }
+  assert.deepEqual(paymentAnswer({ order }), { kind: 'paid', courseIds: ['c'] })
+  assert.deepEqual(paymentAnswer({ order: { status: 'completed' }, enrollments: [{ courseId: 'c' }] }), { kind: 'paid', courseIds: ['c'] })
+  for (const extra of [{}, { publicKey: 'pk' }, { resumed: true }]) {
+    assert.deepEqual(paymentAnswer({ authorizationUrl: url, reference: 'r', ...extra }), { kind: 'pay', url, reference: 'r' })
+  }
+  assert.equal(paymentAnswer({ authorizationUrl: 'https://evil.test/abc', reference: 'r' }).kind, 'unknown')
+
+  // Successful status codes that are not payments. 202 keeps the reference.
+  assert.deepEqual({ ...paymentAnswer({ status: 'pending', code: 'payment_pending', reference: 'r' }), message: '' }, { kind: 'pending', reference: 'r', message: '' })
+  for (const body of [{ order: { status: 'pending' } }, { status: 'completed' }, {}, undefined]) assert.equal(paymentAnswer(body).kind, 'pending')
+
+  const busy = refuse(409, { code: 'payment_in_progress', reference: 'r', authorizationUrl: url })
+  assert.deepEqual([busy.kind, busy.reference, busy.url], ['pending', 'r', url])
+  assert.equal(refuse(409, { code: 'payment_in_progress' }).kind, 'pending')
+  assert.deepEqual(refuse(409, { code: 'payment_abandoned', authorizationUrl: url }), { kind: 'unpaid', url })
+  assert.equal(refuse(409, { code: 'payment_abandoned', authorizationUrl: 'https://evil.test' }).url, undefined)
+  for (const code of ['payment_failed', 'payment_reversed', 'order_refunded']) assert.equal(refuse(409, { code }).kind, 'failed', code)
+  assert.equal(refuse(400, { code: 'payment_mismatch' }).kind, 'pending')
+  assert.equal(refuse(503, { code: 'payment_not_finalized' }).kind, 'pending')
+  // Today's server: any unsuccessful payment is a bare 400, and the reference is kept.
+  assert.equal(refuse(400).kind, 'unpaid')
+  // These say nothing about the payment, so nothing is cleared.
+  for (const status of [0, 401, 404, 409, 500, 502, 503]) assert.deepEqual(refuse(status), { kind: 'unknown', message: 'Server message' })
+})
+
+test('mobile explains rate limits in minutes', async t => {
+  assert.equal(waitMessage('61'), 'Too many attempts. Try again in 2 minutes.')
+  assert.equal(waitMessage('5'), 'Too many attempts. Try again in 1 minute.')
+  assert.equal(waitMessage(new Date(Date.now() + 590000).toUTCString()), 'Too many attempts. Try again in 10 minutes.')
+  assert.equal(waitMessage('soon'), '')
+  const replies = [
+    Response.json({ error: 'Too many attempts.', code: 'RATE_LIMITED' }, { status: 429, headers: { 'Retry-After': '840' } }),
+    Response.json({ error: 'Wait one minute before resending.' }, { status: 429 })
+  ]
+  t.mock.method(globalThis, 'fetch', async () => replies.shift())
+  await assert.rejects(client()('login', {}), e => e.details.code === 'RATE_LIMITED' && e.message === 'Too many attempts. Try again in 14 minutes.')
+  await assert.rejects(client()('resend-confirmation', {}), e => e.message === 'Wait one minute before resending.')
 })
