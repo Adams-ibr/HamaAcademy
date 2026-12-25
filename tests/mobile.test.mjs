@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { client, price, checkoutHost, RequestError } from '../mobile-app/src/api.ts'
+import { client, price, checkoutHost, checkoutReturn, paymentPage, RequestError } from '../mobile-app/src/api.ts'
+import { articlePage, coverSource, isExternal, isHtml, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
+import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
+import { StudySession } from '../mobile-app/src/course.ts'
 
 test('mobile enrollment progress uses the authenticated API and preserves zero discounts', async t => {
   const patch = { completedLessons: ['first'], currentLessonId: 'first' }
@@ -31,4 +34,180 @@ test('mobile checkout only opens Paystack authorization links', () => {
   for (const url of ['http://checkout.paystack.com/xyz', 'https://checkout.paystack.com.other.test/code', 'https://example.test/']) {
     assert.equal(checkoutHost(url), false)
   }
+})
+
+test('mobile checkout recognises the return page without trusting it', () => {
+  const site = 'https://www.hamaacademy.com'
+  for (const url of [`${site}/mobile-checkout?trxref=HMA-1&reference=HMA-1`, 'https://hamaacademy.com/checkout/?reference=HMA-1',
+    'https://standard.paystack.co/close', 'hamaacademy://checkout']) assert.equal(checkoutReturn(url, site), true, url)
+  for (const url of [`${site}/mobile-checkout`, `${site}/courses?reference=1`, 'http://www.hamaacademy.com/checkout?reference=1',
+    'https://hamaacademy.com.evil.test/checkout?reference=1', 'https://checkout.paystack.com/abc', 'nonsense']) {
+    assert.equal(checkoutReturn(url, site), false, url)
+  }
+  assert.equal(paymentPage('http://10.0.2.2:8787/pay/HMA-1', 'http://10.0.2.2:8787'), true)
+  assert.equal(paymentPage('http://10.0.2.2:8787/pay/HMA-1', site), false)
+  assert.equal(paymentPage(`${site}/pay/HMA-1`, site), false)
+})
+
+test('mobile video links play in the app only over https', () => {
+  const youtube = 'https://www.youtube-nocookie.com/embed/YqQx75OPRa0?rel=0&playsinline=1'
+  for (const url of ['https://youtu.be/YqQx75OPRa0?t=10', 'https://www.youtube.com/watch?list=x&v=YqQx75OPRa0', 'https://m.youtube.com/shorts/YqQx75OPRa0',
+    'https://www.youtube.com/embed/YqQx75OPRa0', 'https://www.youtube-nocookie.com/embed/YqQx75OPRa0', ' https://youtube-nocookie.com/embed/YqQx75OPRa0 ']) {
+    assert.deepEqual(parseVideo(url), { kind: 'embed', url: youtube }, url)
+  }
+  assert.equal(parseVideo('https://vimeo.com/76979871').url, 'https://player.vimeo.com/video/76979871')
+  assert.equal(parseVideo('https://vimeo.com/76979871/ab12cd').url, 'https://player.vimeo.com/video/76979871?h=ab12cd')
+  assert.equal(parseVideo('https://player.vimeo.com/video/76979871?h=ab12cd').url, 'https://player.vimeo.com/video/76979871?h=ab12cd')
+  assert.equal(parseVideo('https://project.supabase.co/storage/v1/object/sign/course-media/a/b/c.mp4?token=x').kind, 'file')
+  assert.equal(parseVideo('https://youtube.com.evil.test/embed/YqQx75OPRa0').kind, 'file')
+  assert.equal(parseVideo('https://www.youtube.com/@hama').open, 'https://www.youtube.com/@hama')
+  assert.equal(parseVideo('http://youtu.be/YqQx75OPRa0').kind, 'unsupported')
+  for (const url of ['javascript:alert(1)', 'file:///sdcard/x.mp4', 'nonsense', '', undefined]) {
+    assert.equal(parseVideo(url).kind, 'unsupported')
+    assert.equal(parseVideo(url).open, undefined)
+  }
+})
+
+test('mobile covers decode the course editor placeholder and reject what cannot be drawn', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><text>Hama</text></svg>'
+  const boxed = svg.replace('<svg', '<svg viewBox="0 0 640 360"')
+  assert.deepEqual(coverSource(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`), { kind: 'svg', xml: boxed })
+  assert.deepEqual(coverSource(`data:image/svg+xml;base64,${btoa(svg)}`), { kind: 'svg', xml: boxed })
+  assert.equal(coverSource('https://example.test/a.jpg').kind, 'image')
+  for (const bad of [undefined, null, '', 'http://example.test/a.jpg', 'data:image/svg+xml;utf8,%E0%A4%A', 'data:text/html,<b>x']) {
+    assert.equal(coverSource(bad).kind, 'none')
+  }
+})
+
+test('mobile lesson text keeps code and decodes entities', () => {
+  assert.equal(isHtml('Use List<String> when a < b && c > d'), false)
+  assert.equal(isHtml('Tom &amp; Jerry'), false)
+  assert.equal(isHtml('One<br>two'), true)
+  assert.deepEqual(paragraphs('a &lt; b &amp;&amp; c\r\n\r\nSannu&nbsp;ku &#8358;5 &#x2713; &unknown; &amp;lt;\n\n\n'),
+    ['a < b && c', 'Sannu ku ₦5 ✓ &unknown; &lt;'])
+})
+
+test('mobile lesson markup runs no scripts and frames only known players', () => {
+  const html = articlePage(`Intro List<String>
+<script>steal()</script><meta http-equiv="refresh" content="0;url=https://evil.test"><base href="https://evil.test">
+<iframe src="https://youtu.be/pQN-pnXPaVg" width="100%"></iframe>
+<iframe src="https://evil.test/?a=1&amp;b=2"></iframe><iframe src="javascript:alert(1)"></iframe>
+<figure><img src="https://example.test/a.png"></figure><p><a href="https://example.test/a.pdf">PDF</a></p>`)
+  const body = html.slice(html.indexOf('<body'))
+  assert.match(html, /default-src 'none'/)
+  assert.doesNotMatch(html, /script-src|unsafe-eval/)
+  assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<body'))
+  assert.match(body, /<p>Intro List&lt;String><\/p>/)
+  assert.doesNotMatch(body, /steal|<meta|<base|javascript:/)
+  assert.deepEqual([...body.matchAll(/<iframe src="([^"]+)"/g)].map(m => m[1]), ['https://www.youtube-nocookie.com/embed/pQN-pnXPaVg?rel=0&amp;playsinline=1'])
+  assert.match(body, /<a href="https:\/\/evil\.test\/\?a=1&amp;b=2">/)
+  assert.match(body, /<img src="https:\/\/example\.test\/a\.png">/)
+  assert.match(body, /a\.pdf">PDF/)
+  for (const url of ['intent://x', 'hamaacademy://checkout', 'file:///etc/hosts', 'javascript:alert(1)']) assert.equal(isExternal(url), false)
+})
+
+test('mobile lessons swap an expired media link for the current one', () => {
+  const file = token => `https://p.supabase.co/storage/v1/object/sign/course-media/c/u/notes.pdf?token=${token}`
+  const lesson = { content: `<a href="${file('new')}">PDF</a>` }
+  assert.equal(resign(file('old'), lesson), file('new'))
+  assert.equal(resign('https://example.test/a?token=old', lesson), 'https://example.test/a?token=old')
+  assert.equal(unsigned(lesson.content), unsigned(`<a href="${file('old')}">PDF</a>`))
+})
+
+test('mobile back leaves lessons and courses before it leaves the app', () => {
+  const run = (...actions) => actions.reduce(navigate, start)
+  const names = nav => nav.stack.map(entry => entry.route.name)
+  const go = to => ({ type: 'go', to })
+  const course = { name: 'Course', id: 'c' }, lesson = id => ({ name: 'Lesson', id: 'c', lesson: id })
+  let nav = run(go('Learning'), go({ name: 'Contents', id: 'c' }), go(lesson('1')), go(lesson('2')))
+  assert.deepEqual(names(nav), ['Learning', 'Contents', 'Lesson'])
+  assert.equal(top(nav).lesson, '2')
+  assert.equal(nav.stack[2].key, navigate(nav, go(lesson('3'))).stack[2].key)
+  nav = navigate(nav, { type: 'back' })
+  assert.equal(top(nav).name, 'Contents')
+  nav = navigate(navigate(nav, { type: 'back' }), { type: 'back' })
+  assert.deepEqual(names(nav), ['Home'])
+  assert.equal(canGoBack(nav), false)
+  assert.equal(canGoBack(run(go('Courses'))), true)
+
+  // Signing in returns to the course that asked for it.
+  assert.deepEqual(top(run(go('Courses'), go(course), go('Sign in'), { type: 'signedIn' })), course)
+  // Cart opened twice is one step back, and a second course is a second screen.
+  assert.deepEqual(names(run(go('Cart'), go(course), go('Cart'))), ['Home', 'Cart'])
+  assert.deepEqual(names(run(go(course), go({ name: 'Course', id: 'd' }))), ['Home', 'Course', 'Course'])
+  // Payment lands on the course, with My Learning underneath and no way back into the payment.
+  nav = run(go('Cart'), go({ name: 'Checkout', ids: ['c'] }), { type: 'reset', tab: 'Learning', routes: [{ name: 'Contents', id: 'c' }], notice: 'Paid' })
+  assert.deepEqual(names(nav), ['Learning', 'Contents'])
+  assert.equal(nav.notice, 'Paid')
+  assert.equal(new Set(nav.stack.map(entry => entry.key)).size, 2)
+})
+
+/** A stand-in for the server's record_progress: it merges, and refuses lessons outside the course. */
+function studyServer(lessons) {
+  const server = { lessons, down: false, done: [], current: undefined, sent: [], loads: 0 }
+  const enrollment = () => ({ courseId: 'c', progress: Math.floor(100 * server.done.length / server.lessons.length),
+    completedLessons: [...server.done], currentLessonId: server.current })
+  server.api = async (path, body, method) => {
+    if (server.down) throw new RequestError(0, 'Offline')
+    if (path === 'courses/c/full') { server.loads++; return { course: { id: 'c', sections: [{ lessons: server.lessons.map(id => ({ id })) }] } } }
+    if (path === 'me/enrollments') return { enrollments: [enrollment()] }
+    assert.equal(`${method} ${path}`, 'PATCH me/enrollments/c')
+    server.sent.push(body)
+    if (![...body.completedLessons, body.currentLessonId ?? server.lessons[0]].every(id => server.lessons.includes(id))) throw new RequestError(422, 'Could not record progress.')
+    server.done = [...new Set([...server.done, ...body.completedLessons])]
+    server.current = body.currentLessonId ?? server.current
+    return { enrollment: enrollment() }
+  }
+  return server
+}
+
+test('mobile progress survives a failed save and is sent again', async () => {
+  const server = studyServer(['1', '2', '3'])
+  const study = new StudySession(server.api, 'c')
+  await study.load()
+  server.down = true
+  study.open('1'); study.complete('1'); study.open('2'); await study.save()
+  assert.deepEqual(study.get().done, ['1'])
+  assert.equal(study.get().unsaved, 'Offline')
+  server.down = false
+  study.complete('2'); await study.save()
+  assert.deepEqual(server.done, ['1', '2'])
+  assert.equal(server.current, '2')
+  assert.equal(study.get().unsaved, '')
+  assert.equal(study.get().enrollment.progress, 66)
+  study.complete('3'); await study.save()
+  assert.deepEqual(server.sent.at(-1).completedLessons, ['3'])
+})
+
+test('mobile progress refetches a changed course and drops lessons it no longer has', async () => {
+  const server = studyServer(['1', '2'])
+  const study = new StudySession(server.api, 'c')
+  await study.load()
+  server.lessons = ['2', '4']
+  study.open('1'); study.complete('1'); study.complete('2'); await study.save()
+  assert.equal(server.loads, 2)
+  assert.deepEqual(server.done, ['2'])
+  assert.deepEqual(study.get().done, ['2'])
+  assert.equal(study.get().unsaved, '')
+  // A refusal that a refetch does not explain is shown, not repeated forever.
+  const refuse = async (path, body, method) => method === 'PATCH' ? Promise.reject(new RequestError(422, 'No')) : server.api(path)
+  const stuck = new StudySession(refuse, 'c')
+  stuck.complete('2'); await stuck.save()
+  assert.equal(stuck.get().unsaved, 'No')
+})
+
+test('mobile lesson content is fetched again before its media links expire', async t => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const server = studyServer(['1'])
+  const study = new StudySession(server.api, 'c')
+  await study.load(); await study.load()
+  assert.equal(server.loads, 1)
+  t.mock.timers.tick(51 * 60 * 1000)
+  server.down = true
+  assert.equal(await study.load(), false)
+  assert.equal(study.get().course.id, 'c')
+  assert.equal(study.get().error, '')
+  server.down = false
+  await study.load()
+  assert.equal(server.loads, 2)
 })

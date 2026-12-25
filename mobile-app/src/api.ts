@@ -3,13 +3,18 @@ export type User = { id: string; name: string; email: string; role: string }
 export type Session = { user: User; token: string }
 export type Course = {
   id: string; title: string; price: number; discountPrice?: number; thumbnail?: string
-  description?: string; categoryName?: string; instructorName?: string; level: string
+  subtitle?: string; description?: string; categoryName?: string; instructorName?: string; level?: string
+}
+export type Outline = Course & {
+  objectives: string[]; requirements: string[]
+  sections: { id: string; title: string; lessons: { id: string; title: string; type: string; duration: number }[] }[]
 }
 export type Lists = { cart: Course[]; wishlist: Course[] }
 export type Enrollment = {
   courseId: string; course?: Course; progress: number; currentLessonId?: string; completedLessons: string[]
+  certificateIssued?: boolean
 }
-export type Lesson = { id: string; title: string; type: string; content?: string; videoUrl?: string; resourceUrl?: string }
+export type Lesson = { id: string; title: string; type: string; duration?: number; content?: string; videoUrl?: string; resourceUrl?: string }
 export type Client = <T>(path: string, body?: object, method?: string) => Promise<T>
 
 export class RequestError extends Error {
@@ -50,3 +55,18 @@ export function client(token?: string, expired?: () => void): Client {
 export const price = (course: Course) => course.discountPrice ?? course.price
 export const money = (value: number) => value === 0 ? 'Free' : `₦${Number(value).toLocaleString('en-NG')}`
 export const checkoutHost = (url: string) => /^https:\/\/checkout\.paystack\.com\/[a-z0-9_-]+$/i.test(url)
+
+/** Payment pages open only on Paystack, or on the local mock API that a debug build is pointed at. */
+export const paymentPage = (url: string, api = origin) =>
+  checkoutHost(url) || (api.startsWith('http://') && url.startsWith(`${api}/pay/`))
+
+/** Paystack is finished with the student. This never means paid: only the server can say that. */
+export function checkoutReturn(url: string, api = origin) {
+  if (url === 'hamaacademy://checkout') return true
+  try {
+    const { protocol, host, origin: from, pathname, searchParams } = new URL(url)
+    if (host === 'standard.paystack.co') return protocol === 'https:' && pathname === '/close'
+    const known = new URL(api).origin === from || (protocol === 'https:' && /^(?:www\.)?hamaacademy\.com$/.test(host))
+    return known && /^\/(?:mobile-)?checkout\/?$/.test(pathname) && !!(searchParams.get('reference') || searchParams.get('trxref'))
+  } catch { return false }
+}
