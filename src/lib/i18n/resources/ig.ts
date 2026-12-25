@@ -484,6 +484,9 @@ export default {
   },
 
   assess: {
+    true: "Eziokwu",
+    false: "Ụgha",
+    noQuestions: "Ule a enwebeghị ajụjụ. Ọ naghị egbochi asambodo gị.",
     fromDraft: "Oge agwụla, ya mere e nyere azịza ikpeazụ ruru anyị akara.",
     retrySaved: "Oge agwụla. Echekwala azịza gị n'aka anyị, a ga-enyekwa ha akara ọbụna ma i mechie ibe a. Anyị na-ewepụta nsonaazụ gị…",
     retryUnsaved: "Oge agwụla, mana mgbanwe ikpeazụ gị erubeghị anyị. Anyị na-anwa ọzọ. Ọ bụrụ na ha erughị n'oge, naanị azịza anyị nwere ka a ga-enye akara.",
@@ -516,7 +519,7 @@ export default {
     passed: 'Ule gafere!',
     keepPracticing: "Gaa n\'ihu na-agba mbọ",
     certificateEarned: 'E Nwetara Asambodo!',
-    certificateEarnedDesc: 'Ekele! I gafere akara 70% achọrọ wee nweta asambodo gị.',
+    certificateEarnedDesc: 'Ekele! I gafere akara {{score}}% achọrọ wee nweta asambodo gị.',
     viewCertificate: 'Lelee Asambodo',
     youScored: 'I nwetara',
     scoredOf: "({{correct}} n\'ime {{total}} ziri ezi)",

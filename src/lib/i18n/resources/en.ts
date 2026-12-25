@@ -484,6 +484,9 @@ export default {
   },
 
   assess: {
+    true: "True",
+    false: "False",
+    noQuestions: "This assessment has no questions yet. It does not hold back your certificate.",
     fromDraft: "Time ran out, so the last answers that reached us were scored.",
     retrySaved: "Time is up. Your answers are already saved with us and will be scored, even if you close this page. Getting your result…",
     retryUnsaved: "Time is up, but your latest changes have not reached us yet. Trying again. If they do not arrive in time, only the answers we already have will be scored.",
@@ -516,7 +519,7 @@ export default {
     passed: 'Assessment passed!',
     keepPracticing: 'Keep practicing',
     certificateEarned: 'Certificate Earned!',
-    certificateEarnedDesc: 'Congratulations! You passed the 70% cutoff requirement and earned your official certificate.',
+    certificateEarnedDesc: 'Congratulations! You passed the {{score}}% cutoff requirement and earned your official certificate.',
     viewCertificate: 'View Certificate',
     youScored: 'You scored',
     scoredOf: '({{correct}} of {{total}} correct)',

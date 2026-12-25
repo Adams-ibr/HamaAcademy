@@ -484,6 +484,9 @@ export default {
   },
 
   assess: {
+    true: "True",
+    false: "False",
+    noQuestions: "Dis assessment never get questions yet. E no go stop your certificate.",
     fromDraft: "Time don finish, so we score the last answers wey reach us.",
     retrySaved: "Time don finish. Your answers don already dey save with us and we go score dem, even if you close this page. We dey bring your result…",
     retryUnsaved: "Time don finish, but your last changes never reach us. We dey try again. If dem no reach on time, na only the answers wey we get we go score.",
@@ -516,7 +519,7 @@ export default {
     passed: 'Assessment don pass!',
     keepPracticing: 'Keep trying',
     certificateEarned: 'Certificate Don Land!',
-    certificateEarnedDesc: 'Congrats! You pass the 70% cut-off mark and collect your verified certificate.',
+    certificateEarnedDesc: 'Congrats! You pass the {{score}}% cut-off mark and collect your verified certificate.',
     viewCertificate: 'View Certificate',
     youScored: 'You score',
     scoredOf: '({{correct}} out of {{total}} correct)',

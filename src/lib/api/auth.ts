@@ -413,6 +413,8 @@ export interface AdminCourseListResult {
   page: number
   perPage: number
   hasMore: boolean
+  /** Of all courses, whatever the filters. Missing from older servers. */
+  counts?: { all: number; published: number; pending: number; draft: number }
 }
 
 export interface AdminCourseInput {
@@ -655,6 +657,8 @@ export interface StudentAssessment {
   /** Only essays, handed in. They are not scored. */
   awaitingReview: boolean
   lastAttemptAt: string | null
+  /** The latest attempt that ended without being handed in. Missing from older servers. */
+  timedOut?: { score: number | null; scored: boolean } | null
   /** The attempt in progress. It is not part of attemptCount. remainingSeconds is null without a time limit. */
   attempt: { id: string; startedAt: string; deadline: string | null; remainingSeconds: number | null
     /** The draft on the server. Only when starting. */

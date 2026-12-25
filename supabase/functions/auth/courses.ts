@@ -164,16 +164,22 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
   if (status !== 'all') query = query.eq('status', status)
   if (category !== 'all') query = query.eq('category_id', uuid(category) ?? NO_ID)
 
-  const { data, count, error } = await query
-    .order('created_at', { ascending: false })
-    .range(offset, offset + perPage - 1)
+  const countOf = async (only?: string) => {
+    const all = supabase.from('courses').select('id', { count: 'exact', head: true })
+    return (await (only ? all.eq('status', only) : all).throwOnError()).count ?? 0
+  }
+  const [{ data, count, error }, all, published, pending, draft] = await Promise.all([
+    query.order('created_at', { ascending: false }).range(offset, offset + perPage - 1),
+    countOf(), countOf('published'), countOf('pending'), countOf('draft')
+  ])
 
   if (error) return errorResponse(500, 'Failed to load courses: ' + error.message)
 
   const rows = (data ?? []) as CourseRow[]
   const courses = rows.map(mapCourse)
 
-  return json({ courses, total: count ?? rows.length, page, perPage, hasMore: (count ?? 0) > offset + rows.length })
+  return json({ courses, total: count ?? rows.length, page, perPage, hasMore: (count ?? 0) > offset + rows.length,
+    counts: { all, published, pending, draft } })
 }
 
 const NO_ID = '00000000-0000-0000-0000-000000000000' // matches no row

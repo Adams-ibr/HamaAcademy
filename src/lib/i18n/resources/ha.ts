@@ -485,6 +485,9 @@ export default {
   },
 
   assess: {
+    true: "Gaskiya",
+    false: "Ƙarya",
+    noQuestions: "Har yanzu babu tambayoyi a wannan jarrabawar. Ba ta hana ka samun Shaidar Kammalawa.",
     fromDraft: "Lokaci ya ƙare, don haka an ba da maki ga amsoshin ƙarshe da suka iso gare mu.",
     retrySaved: "Lokaci ya ƙare. Amsoshinka suna adane a wurinmu kuma za a ba su maki, ko da ka rufe shafin. Ana karɓo sakamakonka…",
     retryUnsaved: "Lokaci ya ƙare, amma canje-canjenka na ƙarshe ba su iso gare mu ba tukuna. Ana sake gwadawa. Idan ba su iso kan lokaci ba, amsoshin da muke da su kaɗai za a ba maki.",
@@ -517,7 +520,7 @@ export default {
     passed: 'Jarrabawar ta ci nasara!',
     keepPracticing: 'Ci gaba da gwadawa',
     certificateEarned: 'An Samu Shaidar Kammalawa!',
-    certificateEarnedDesc: 'Muna taya ka murna! Ka wuce ƙofar kashi 70% kuma ka sami Shaidar Kammalawarka ta asali.',
+    certificateEarnedDesc: 'Muna taya ka murna! Ka wuce ƙofar kashi {{score}}% kuma ka sami Shaidar Kammalawarka ta asali.',
     viewCertificate: 'Duba Shaidar Kammalawa',
     youScored: 'Ka samu',
     scoredOf: '({{correct}} daga {{total}} daidai)',
