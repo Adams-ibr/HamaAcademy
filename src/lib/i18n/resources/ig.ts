@@ -484,6 +484,9 @@ export default {
   },
 
   assess: {
+    fromDraft: "Oge agwụla, ya mere e nyere azịza ikpeazụ ruru anyị akara.",
+    retrySaved: "Oge agwụla. Echekwala azịza gị n'aka anyị, a ga-enyekwa ha akara ọbụna ma i mechie ibe a. Anyị na-ewepụta nsonaazụ gị…",
+    retryUnsaved: "Oge agwụla, mana mgbanwe ikpeazụ gị erubeghị anyị. Anyị na-anwa ọzọ. Ọ bụrụ na ha erughị n'oge, naanị azịza anyị nwere ka a ga-enye akara.",
     resume: "Gaa n'ihu na ule",
     clockNote: "Ọ bụrụ na ị malite, i jirila otu ugboro. Oge ga na-aga n'ihu ọbụna ma ị pụọ ma ọ bụ bugharịa ibe a.",
     expired: "Oge gwụrụ tupu azịza gị eruo anyị, ya mere e nyeghị ugboro a akara.",
@@ -1100,7 +1103,7 @@ export default {
     qtypeTruefalse: 'Eziokwu / Ụgha',
     qtypeShort: 'Azịza dị mkpirikpi',
     qtypeEssay: 'Edemede ogologo',
-    essayNote: "A na-echekwa azịza edemede ogologo mana a naghị enye ha akara: enwebeghị ụzọ isi mee ya ebe a. Ha anaghị agụnye n'akara ma ọ bụ n'asambodo.",
+    essayNote: "A na-echekwa azịza edemede ogologo, mana ọ dịghị onye nwere ike inye ha akara ebe a ugbu a, ha anaghịkwa agbakwunye na akara. Ule nwere naanị edemede anaghị egbochi asambodo ma nwa akwụkwọ dee ihe. Ọ bụrụ na e nyefee ya n'efu, e jirila otu ugboro, ọ gafeghịkwa.",
     qtypeFill: 'Dejupụta oghere',
     moveUp: 'Bulie elu',
     moveDown: 'Wetu ala',

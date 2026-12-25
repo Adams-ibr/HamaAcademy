@@ -4,13 +4,14 @@ import { readdir } from 'node:fs/promises'
 import { EARLIER, LATER, openDatabase } from './database.mjs'
 import { authorCourseStatus } from '../supabase/functions/auth/rules.ts'
 
-const UPSTREAM = EARLIER.filter(file => !/\/2026122[5-7]/.test(file))
-const NEW = [...EARLIER, ...LATER].filter(file => /\/2026122[5-7]/.test(file))
+const UPSTREAM = EARLIER.filter(file => !/\/2026122[5-8]/.test(file))
+const NEW = [...EARLIER, ...LATER].filter(file => /\/2026122[5-8]/.test(file))
 const empty = { sections: [], objectives: [], requirements: [], faqs: [], assessments: [] }
 const curriculum = (titles, exams = 0) => ({
   ...empty,
   sections: [{ id: crypto.randomUUID(), title: 'S', lessons: titles.map(title => ({ id: crypto.randomUUID(), title, type: 'video', duration: 1 })) }],
-  assessments: Array.from({ length: exams }, () => ({ id: crypto.randomUUID(), title: 'E', passingScore: 50, retakeLimit: 9, timeLimit: 5, questions: [] }))
+  assessments: Array.from({ length: exams }, () => ({ id: crypto.randomUUID(), title: 'E', passingScore: 50, retakeLimit: 9, timeLimit: 5,
+    questions: [{ id: crypto.randomUUID(), type: 'mc', question: 'Q', options: ['a', 'b'], answer: '0' }] }))
 })
 
 test('every migration is listed for the tests, in order', async () => {

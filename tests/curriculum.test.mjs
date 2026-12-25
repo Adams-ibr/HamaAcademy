@@ -8,7 +8,8 @@ test('saving a course', async t => {
   const id = await course(0)
   const uuid = () => crypto.randomUUID()
   const lesson = title => ({ id: uuid(), title, type: 'video', duration: 5 })
-  const exam = title => ({ id: uuid(), title, timeLimit: 30, passingScore: 70, retakeLimit: 3, questions: [] })
+  const exam = title => ({ id: uuid(), title, timeLimit: 30, passingScore: 70, retakeLimit: 3,
+    questions: [{ id: uuid(), type: 'mc', question: 'Q', options: ['a', 'b'], answer: '0' }] })
   const draft = {
     sections: [{ id: uuid(), title: 'Section', lessons: [lesson('One'), lesson('Two')] }],
     objectives: ['Learn'], requirements: [],
@@ -98,7 +99,10 @@ test('saving a course', async t => {
     await save(draft)
     assert.equal((await progress([])).certificate_issued, false)
     const issued = []
-    for (const { id: exam } of draft.assessments) {
+    // One without questions cannot be taken, so it is not asked for.
+    draft.assessments.push({ ...exam('Empty'), questions: [] })
+    await save(draft)
+    for (const { id: exam } of draft.assessments.slice(0, 3)) {
       issued.push(!!(await one("select record_attempt($1,$2,'{}',100) as r", [user, exam])).r.certificate_id)
     }
     assert.deepEqual(issued, [false, false, true])

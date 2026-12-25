@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { client, price, checkoutHost, checkoutReturn, inTurn, joinPages, money, naira, paymentAnswer, paymentChecks, paymentPage, paymentRefusal, RequestError, supportAddress, supportFallback, supportLink, waitMinutes } from '../mobile-app/src/api.ts'
+import { client, price, checkoutHost, checkoutReturn, inTurn, joinPages, money, naira, pagedCatalogue, paymentAnswer, paymentChecks, paymentPage, paymentRefusal, RequestError, supportAddress, supportFallback, supportLink, waitMinutes } from '../mobile-app/src/api.ts'
 import { articlePage, coverSource, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
 import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
 import { readFileSync } from 'node:fs'
@@ -697,4 +697,13 @@ test('mobile catalogue pages join without repeats and stop at the end', () => {
 test('mobile earnings of zero are an amount, not a free course', () => {
   assert.deepEqual([naira(0), naira(1999.6), money(0)], ['₦0', '₦2,000', 'Kyauta'])
   assert.doesNotMatch(ha['notice.announcements'], /kwas/)
+})
+
+test('an older server without pages is asked for the whole catalogue', async () => {
+  const asked = []
+  const api = reply => pagedCatalogue(async path => { asked.push(path); return reply(path) })
+  const old = await api(path => ({ courses: path.includes('limit') ? [1] : [1, 2] }))('courses?limit=20&search=a')
+  assert.deepEqual([old.courses, asked.splice(0)], [[1, 2], ['courses?limit=20&search=a', 'courses?search=a']])
+  await api(() => ({ courses: [1], total: 30, hasMore: true }))('courses?limit=20&search=a')
+  assert.equal(asked.length, 1)
 })

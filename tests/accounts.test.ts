@@ -1018,7 +1018,9 @@ async function examCourse(questions: Row[], exam: Row = {}) {
     id, learner, questions: assessment.questions.map(q => q.id), lesson: body.sections[0].lessons[0].id,
     open: async () => (await call('GET', path, undefined, learner)).body.assessment,
     listed: async () => (await call('GET', '/me/assessments', undefined, learner)).body.assessments[0],
-    start: () => call('POST', `${path}/start`, {}, learner),
+    start: (attemptId?: string) => call('POST', `${path}/start`, { attemptId }, learner),
+    draft: (answers: unknown, attemptId: string, who = learner) => call('PUT', `${path}/attempt/draft`, { answers, attemptId }, who),
+    finish: (attemptId: string) => call('POST', `${path}/attempt`, { attemptId, fromDraft: true }, learner),
     submit: (answers: Row, attemptId?: string) => call('POST', `${path}/attempt`, { answers, attemptId }, learner),
     /** Moves the running attempt back in time. */
     wait: (seconds: number) => rows(`update assessment_attempts set started_at=started_at-$2*interval '1 second',
@@ -1134,4 +1136,56 @@ test('the catalogue loads page by page, with search, filters and order', async (
   equal([titles(await list('sort=popular&limit=2')), titles(await list('sort=price-desc&limit=2')), titles(await list('sort=price-asc&limit=3&price=paid'))], ['65', '65', '412'], 'order')
   equal((await Promise.all(['price=free&sort=popular', 'price=discount', 'certificate=true&sort=popular', 'level=Beginner&sort=popular', 'level=junk'].map(list))).map(titles), ['30', '4', '10', '531', ''], 'filters')
   equal([(await list('sort=constructor')).total, (await list('category=none')).total], [7, 0], 'unknown values')
+})
+
+test('going on with an attempt that has ended never starts another', async () => {
+  const exam = await examCourse([mc])
+  const { id } = (await exam.start()).body.assessment.attempt
+  equal((await exam.start(id)).body.assessment.attempt.id, id, 'still running')
+  await exam.wait(640)
+  const late = await exam.start(id)
+  equal([late.status, late.body.code, late.body.result], [409, 'attempt_expired', undefined], 'over')
+  equal([(await exam.listed()).attemptCount, (await exam.listed()).attempt], [1, null], 'one attempt used')
+  const next = (await exam.start()).body.assessment.attempt.id
+  equal(next !== id, true, 'an explicit start')
+  await exam.draft({ [exam.questions[0]]: '0' }, next)
+  await exam.wait(640)
+  const scored = await exam.start(next)
+  equal([scored.body.code, scored.body.result.score, scored.body.result.passed, scored.body.result.fromDraft], ['attempt_expired', 100, true, true], 'with its result')
+  const other = await examCourse([mc])
+  const sent = (await other.start()).body.assessment.attempt.id
+  await other.submit({}, sent)
+  const again = await other.start(sent)
+  equal([again.body.code, again.body.result.score], ['attempt_submitted', 0], 'submitted elsewhere')
+  equal([(await other.start(id)).body.code, (await other.start('junk')).body.code], ['attempt_not_started', 'attempt_not_started'], 'unknown')
+})
+
+test('a draft comes back on another device and is scored when nobody submits', async () => {
+  const exam = await examCourse([mc, essay])
+  const { id } = (await exam.start()).body.assessment.attempt
+  const right = { [exam.questions[0]]: '0', [exam.questions[1]]: 'Text' }
+  equal((await exam.finish(id)).body.code, 'attempt_running', 'nothing stored yet')
+  equal((await exam.draft({ ...right, other: 'x', [exam.questions[1]]: 7 }, id)).status, 200, 'saved')
+  equal((await exam.start(id)).body.assessment.attempt.answers, { [exam.questions[0]]: '0' }, 'only real answers')
+  await exam.draft(right, id)
+  equal([(await exam.finish(id)).body.code, (await exam.listed()).attempt.id], ['attempt_running', id], 'a fast clock ends nothing')
+  equal((await exam.draft({ [exam.questions[1]]: 'x'.repeat(100_001) }, id)).status, 413, 'too long')
+  equal((await exam.draft(right, id, await person('student'))).status, 403, 'a stranger')
+  await exam.wait(605)
+  const done = (await exam.finish(id)).body.result
+  equal([done.score, done.passed, done.fromDraft, done.gradedAnswers[exam.questions[1]].given], [100, true, true, 'Text'], 'finished from the draft')
+  equal((await exam.submit({}, id)).body.result, done, 'a blank device changes nothing')
+  equal([(await exam.draft({}, id)).status, (await exam.draft({}, id)).body.code], [409, 'attempt_ended'], 'closed')
+
+  const left = (await exam.start()).body.assessment.attempt.id
+  await exam.draft(right, left)
+  await exam.wait(631)
+  equal((await exam.draft({}, left)).body.code, 'attempt_ended', 'too late for a draft')
+  equal([(await exam.listed()).attemptCount, (await rows('select status,score from assessment_attempts where id=$1', [left]))[0]],
+    [2, { status: 'submitted', score: 100 }], 'opening the list settles it')
+
+  const words = await examCourse([essay])
+  await words.draft({ [words.questions[0]]: 'My essay' }, (await words.start()).body.assessment.attempt.id)
+  await words.wait(640)
+  equal((await words.listed()).awaitingReview, true, 'an essay')
 })

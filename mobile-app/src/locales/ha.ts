@@ -251,7 +251,10 @@ export const ha: Record<Key, string> = {
   'quiz.submit': 'Aika amsoshi', // new
   'quiz.leave': 'Fita daga jarrabawa', // new
   'quiz.leaveTitle': 'Za ka fita daga jarrabawar?', // new
-  'quiz.leaveText': 'Ba a aika amsoshinka ba. Suna nan a wayarka, amma idan akwai iyakar lokaci, zai ci gaba da tafiya.', // new
+  'quiz.leaveText': 'An adana amsoshinka, amma ba a ƙaddamar da su ba. Idan akwai iyakar lokaci, zai ci gaba da tafiya.', // new
+  'quiz.fromDraft': 'Lokaci ya ƙare, don haka an ba da maki ga amsoshin ƙarshe da suka iso gare mu.', // new
+  'quiz.retrySaved': 'Lokaci ya ƙare. Amsoshinka suna adane a wurinmu kuma za a ba su maki, ko da ka rufe manhajar. Ana karɓo sakamakonka…', // new
+  'quiz.retryUnsaved': 'Lokaci ya ƙare, amma canje-canjenka na ƙarshe ba su iso gare mu ba tukuna. Ana sake gwadawa. Idan ba su iso kan lokaci ba, amsoshin da muke da su kaɗai za a ba maki.', // new
   'quiz.resume': 'Ci gaba da jarrabawa', // new
   'quiz.clockNote': 'Da zarar ka fara, ka yi amfani da gwaji ɗaya. Lokaci zai ci gaba da tafiya ko da ka fita ko ka rufe manhajar.', // new
   'quiz.expired': 'Lokaci ya ƙare kafin amsoshinka su iso gare mu, don haka ba a ba da maki ga wannan gwajin ba.', // new

@@ -484,6 +484,9 @@ export default {
   },
 
   assess: {
+    fromDraft: "Àkókò ti parí, nítorí náà a fún àwọn ìdáhùn tó dé ọ̀dọ̀ wa kẹ́yìn ní máàkì.",
+    retrySaved: "Àkókò ti parí. Àwọn ìdáhùn rẹ ti wà ní ìpamọ́ lọ́dọ̀ wa, a ó sì fún wọn ní máàkì, kódà bí o bá pa ojú ìwé yìí dé. À ń mú èsì rẹ wá…",
+    retryUnsaved: "Àkókò ti parí, ṣùgbọ́n àwọn àyípadà rẹ tó kẹ́yìn kò tíì dé ọ̀dọ̀ wa. À ń tún gbìyànjú. Bí wọn kò bá dé lásìkò, àwọn ìdáhùn tó wà lọ́wọ́ wa nìkan la ó fún ní máàkì.",
     resume: "Tẹ̀síwájú nínú ìdánwò",
     clockNote: "Bí o bá bẹ̀rẹ̀, o ti lo ìgbìyànjú kan. Àkókò yóò máa lọ, kódà bí o bá kúrò tàbí tún ojú ìwé yìí ṣí.",
     expired: "Àkókò parí kí àwọn ìdáhùn rẹ tó dé ọ̀dọ̀ wa, nítorí náà a kò fún ìgbìyànjú yìí ní máàkì.",
@@ -1100,7 +1103,7 @@ export default {
     qtypeTruefalse: 'Òótọ́ / Irọ́',
     qtypeShort: 'Ìdáhùn kúkúrú',
     qtypeEssay: 'Àròyé',
-    essayNote: "A ń fi àwọn ìdáhùn àròyé pamọ́ ṣùgbọ́n a kì í fún wọn ní máàkì: kò tíì sí ọ̀nà láti ṣe é níbí. Wọn kò kà sí máàkì tàbí ìwé-ẹ̀rí.",
+    essayNote: "A ń fi àwọn ìdáhùn àròyé pamọ́, ṣùgbọ́n kò tíì sí ẹni tó lè fún wọn ní máàkì níbí, wọn kò sì fi kún máàkì. Ìdánwò tó ní àròyé nìkan kò dí ìwé-ẹ̀rí lọ́wọ́ bí akẹ́kọ̀ọ́ bá kọ nǹkan kan. Bí ó bá fi í ránṣẹ́ ní òfìfo, ó ti lo ìgbìyànjú kan, kò sì yege.",
     qtypeFill: 'Kún àlàfo',
     moveUp: 'Gbé sókè',
     moveDown: 'Gbé sísàlẹ̀',

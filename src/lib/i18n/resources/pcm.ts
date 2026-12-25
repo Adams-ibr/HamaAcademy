@@ -484,6 +484,9 @@ export default {
   },
 
   assess: {
+    fromDraft: "Time don finish, so we score the last answers wey reach us.",
+    retrySaved: "Time don finish. Your answers don already dey save with us and we go score dem, even if you close this page. We dey bring your result…",
+    retryUnsaved: "Time don finish, but your last changes never reach us. We dey try again. If dem no reach on time, na only the answers wey we get we go score.",
     resume: "Continue assessment",
     clockNote: "Once you start, you don use one try. Time go still dey run even if you comot or reload this page.",
     expired: "Time don finish before your answers reach us, so we no score this try.",
@@ -1100,7 +1103,7 @@ export default {
     qtypeTruefalse: 'True / False',
     qtypeShort: 'Short answer',
     qtypeEssay: 'Essay',
-    essayNote: "We dey save essay answers but nobody dey grade dem: no way to mark dem here yet. Dem no count for score or certificate.",
+    essayNote: "We dey save essay answers but nobody fit grade dem here yet, and dem no dey add to score. Assessment wey get only essay no go stop certificate once the learner write something. If dem submit am empty, e don use one try and e no pass.",
     qtypeFill: 'Fill in the blank',
     moveUp: 'Move up',
     moveDown: 'Move down',

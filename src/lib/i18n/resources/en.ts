@@ -484,6 +484,9 @@ export default {
   },
 
   assess: {
+    fromDraft: "Time ran out, so the last answers that reached us were scored.",
+    retrySaved: "Time is up. Your answers are already saved with us and will be scored, even if you close this page. Getting your result…",
+    retryUnsaved: "Time is up, but your latest changes have not reached us yet. Trying again. If they do not arrive in time, only the answers we already have will be scored.",
     resume: "Continue assessment",
     clockNote: "Starting uses one attempt. The clock then keeps running, even if you leave or reload this page.",
     expired: "Time ran out before your answers reached us, so this attempt was not scored.",
@@ -1100,7 +1103,7 @@ export default {
     qtypeTruefalse: 'True / False',
     qtypeShort: 'Short answer',
     qtypeEssay: 'Essay',
-    essayNote: "Essay answers are saved but never graded: there is no way to mark them here yet. They do not count towards the score or the certificate.",
+    essayNote: "Essay answers are saved but nobody can grade them here yet, and they never add to the score. An assessment with only essays does not hold back the certificate once the learner writes something. Handed in blank, it uses an attempt and is not passed.",
     qtypeFill: 'Fill in the blank',
     moveUp: 'Move up',
     moveDown: 'Move down',
