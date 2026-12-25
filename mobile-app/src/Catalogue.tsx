@@ -29,8 +29,11 @@ export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
   const first = catalogue.data
   const courses = first && joinPages(first.courses, more ?? { courses: [] }).courses
   const hasMore = !home && (more?.courses.length ? more.hasMore : first?.hasMore)
+  const loading = useRef('')
   const loadMore = async () => {
-    if (!courses) return
+    // A second tap arrives before the button is off.
+    if (!courses || loading.current === path) return
+    loading.current = path
     const before = { path, courses: more?.courses ?? [], hasMore: true, error: '' }
     setRest({ ...before, busy: true })
     try {
@@ -38,7 +41,7 @@ export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
       if (latest.current === path) setRest({ ...page, path, busy: false, error: '' })
     } catch (e) {
       if (latest.current === path) setRest({ ...before, busy: false, error: (e as Error).message })
-    }
+    } finally { if (loading.current === path) loading.current = '' }
   }
   return <>
     <Text accessibilityRole="header" style={s.title}>{t('courses.explore')}</Text>
