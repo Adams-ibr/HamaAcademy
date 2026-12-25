@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the older run. Runs on main are never cancelled:
+# each one only checks mobile when its own commits changed it.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -26,3 +32,38 @@ jobs:
       - run: deno test --allow-env --node-modules-dir=none --no-lock tests/router.test.ts
       - run: npm run build
       - run: node scripts/check-bundle.mjs
+
+  # The job always runs and reports, so it can be a required check. Its steps are skipped
+  # when mobile-app/ is unchanged. tests/mobile.test.mjs runs in `checks` with npm test.
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check for mobile changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Manual runs, new branches and force pushes have no usable base: check everything.
+          if [ -n "$BASE_SHA" ] && files=$(git diff --name-only "$BASE_SHA...HEAD") &&
+              ! grep -qE '^(mobile-app/|\.github/workflows/ci\.yml$)' <<<"$files"; then
+            echo "mobile-app/ is unchanged; skipping."
+            echo "mobile=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "mobile=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v5
+        if: steps.changes.outputs.mobile == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile-app/package-lock.json
+      - if: steps.changes.outputs.mobile == 'true'
+        working-directory: mobile-app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npx --yes expo-doctor@1
