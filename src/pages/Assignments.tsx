@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router'
 import { Button } from '../components/ui'
 import { getStoredToken, studentApi, type AdminCourse } from '../lib/api/auth'
 import { useLearning, type Assignment } from '../lib/api/learning'

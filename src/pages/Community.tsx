@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router'
 import { type Forum, useLearning } from '../lib/api/learning'
 import { Button, SearchInput } from '../components/ui'
 import { timeAgo } from '../lib/utils'

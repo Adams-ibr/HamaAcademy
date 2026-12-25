@@ -1,5 +1,4 @@
-import { useParams } from 'react-router-dom'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router'
 import {
   ArrowRight, BookOpen, CheckCircle2, Clock, Compass, GraduationCap, HelpCircle,
   LifeBuoy, Mail, MessageSquare, Search, ShieldCheck, Sparkles, Star, Users

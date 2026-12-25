@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, CheckCircle2, Loader2, Lock, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { useApp } from '../lib/store'

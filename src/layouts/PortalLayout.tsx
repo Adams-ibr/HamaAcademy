@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, BookOpen, ChevronDown, LogOut, MessageSquare, Settings, ShoppingBag, Users, X, Home, Search, PanelLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'

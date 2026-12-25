@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router'
 import {
   Award, BookOpen, CheckCircle2, ChevronRight, Clock, Code2, Compass,
   Download, GraduationCap, ListChecks, MessageSquare, PlayCircle, ShieldCheck,

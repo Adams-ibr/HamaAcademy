@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '../lib/utils'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { type Assignment, useLearning } from '../lib/api/learning'
 
 export default function Calendar() {

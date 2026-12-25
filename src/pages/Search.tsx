@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Search as SearchIcon, TrendingUp, Users } from 'lucide-react'
 import type { AdminCategory, AdminCourseListResult, PublicInstructor } from '../lib/api/auth'

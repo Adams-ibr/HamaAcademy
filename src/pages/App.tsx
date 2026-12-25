@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
-import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { MotionConfig } from 'framer-motion'
 import { AppProvider, useApp } from '../lib/store'
 import { useTranslation } from 'react-i18next'

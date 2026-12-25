@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, CheckCircle2, Clock, GraduationCap, Trophy, Award, ArrowRight, Megaphone } from 'lucide-react'
 import { useApp } from '../lib/store'

@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BarChart3, BookOpen, Clock, Heart, Users } from 'lucide-react'
 import type { Course, User } from '../lib/types'
