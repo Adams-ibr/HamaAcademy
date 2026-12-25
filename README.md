@@ -39,7 +39,7 @@ Tests and checks:
 npm test                                   # database, web and mobile client tests
 npm run build && node scripts/check-bundle.mjs
 deno check --node-modules-dir=none --no-lock supabase/functions/auth/index.ts
-deno test --allow-env --node-modules-dir=none --no-lock tests/router.test.ts
+deno test --allow-env --allow-read --node-modules-dir=none --no-lock tests/*.test.ts
 (cd mobile-app && npm run typecheck && npx expo-doctor)
 ```
 
@@ -51,7 +51,7 @@ No workflow updates the database or the API. Release in this order, because newe
 2. Deploy the `auth` function.
 3. Deploy the web app. If Vercel deploys `main` automatically, do steps 1 and 2 before merging.
 
-Commands and first-time setup are in the [function README](supabase/functions/auth/README.md). `vercel.json` rewrites `/api/auth/*` to the function and sets the security headers.
+[docs/DEPLOY.md](docs/DEPLOY.md) is the runbook for the December 2026 release: migrations `202612250001` to `202612250006`, checks, data clean-up and rollback. First-time setup is in the [function README](supabase/functions/auth/README.md). `vercel.json` rewrites `/api/auth/*` to the function and sets the security headers.
 
 ## Environment variables
 
