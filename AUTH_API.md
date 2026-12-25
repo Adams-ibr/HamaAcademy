@@ -101,13 +101,28 @@ IP limits are skipped when no request header holds a valid address, and every li
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| GET | `/courses` | public | Published courses. Query: `category` (slug), `search`, `instructor`, `path`, `featured`, `trending`, `limit` (max 100). With `slug`, one course with its outline and reviews, but no lesson content |
+| GET | `/courses` | public | Published courses. Query: `category` (slug), `search`, `instructor`, `path`, `featured`, `trending`, and the paging and filters [below](#paging-the-catalogue). With `slug`, one course with its outline and reviews, but no lesson content |
 | GET | `/courses/list` | public | Alias of `/courses` |
 | GET | `/categories` | public | All categories |
 | GET | `/instructors` | public | Active instructors, by student count |
 | GET | `/editorial` | public | Plans, learning paths, testimonials, published blog posts and catalogue totals |
 | GET | `/settings` | public | Platform name, branding, currency and Paystack public key |
 | GET | `/verify-certificate/:idOrCode` | public | Look up a certificate by id or verification code |
+
+### Paging the catalogue
+
+`GET /courses` returns `courses`, `total` (matches on all pages) and `hasMore`. Without the parameters below it returns the newest 100, as before.
+
+| Parameter | Values |
+| --- | --- |
+| `limit` | 1 to 100; 100 if missing |
+| `offset` | Courses to skip. Past the end, `courses` is empty and `total` is missing |
+| `level` | `Beginner`, `Intermediate` or `Advanced` |
+| `price` | `free`, `paid` or `discount`, by the price after any discount |
+| `certificate` | `true` for courses with a certificate |
+| `sort` | `popular`, `rating`, `new`, `price-asc` or `price-desc`. Otherwise newest first |
+
+A course published between two requests moves the pages along, so a client should drop repeated ids. `search` matches its text literally in the title, subtitle and description.
 
 ## Learning
 
@@ -117,9 +132,10 @@ IP limits are skipped when no request header holds a valid address, and every li
 | GET | `/me/enrollments` | user | The user's enrolments, with course summaries |
 | POST | `/me/enrollments` | user | Enrol in a free course by `courseId`; paid courses return `409` |
 | PATCH | `/me/enrollments/:courseId` | user, enrolled | Save `completedLessons` and `currentLessonId`; lessons already completed stay completed |
-| GET | `/me/assessments` | user | Assessments for enrolled courses, with best score |
-| GET | `/me/assessments/:id` | user, enrolled | Questions for one assessment, without answers |
-| POST | `/me/assessments/:id/attempt` | user, enrolled | Submit `answers`, get the graded result; `409` when out of attempts |
+| GET | `/me/assessments` | user | Assessments for enrolled courses, with best score and the attempt in progress |
+| GET | `/me/assessments/:id` | user, enrolled | One assessment, without answers. Does not start it |
+| POST | `/me/assessments/:id/start` | user, enrolled | Start an attempt, or return the one in progress; see [below](#taking-an-assessment) |
+| POST | `/me/assessments/:id/attempt` | user, enrolled | Submit `answers` for `attemptId`, get the graded result |
 | GET | `/me/assignments` | user | Assignments for the user's courses |
 | POST | `/me/assignments` | user, enrolled | `action: "submit"` with `assignmentId` and `text` or `link` |
 | GET | `/me/certificates` | user | The user's certificates |
@@ -129,6 +145,24 @@ IP limits are skipped when no request header holds a valid address, and every li
 Unpublishing a course stops new enrolments. People already enrolled can still open it, save progress, take its assessments and earn its certificate. `/courses/:id/full` returns `403` to anyone who is not enrolled, the owner or an admin. Its `assessments` list is always empty: use `/me/assessments`.
 
 A completed enrolment stays completed when lessons are added to the course later.
+
+### Taking an assessment
+
+`POST …/start` returns `assessment` with its `questions` and `attempt`: `id`, `startedAt`, `deadline` and `remainingSeconds`. The last two are `null` without a time limit. A client should count down from `remainingSeconds`, because the device's clock can be wrong. Starting again, also on another device, returns the same attempt with the time that is left.
+
+- **An attempt is used when it starts**, except that `attemptCount` leaves out the one in progress. An attempt without a time limit stays open until it is submitted.
+- A submission is accepted until 30 seconds after the deadline. After that the attempt has expired: score 0, not passed, and used. Late answers are stored but not scored.
+- Submitting the same `attemptId` again returns the stored result.
+- **Older clients** submit without `attemptId`. That ends the attempt in progress, or else stores a new one without checking the time. With `ASSESSMENT_START_REQUIRED=true` it is refused, and `GET /me/assessments/:id` has no `questions` until the attempt has started (`questionCount` is always there).
+
+| Status | `code` | Meaning |
+| --- | --- | --- |
+| `409` | `attempts_used` | No attempts left |
+| `409` | `attempt_expired` | The time was over. Sending it again does not help |
+| `409` | `attempt_not_started` | Unknown `attemptId`, or a start is required |
+| `422` | none | The assessment has no questions |
+
+**Essays are never graded**, and nobody but the learner sees them in the product. In a mixed assessment the score covers the other questions only. An assessment with only essays, at least one of them written, is stored with `awaitingReview: true`, `passed: false` and `total: 0`. It does not hold back the certificate. If every essay is blank, it counts as not passed.
 
 ## Messages and notifications
 
