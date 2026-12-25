@@ -82,20 +82,29 @@ export function tooManyRequests(retryAfter: number): Response {
 }
 
 /**
- * Address to rate-limit by, or null when unknown.
+ * Address to rate-limit by, or null when no header holds one.
  *
  * Browsers and the mobile app arrive as client -> Vercel rewrite -> Supabase.
- * Vercel overwrites X-Forwarded-For with the client's address and later proxies
- * append theirs, so the client is the first entry. cf-connecting-ip and the last
- * entry would name Vercel's shared egress, lumping all visitors together.
+ * Vercel documents that it overwrites X-Forwarded-For with the client's address.
+ * We assume, and must confirm on the deployed function, that Supabase appends to
+ * it rather than replacing it, so the client is the first valid entry. The last
+ * entry and cf-connecting-ip would name Vercel's shared egress; they are only a
+ * fallback, so that sending a malformed header does not switch the limits off.
  *
- * The function URL is also public, and a direct caller can invent the first
- * entry. So IP limits only raise the cost of abuse; they are never the sole
- * defence (logins also slow down per email). Callers must cope with null rather
- * than share one "unknown" bucket, which would let anyone lock out everyone.
+ * The function URL is also public, and a direct caller may be able to invent the
+ * first entry. So IP limits raise the cost of abuse but are not a hard barrier.
  */
 export function clientIp(req: Request): string | null {
-  return ipBucket(req.headers.get('x-forwarded-for')?.split(',')[0] ?? '')
+  const candidates = [
+    ...(req.headers.get('x-forwarded-for') ?? '').split(','),
+    req.headers.get('cf-connecting-ip') ?? '',
+    req.headers.get('x-real-ip') ?? ''
+  ]
+  for (const candidate of candidates) {
+    const bucket = ipBucket(candidate)
+    if (bucket) return bucket
+  }
+  return null
 }
 
 export async function readBody(req: Request): Promise<Record<string, unknown>> {

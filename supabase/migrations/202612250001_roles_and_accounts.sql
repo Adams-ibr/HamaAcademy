@@ -2,22 +2,22 @@ begin;
 
 -- An email change waits here until the new address is verified. Its link reuses
 -- confirmation_token_*; the old address stays in force until then.
-alter table public.profiles add column pending_email text;
+alter table public.profiles add column if not exists pending_email text;
 
 -- Rate-limit counters. Keys are hashes: no addresses or emails are stored.
-create table public.auth_throttle (
+create table if not exists public.auth_throttle (
   key text primary key,
   hits integer not null,
   expires_at timestamptz not null
 );
-create index auth_throttle_expiry on public.auth_throttle(expires_at);
+create index if not exists auth_throttle_expiry on public.auth_throttle(expires_at);
 alter table public.auth_throttle enable row level security;
 revoke all on public.auth_throttle from public, anon, authenticated;
 grant select, insert, update, delete on public.auth_throttle to service_role;
 
 -- Count one hit in a fixed window (further hits never extend it) in a single
 -- statement, so concurrent requests cannot slip under a limit.
-create function public.throttle_hit(p_key text, p_window_seconds integer)
+create or replace function public.throttle_hit(p_key text, p_window_seconds integer)
 returns jsonb language plpgsql set search_path = public, pg_temp as $$
 declare t auth_throttle;
 begin
@@ -72,10 +72,12 @@ begin
     where id=e.id returning * into e;
   return e;
 end $$;
+revoke execute on function public.record_progress from public, anon, authenticated;
+grant execute on function public.record_progress to service_role;
 
 -- Course Studio receives short-lived signed links and sends them back on save.
 -- Always store the permanent form, whichever path writes the lesson.
-create function public.canonical_lesson_media() returns trigger language plpgsql
+create or replace function public.canonical_lesson_media() returns trigger language plpgsql
 set search_path = public, pg_temp as $$
 declare
   signed constant text := '/storage/v1/object/sign/(course-media/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)\?token=[A-Za-z0-9_.=-]+';
@@ -87,7 +89,9 @@ begin
   return new;
 end $$;
 revoke execute on function public.canonical_lesson_media from public, anon, authenticated;
-create trigger canonical_lesson_media before insert or update of content, video_url, resource_url
+create or replace trigger canonical_lesson_media before insert or update of content, video_url, resource_url
   on public.lessons for each row execute function public.canonical_lesson_media();
 
 commit;
+
+notify pgrst, 'reload schema';

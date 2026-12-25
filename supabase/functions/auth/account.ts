@@ -322,6 +322,9 @@ export async function handleChangeEmail(req: Request): Promise<Response> {
 
   // The current address stays in force until the new one is verified by link.
   const pendingEmail = newEmail.toLowerCase()
+  // Per account too, or one user could mail any number of strangers.
+  const { hits, retryAfter } = await throttleHit(await throttleKey('email-change', user.id), 3600)
+  if (hits > 5) return tooManyRequests(retryAfter)
   let sent: boolean
   try {
     sent = await emailLinkWithCooldown('change', profile.email, pendingEmail)

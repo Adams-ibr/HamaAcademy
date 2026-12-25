@@ -81,8 +81,10 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   if (url.origin !== HOST) throw new Error(`Unexpected request to ${url.origin}`)
   if (url.pathname.startsWith('/storage/v1/object/sign/')) {
     const { paths } = await req.json()
+    if (!paths) return Response.json({ signedURL: url.pathname.replace('/storage/v1', '') + '?token=fresh' })
     return Response.json(paths.map((path: string) => ({ path, signedURL: `/object/sign/course-media/${path}?token=fresh`, error: null })))
   }
+  if (url.pathname.startsWith('/storage/v1/')) return Response.json({ Key: 'ok', name: 'ok' })
   return rest(req, url)
 }) as typeof fetch
 
@@ -172,6 +174,8 @@ test('guessing is blocked per address and email; the owner elsewhere still signs
   equal([blocked.status, blocked.body.code, blocked.retry > 0 && blocked.retry <= 900], [429, 'RATE_LIMITED', true], 'blocked')
   equal((await login(email, PASSWORD, '203.0.113.2')).status, 200, 'owner')
   for (let i = 0; i < 12; i++) equal((await login(email, PASSWORD, '203.0.113.3')).status, 200, 'successes do not count')
+  const junk = await Promise.all(Array.from({ length: 12 }, () => login(teacher.email, 'wrong', 'x')))
+  equal(junk.filter(r => r.status === 429).length, 2, 'a malformed first hop does not lift the limit')
   const unknown = await Promise.all(Array.from({ length: 11 }, () => login('nobody@x.co', 'wrong', '203.0.113.4')))
   equal(unknown.filter(r => r.status === 429).length, 1, 'unknown emails behave the same')
 })
@@ -206,6 +210,11 @@ test('an email change takes effect only when the new address is verified', async
   equal((await call('POST', '/me/email', { newEmail: next, password: PASSWORD }, user)).status, 429, 'cooldown')
   equal((await call('POST', '/verify-email', { token: mail[0].token })).status, 200, 'verify')
   equal([(await profile(next)).id, (await profile(next)).pending_email], [user.id, null], 'swapped')
+
+  const strangers = []
+  const busy = await person('student')
+  for (let i = 0; i < 6; i++) strangers.push((await call('POST', '/me/email', { newEmail: `s${i}@y.co`, password: PASSWORD }, busy)).status)
+  equal(strangers, [200, 200, 200, 200, 200, 429], 'per account limit')
 
   const taken = `${crypto.randomUUID()}@x.co`
   mail.length = 0
@@ -269,6 +278,16 @@ test('instructors cannot publish or unpublish through any route', async () => {
   equal([(await call('POST', '/me/teaching/status', { id, status: 'draft' }, teacher)).status, await status(id)], [409, 'published'], 'status route')
   equal((await save('draft', admin)).body.course.status, 'draft', 'admin unpublishes')
   equal([(await call('POST', '/me/teaching/status', { id, status: 'pending' }, teacher)).status, await status(id)], [200, 'pending'], 'submit')
+})
+
+test('an uploaded file opens straight away', async () => {
+  const { id } = await newCourse(teacher.token)
+  const form = new FormData()
+  form.set('file', new File(['x'], 'a.png', { type: 'image/png' }))
+  const r = await handleRequest(new Request(`${HOST}/auth/courses/media?courseId=${id}`, {
+    method: 'POST', body: form, headers: { authorization: `Bearer ${teacher.token}` }
+  }))
+  equal([r.status, /\/object\/sign\/course-media\/.*\?token=/.test((await r.json()).url)], [200, true], 'signed')
 })
 
 test('media opens for author, admin and enrolled learner, survives a save, and outlives unpublishing', async () => {

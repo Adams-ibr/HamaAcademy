@@ -41,6 +41,7 @@ test('roles and accounts migration', async t => {
   for (const file of (await readdir('supabase/migrations')).sort()) {
     await db.exec(await readFile(`supabase/migrations/${file}`, 'utf8'))
   }
+  await db.exec(await readFile('supabase/migrations/202612250001_roles_and_accounts.sql', 'utf8')) // safe to repeat
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0]
   const { id: author } = await one("insert into profiles(name,email,role) values('A','a@x.co','instructor') returning id")
   const { id: student } = await one("insert into profiles(name,email) values('S','s@x.co') returning id")

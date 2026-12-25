@@ -23,7 +23,10 @@ export async function handleCourseMediaUpload(req: Request, courseId: string): P
   const path = `${courseId}/${guard.profile.id}/${crypto.randomUUID()}-${cleanName}`
   const { error } = await supabase.storage.from('course-media').upload(path, new Uint8Array(await file.arrayBuffer()), { contentType: mime, upsert: false })
   if (error) return errorResponse(500, 'Upload failed: ' + error.message)
-  return json({ url: `${SUPABASE_URL}/storage/v1/object/public/course-media/${path}`, name: file.name, type: mime, size: file.size })
+  // The bucket is private: return a link that opens in the editor now. Saving stores its permanent form.
+  const { data: signed } = await supabase.storage.from('course-media').createSignedUrl(path, 3600)
+  const url = signed?.signedUrl ?? `${SUPABASE_URL}/storage/v1/object/public/course-media/${path}`
+  return json({ url, name: file.name, type: mime, size: file.size })
 }
 
 // ---------------------------------------------------------------------------
