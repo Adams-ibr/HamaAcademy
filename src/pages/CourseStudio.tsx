@@ -9,13 +9,16 @@ import type { AssessmentQuestion, Course, CourseStatus, LessonType } from '../li
 import { courseApi, publicApi, getStoredToken, type AdminCategory, type AdminCourseFull } from '../lib/api/auth'
 import { ApiError } from '../lib/api/client'
 import i18n from '../lib/i18n'
+import { courseLanguageCode } from '../lib/i18n/languages'
 import { useApp } from '../lib/store'
 import { Badge, Button, Input } from '../components/ui'
 import { formatDuration, formatPrice } from '../lib/localFormat'
 import { cn, uid } from '../lib/utils'
 
-const untitled = (kind: 'Section' | 'Lesson' | 'Assessment' | 'Question', n: number) => i18n.t(`instrCourses.untitled${kind}`, { n })
-const copyOf = (title: string) => i18n.t('instrCourses.copyOf', { title })
+// Default titles are saved with the course, so they use its language, not the author's interface language.
+const courseText = (language: string) => i18n.getFixedT([courseLanguageCode(language), 'en'])
+const untitled = (language: string, kind: 'Section' | 'Lesson' | 'Assessment' | 'Question', n: number) => courseText(language)(`instrCourses.untitled${kind}`, { n })
+const copyOf = (language: string, title: string) => courseText(language)('instrCourses.copyOf', { title })
 
 interface StudioLesson {
   id: string
@@ -108,7 +111,7 @@ function blank(): StudioDraft {
     sections: [
       {
         id: crypto.randomUUID(),
-        title: untitled('Section', 1),
+        title: '',
         lessons: [{ id: crypto.randomUUID(), title: '', type: 'video', duration: 10, content: '' }]
       }
     ],
@@ -135,10 +138,10 @@ function toContentInput(d: StudioDraft, courseId?: string) {
     requirements: d.requirements.filter(Boolean),
     sections: d.sections.map((s, si) => ({
       id: s.id,
-      title: s.title || untitled('Section', si + 1),
+      title: s.title || untitled(d.language, 'Section', si + 1),
       lessons: s.lessons.map((l, li) => ({
         id: l.id,
-        title: l.title || untitled('Lesson', li + 1),
+        title: l.title || untitled(d.language, 'Lesson', li + 1),
         type: l.type,
         duration: l.duration || 0,
         content: l.content,
@@ -148,7 +151,7 @@ function toContentInput(d: StudioDraft, courseId?: string) {
     })),
     assessments: d.assessments.map((a, ai) => ({
       id: a.id,
-      title: a.title || untitled('Assessment', ai + 1),
+      title: a.title || untitled(d.language, 'Assessment', ai + 1),
       description: a.description,
       timeLimit: a.timeLimit,
       passingScore: a.passingScore,
@@ -156,7 +159,7 @@ function toContentInput(d: StudioDraft, courseId?: string) {
       questions: a.questions.map((q, qi) => ({
         id: q.id,
         type: q.type,
-        question: q.question || untitled('Question', qi + 1),
+        question: q.question || untitled(d.language, 'Question', qi + 1),
         options: q.options,
         answer: q.answer,
         explanation: q.explanation
@@ -172,10 +175,10 @@ const revisionOf = (course: AdminCourseFull) => (course as AdminCourseFull & { r
 function toCourse(d: StudioDraft, instructorId: string): Course {
   const sections = d.sections.map((s, si) => ({
     id: s.id,
-    title: s.title || untitled('Section', si + 1),
+    title: s.title || untitled(d.language, 'Section', si + 1),
     lessons: s.lessons.map((l, li) => ({
       id: l.id,
-      title: l.title || untitled('Lesson', li + 1),
+      title: l.title || untitled(d.language, 'Lesson', li + 1),
       type: l.type,
       duration: l.duration || 0,
       content: l.content,
@@ -252,6 +255,16 @@ export default function CourseStudio() {
 
   const isAdmin = currentUser?.role === 'admin'
 
+  const [, setTitlesReady] = useState('')
+  // English is needed too: an untitled course is created with an English title,
+  // because the server drops other letters when it makes the web address.
+  const loadTitles = useCallback(async () => {
+    const code = courseLanguageCode(draft.language)
+    await i18n.loadLanguages([code, 'en'])
+    setTitlesReady(code)
+  }, [draft.language])
+  useEffect(() => { void loadTitles() }, [loadTitles])
+
   const loadCategories = useCallback(async () => {
     const token = getStoredToken()
     if (!token) return
@@ -303,7 +316,7 @@ export default function CourseStudio() {
             videoUrl: l.videoUrl,
             resourceUrl: l.resourceUrl
           }))
-        })) : [{ id: crypto.randomUUID(), title: untitled('Section', 1), lessons: [{ id: crypto.randomUUID(), title: '', type: 'video', duration: 10, content: '' }] }],
+        })) : [{ id: crypto.randomUUID(), title: '', lessons: [{ id: crypto.randomUUID(), title: '', type: 'video', duration: 10, content: '' }] }],
         assessments: full.assessments.map((a) => ({
           id: a.id,
           title: a.title,
@@ -353,7 +366,7 @@ export default function CourseStudio() {
     setDraft((d) => ({ ...d, sections: d.sections.map((s, i) => (i === si ? { ...s, title } : s)) }))
 
   const addSection = () => {
-    const sec: StudioSection = { id: crypto.randomUUID(), title: untitled('Section', draft.sections.length + 1), lessons: [{ id: crypto.randomUUID(), title: '', type: 'video', duration: 10, content: '' }] }
+    const sec: StudioSection = { id: crypto.randomUUID(), title: '', lessons: [{ id: crypto.randomUUID(), title: '', type: 'video', duration: 10, content: '' }] }
     setDraft((d) => ({ ...d, sections: [...d.sections, sec] }))
     setSel({ section: draft.sections.length })
   }
@@ -380,8 +393,8 @@ export default function CourseStudio() {
     const copy: StudioSection = {
       ...source,
       id: crypto.randomUUID(),
-      title: copyOf(source.title || untitled('Section', si + 1)),
-      lessons: source.lessons.map((lesson) => ({ ...lesson, id: crypto.randomUUID(), title: lesson.title ? copyOf(lesson.title) : '' }))
+      title: source.title ? copyOf(draft.language, source.title) : '',
+      lessons: source.lessons.map((lesson) => ({ ...lesson, id: crypto.randomUUID(), title: lesson.title ? copyOf(draft.language, lesson.title) : '' }))
     }
     setDraft((d) => ({ ...d, sections: [...d.sections.slice(0, si + 1), copy, ...d.sections.slice(si + 1)] }))
     setSel({ section: si + 1 })
@@ -470,7 +483,7 @@ export default function CourseStudio() {
   const duplicateLesson = (si: number, li: number) => {
     const source = draft.sections[si]?.lessons[li]
     if (!source) return
-    const copy = { ...source, id: crypto.randomUUID(), title: source.title ? copyOf(source.title) : '' }
+    const copy = { ...source, id: crypto.randomUUID(), title: source.title ? copyOf(draft.language, source.title) : '' }
     setDraft((d) => ({ ...d, sections: d.sections.map((section, i) => i === si ? { ...section, lessons: [...section.lessons.slice(0, li + 1), copy, ...section.lessons.slice(li + 1)] } : section) }))
     setSel({ section: si, lesson: li + 1 })
   }
@@ -569,13 +582,14 @@ export default function CourseStudio() {
     setSaveState('saving')
     const token = getStoredToken()
     try {
+      await loadTitles()
       if (isEdit && id && token) {
         await saveExisting(token, id, draft)
       } else if (token && currentUser) {
         const catId = draft.categoryId || categories[0]?.id
         if (!catId) throw new Error(t('instrCourses.categoryRequired'))
         const courseInput = {
-          title: draft.title.trim() || i18n.t('instrCourses.untitledCourse'),
+          title: draft.title.trim() || i18n.getFixedT('en')('instrCourses.untitledCourse'),
           categoryId: catId,
           level: draft.level,
           price: Number(draft.price) || 0,
@@ -623,13 +637,14 @@ export default function CourseStudio() {
     setSaveState('saving')
     const token = getStoredToken()
     try {
+      await loadTitles()
       if (isEdit && id && token) {
         saved = await saveExisting(token, id, published)
       } else if (token && currentUser) {
         const catId = draft.categoryId || categories[0]?.id
         if (!catId) throw new Error(t('instrCourses.categoryRequired'))
         const courseInput = {
-          title: published.title.trim() || i18n.t('instrCourses.untitledCourse'),
+          title: published.title.trim() || i18n.getFixedT('en')('instrCourses.untitledCourse'),
           categoryId: catId,
           level: published.level,
           price: Number(published.price) || 0,
@@ -702,7 +717,7 @@ export default function CourseStudio() {
           </div>
           <p className="mt-1 text-sm text-muted">{saveLabel}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input type="file" accept=".json,application/json" className="hidden" id="course-draft-import" onChange={(e) => { void importDraft(e.target.files?.[0]); e.currentTarget.value = '' }} />
           <Button variant="outline" onClick={() => document.getElementById('course-draft-import')?.click()}><FilePlus2 className="h-4 w-4" /> {t('instrCourses.import')}</Button>
           <Button variant="outline" onClick={exportDraft}><Download className="h-4 w-4" /> {t('instrCourses.export')}</Button>
@@ -818,7 +833,7 @@ export default function CourseStudio() {
                 <div key={s.id} className={cn('rounded-card border p-3', sel?.section === si && !sel?.lesson && 'border-brand-500 bg-brand-50/50')}>
                   <div className="flex items-center gap-2">
                     <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted" />
-                    <button onClick={() => setSel({ section: si })} className="min-w-0 flex-1 truncate text-left text-sm font-medium text-ink">{s.title || untitled('Section', si + 1)}</button>
+                    <button onClick={() => setSel({ section: si })} className="min-w-0 flex-1 truncate text-left text-sm font-medium text-ink">{s.title || untitled(draft.language, 'Section', si + 1)}</button>
                     <button onClick={() => moveSection(si, -1)} className="rounded p-1 text-muted hover:text-ink" aria-label={t('instrCourses.moveUp')}><ChevronUp className="h-4 w-4" /></button>
                     <button onClick={() => moveSection(si, 1)} className="rounded p-1 text-muted hover:text-ink" aria-label={t('instrCourses.moveDown')}><ChevronDown className="h-4 w-4" /></button>
                     <button onClick={() => duplicateSection(si)} className="rounded p-1 text-muted hover:text-brand-700" aria-label={t('instrCourses.duplicateSection')} title={t('instrCourses.duplicateSection')}><Copy className="h-4 w-4" /></button>
@@ -831,7 +846,7 @@ export default function CourseStudio() {
                         className={cn('flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-muted hover:bg-line/60', sel?.section === si && sel?.lesson === li && 'bg-line/70 text-ink')}
                       >
                         <Video className="h-3.5 w-3.5 shrink-0 text-brand-500" />
-                        <span className="min-w-0 flex-1 truncate">{l.title || untitled('Lesson', li + 1)}</span>
+                        <span className="min-w-0 flex-1 truncate">{l.title || untitled(draft.language, 'Lesson', li + 1)}</span>
                         {l.type !== 'video' && <Badge color="line">{t(lessonTypeKey(l.type))}</Badge>}
                       </button>
                     ))}
@@ -864,7 +879,7 @@ export default function CourseStudio() {
                     {s.lessons.map((l, li) => (
                       <div key={l.id} className="flex items-center gap-2 rounded-card border border-line px-3 py-2">
                         <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted" />
-                        <button onClick={() => setSel({ section: sel.section, lesson: li })} className="min-w-0 flex-1 truncate text-left text-sm text-ink">{l.title || untitled('Lesson', li + 1)}</button>
+                        <button onClick={() => setSel({ section: sel.section, lesson: li })} className="min-w-0 flex-1 truncate text-left text-sm text-ink">{l.title || untitled(draft.language, 'Lesson', li + 1)}</button>
                         <Badge color="brand">{t(lessonTypeKey(l.type))}</Badge>
                         <button onClick={() => moveLesson(sel.section, li, -1)} className="rounded p-1 text-muted hover:text-ink" aria-label={t('instrCourses.moveUp')}><ChevronUp className="h-4 w-4" /></button>
                         <button onClick={() => moveLesson(sel.section, li, 1)} className="rounded p-1 text-muted hover:text-ink" aria-label={t('instrCourses.moveDown')}><ChevronDown className="h-4 w-4" /></button>
@@ -884,7 +899,7 @@ export default function CourseStudio() {
               if (!s || !l) return null
               return (
                 <div className="space-y-5">
-                  <button onClick={() => setSel({ section: sel.section })} className="flex items-center gap-1 text-sm text-muted hover:text-brand-700"><ArrowLeft className="h-4 w-4" /> {s.title || untitled('Section', sel.section + 1)}</button>
+                  <button onClick={() => setSel({ section: sel.section })} className="flex items-center gap-1 text-sm text-muted hover:text-brand-700"><ArrowLeft className="h-4 w-4" /> {s.title || untitled(draft.language, 'Section', sel.section + 1)}</button>
                   <div className="flex items-center justify-between">
                     <h2 className="font-display text-lg font-semibold text-ink">{t('instrCourses.lessonTitle')}</h2>
                     <button onClick={() => removeLesson(sel.section, sel.lesson!)} className="flex items-center gap-1 text-sm text-danger hover:underline"><Trash2 className="h-4 w-4" /> {t('common.delete')}</button>
