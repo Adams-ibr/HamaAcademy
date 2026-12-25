@@ -69,6 +69,7 @@ async function rest(req: Request, url: URL): Promise<Response> {
       if (key === 'limit') { tail += ` limit ${Number(value)}`; continue }
       const [, op, operand] = /^(\w+)\.(.*)$/s.exec(value)!
       if (op === 'in') where.push(`${key}::text = any(${bind(operand.slice(1, -1).split(',').map(v => v.replace(/^"|"$/g, '')))})`)
+      else if (op === 'ilike') where.push(`${key} ilike ${bind(operand.replaceAll('*', '%'))}`)
       else where.push(`${key} ${({ eq: '=', neq: '<>', gt: '>' } as Row)[op]} ${bind(operand)}`)
     }
     const filter = where.length ? ` where ${where.join(' and ')}` : ''
@@ -629,4 +630,30 @@ test('an email change refused by the cooldown does not use the hourly allowance'
   for (let i = 0; i < 4; i++) equal((await change(`other${i}@allow.co`)).status, 200, `allowed ${i + 2}`)
   const over = await change('sixth@allow.co')
   equal([over.status, over.retry > 3500], [429, true], 'five sent, sixth refused')
+})
+
+test('course searches and slugs are taken literally', async () => {
+  const mark = crypto.randomUUID().slice(0, 8)
+  const titles = [`${mark} a,status.eq.draft`, `${mark} 50%`, `${mark} x)y "q"`, `${mark} plain`]
+  const slug = `${mark}-Open`
+  for (const [i, title] of titles.entries()) {
+    await rows("insert into courses(title,slug,instructor_id,category_id,status) values($1,$2,$3,$4,'published')",
+      [title, i === 3 ? slug : crypto.randomUUID(), teacher.id, category.id])
+  }
+  const find = async (search: string) => {
+    const r = await call('GET', `/admin/courses?perPage=100&search=${encodeURIComponent(search)}`, undefined, admin)
+    equal(r.status, 200, search)
+    return r.body.courses.map((c: Row) => c.title).sort()
+  }
+  for (const title of titles) equal(await find(title), [title], title)
+  equal(await find(mark), [...titles].sort(), 'substring')
+  equal(await find(slug), [titles[3]], 'by slug')
+  equal((await find('%')).filter((t: string) => !t.includes('%')), [], 'percent')
+  for (const hostile of ['nobody,status.eq.published', 'nobody%",status.eq.published,title.ilike."', 'nobody)']) equal(await find(hostile), [], hostile)
+
+  const open = async (value: string) => (await call('GET', `/courses?slug=${encodeURIComponent(value)}`)).status
+  equal([await open(slug), await open(slug.toLowerCase())], [200, 200], 'any case')
+  equal([await open(`${mark}%`), await open(`${mark}*`), await open(`${mark}_Open`)], [404, 404, 404], 'no wildcards')
+  const listed = async (search: string) => (await call('GET', `/courses?search=${encodeURIComponent(search)}`)).body.courses.map((c: Row) => c.title)
+  equal([await listed(`${mark} plain`), await listed('nobody,status.eq.published'), await listed('%')], [[titles[3]], [], []], 'public search')
 })

@@ -20,14 +20,19 @@ async function notAnInstructor(id: string): Promise<Response> {
 }
 
 /**
+ * An ilike pattern matching the text literally. PostgREST turns every * into %,
+ * even when escaped, so * matches any one character.
+ */
+export function likePattern(raw: string): string {
+  return raw.toWellFormed().replaceAll('\0', '').replace(/[\\%_]/g, '\\$&').replaceAll('*', '_')
+}
+
+/**
  * A PostgREST or() filter: any of the columns contains the text, taken literally.
  * The value is quoted, so commas, dots and parentheses cannot add conditions.
- * PostgREST turns every * into %, even when escaped, so * matches any one character.
  */
 export function searchFilter(columns: string[], raw: string): string {
-  const text = raw.slice(0, 100).toWellFormed().replaceAll('\0', '')
-  const pattern = text.replace(/[\\%_]/g, '\\$&').replaceAll('*', '_')
-  const quoted = `"%${pattern.replace(/[\\"]/g, '\\$&')}%"`
+  const quoted = `"%${likePattern(raw.slice(0, 100)).replace(/[\\"]/g, '\\$&')}%"`
   return columns.map((column) => `${column}.ilike.${quoted}`).join(',')
 }
 

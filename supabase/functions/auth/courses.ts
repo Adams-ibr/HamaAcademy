@@ -1,6 +1,7 @@
 import { requireAdmin, requireUser } from './identity.ts'
 import { SUPABASE_URL, corsHeaders, errorResponse, failure, json, readBody, supabase } from './runtime.ts'
 import { authorCourseStatus, publicPreview } from './rules.ts'
+import { likePattern, searchFilter } from './users.ts'
 
 export async function handleCourseMediaUpload(req: Request, courseId: string): Promise<Response> {
   const guard = await requireUser(req)
@@ -146,7 +147,7 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
   let query = supabase
     .from('courses')
     .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)', { count: 'exact' })
-  if (search) query = query.or(`title.ilike.%${search}%,slug.ilike.%${search}%`)
+  if (search) query = query.or(searchFilter(['title', 'slug'], search))
   if (status !== 'all') query = query.eq('status', status)
   if (category !== 'all') query = query.eq('category_id', category)
 
@@ -512,7 +513,7 @@ export async function handleListCourses(req: Request): Promise<Response> {
     if (byExactSlug) {
       courseData = byExactSlug as CourseRow
     } else {
-      const { data: byIlikeSlug } = await supabase.from('courses').select('*').ilike('slug', cleanSlug).maybeSingle()
+      const { data: byIlikeSlug } = await supabase.from('courses').select('*').ilike('slug', likePattern(cleanSlug)).maybeSingle()
       if (byIlikeSlug) {
         courseData = byIlikeSlug as CourseRow
       } else {
