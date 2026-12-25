@@ -4,7 +4,7 @@ import { client, price, checkoutHost, checkoutReturn, inTurn, money, paymentAnsw
 import { articlePage, coverSource, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
 import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
 import { keepProgress, sendProgress, StudySession, studySession } from '../mobile-app/src/course.ts'
-import { date, known, language, pickLanguage, setLanguage, subscribeLanguage, t as say } from '../mobile-app/src/i18n.ts'
+import { date, dateTime, known, language, pickLanguage, setLanguage, subscribeLanguage, t as say } from '../mobile-app/src/i18n.ts'
 import { en } from '../mobile-app/src/locales/en.ts'
 import { ha } from '../mobile-app/src/locales/ha.ts'
 import { ProgressStore } from '../mobile-app/src/progress.ts'
@@ -506,9 +506,10 @@ test('mobile warnings against paying twice are in both languages', () => {
 test('mobile starts in the chosen language, then English on an English phone, then Hausa', () => {
   assert.equal(language(), 'ha')
   assert.equal(pickLanguage(null, 'en-US'), 'en')
+  assert.equal(pickLanguage(null, 'en_NG'), 'en')
   assert.equal(pickLanguage('ha', 'en-US'), 'ha')
   assert.equal(pickLanguage('en', 'ha-NG'), 'en')
-  for (const device of ['ha-NG', 'fr-FR', 'yo', '', undefined]) assert.equal(pickLanguage(null, device), 'ha', device)
+  for (const device of ['ha-NG', 'ha_NG', 'fr-FR', 'yo', '', undefined]) assert.equal(pickLanguage(null, device), 'ha', device)
   assert.equal(pickLanguage('nonsense', 'en-GB'), 'en')
   let changes = 0
   const stop = subscribeLanguage(() => changes++)
@@ -525,7 +526,10 @@ test('mobile words, amounts and times follow the language', t => {
   assert.match(articlePage('<iframe src="https://evil.test"></iframe>'), /Buɗe wannan a burauzarka/)
   inEnglish(t)
   assert.deepEqual([money(0), minutes(80)], ['Free', '1 h 20 min'])
-  assert.match(date('2026-12-05T12:00:00Z'), /5 December 2026/)
+  const evening = new Date(2026, 11, 5, 17, 4)
+  assert.deepEqual([date(evening), dateTime(evening), dateTime('nonsense')], ['5 December 2026', '5 December 2026, 17:04', ''])
+  setLanguage('ha')
+  assert.equal(dateTime(evening.toISOString()), '5 Disamba 2026, 17:04')
 })
 
 test('mobile explains rate limits in minutes', async t => {

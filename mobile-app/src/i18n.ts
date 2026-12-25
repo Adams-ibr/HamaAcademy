@@ -24,7 +24,7 @@ export const subscribeLanguage = (listener: () => void) => {
 /** The student's own choice, then an English phone, then Hausa. */
 export function pickLanguage(saved?: string | null, device?: string): Language {
   if (saved === 'ha' || saved === 'en') return saved
-  return /^en\b/i.test(device ?? '') ? 'en' : 'ha'
+  return /^en(?![a-z])/i.test(device ?? '') ? 'en' : 'ha'
 }
 
 type Names<Text> = Text extends `${string}{${infer Name}}${infer Rest}` ? Name | Names<Rest> : never
@@ -42,7 +42,17 @@ export function known(group: 'level' | 'role' | 'order', word?: string) {
   return Object.hasOwn(en, key) ? words[current][key as Key] : word ?? ''
 }
 
-const locale = () => current === 'ha' ? 'ha-NG' : 'en-NG'
-export const date = (value: string | Date, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' }) =>
-  new Date(value).toLocaleDateString(locale(), options)
-export const dateTime = (value: string | Date) => new Date(value).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })
+// Android has no Hausa in Intl and answers in English instead, so dates are written here.
+const months = {
+  ha: ['Janairu', 'Faburairu', 'Maris', 'Afirilu', 'Mayu', 'Yuni', 'Yuli', 'Agusta', 'Satumba', 'Oktoba', 'Nuwamba', 'Disamba'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+}
+/** The day on this phone, such as 5 Disamba 2026. */
+export function date(value: string | Date) {
+  const day = new Date(value)
+  return Number.isNaN(day.getTime()) ? '' : `${day.getDate()} ${months[current][day.getMonth()]} ${day.getFullYear()}`
+}
+export function dateTime(value: string | Date) {
+  const time = new Date(value)
+  return date(time) && `${date(time)}, ${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`
+}

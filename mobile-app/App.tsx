@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
-import { ActivityIndicator, Alert, AppState, BackHandler, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, AppState, BackHandler, I18nManager, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as SecureStore from 'expo-secure-store'
@@ -27,7 +27,8 @@ const icons = ['home-outline', 'grid-outline', 'play-circle-outline', 'person-ou
 export default function App() {
   const [ready, setReady] = useState(false)
   useEffect(() => {
-    const device = Intl.DateTimeFormat().resolvedOptions().locale
+    // Not Intl: on Android it says English on a Hausa phone.
+    const device = I18nManager.getConstants().localeIdentifier ?? undefined
     AsyncStorage.getItem(languageKey).catch(() => null).then(saved => { setLanguage(pickLanguage(saved, device)); setReady(true) })
   }, [])
   return <SafeAreaProvider><StatusBar style="dark" />{ready && <Academy />}</SafeAreaProvider>
@@ -245,7 +246,7 @@ function Academy() {
           else move({ type: 'reset', tab })
         }}>
         <Ionicons name={icons[i]} size={23} color={root === tab ? green : '#607168'} />
-        <Text style={s.muted}>{t(`page.${tab}`)}</Text>
+        <Text style={[s.muted, { fontSize: 12, lineHeight: 16, textAlign: 'center' }]}>{t(`page.${tab}`)}</Text>
       </Pressable>)}
     </View>}
   </>}</Frame></LeaveGuard.Provider>

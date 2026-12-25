@@ -203,7 +203,7 @@ const myRoutes = {
   },
   'POST /checkout': ({ user, body: { courseIds, mobile }, origin }) => {
     if (!Array.isArray(courseIds) || !courseIds.length || !courseIds.every(id => typeof id === 'string')) fail(422, 'Select at least one course.')
-    const open = !legacy && orders.find(o => o.userId === user.id && o.status === 'pending' && o.answer !== 'decline' && o.items.some(i => courseIds.includes(i.courseId)))
+    const open = !legacy && orders.find(o => o.userId === user.id && o.status === 'pending' && !['decline', 'mismatch'].includes(o.answer) && o.items.some(i => courseIds.includes(i.courseId)))
     if (open?.answer) fail(409, 'A payment for this course is in progress.', { code: 'payment_in_progress', reference: open.reference })
     if (open && open.items.length === courseIds.length) return [200, { authorizationUrl: `${origin}/pay/${open.reference}`, reference: open.reference, resumed: true }]
     const reference = `HMA-${randomUUID().replaceAll('-', '').toUpperCase()}`
@@ -318,6 +318,7 @@ function webPage(url) {
     return [302, '', `${order.callback}?trxref=${reference}&reference=${reference}`]
   }
   if (order) return [200, html('Test payment', `<p>No real payment is made. Total: ₦${order.total.toLocaleString('en')}</p>
+<label>Email<input type="email" placeholder="Any value"></label>
 <label>Card number<input inputmode="numeric" placeholder="Any value"></label>
 <a href="/pay/${reference}/success">Pay</a><a class="no" href="/pay/${reference}/decline">Decline the card</a>
 <a href="/pay/${reference}/transfer">Bank transfer that arrives in 20 seconds</a>
