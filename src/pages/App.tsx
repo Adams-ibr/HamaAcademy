@@ -93,9 +93,14 @@ function AuthLoader() {
 }
 
 function SessionError() {
-  const { retrySession } = useApp()
+  const { retrySession, logout } = useApp()
   const { t } = useTranslation()
-  return <main className="container-page py-20"><LoadError message={t('common.networkError')} onRetry={retrySession} /></main>
+  return (
+    <main className="container-page py-20 text-center">
+      <LoadError message={t('common.networkError')} onRetry={retrySession} />
+      <button className="btn-ghost mt-4" onClick={() => void logout()}>{t('nav.signOut')}</button>
+    </main>
+  )
 }
 
 function LoginRedirect() {
@@ -124,6 +129,8 @@ function PublicOnly() {
   const { currentUser, authStatus } = useApp()
   const location = useLocation()
   if (authStatus === 'loading') return <AuthLoader />
+  // Still signed in as far as we know, so a login form would be wrong.
+  if (authStatus === 'error') return <SessionError />
   if (currentUser) {
     const next = safeNext(new URLSearchParams(location.search).get('next'))
     return <Navigate to={next ?? homePath(currentUser.role)} replace />

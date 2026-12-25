@@ -21,6 +21,13 @@ function parseRetryAfter(header: string | null): number | undefined {
   return seconds > 0 ? seconds : undefined
 }
 
+let onRejectedToken: ((token: string) => void) | undefined
+
+/** Sets what happens when the server no longer accepts a session token. */
+export function onUnauthorized(handler: (token: string) => void) {
+  onRejectedToken = handler
+}
+
 export const API_BASE_URL = (import.meta.env?.VITE_API_URL ?? '').replace(/\/+$/, '')
 
 interface RequestOptions {
@@ -89,6 +96,8 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
     const message = extractErrorMessage(data) ?? (res.status === 404 || res.status === 405
       ? 'API endpoint not found. Check that VITE_API_URL points to your backend.'
       : `Request failed with status ${res.status}.`)
+    // Without a token a 401 is a failed login, not an ended session.
+    if (res.status === 401 && token) onRejectedToken?.(token)
     throw new ApiError(res.status, message, parseRetryAfter(res.headers.get('Retry-After')), data)
   }
 

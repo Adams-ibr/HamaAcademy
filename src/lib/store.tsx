@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { learningRequest, type Lists, type Mail, type SavedCourse } from './api/learning'
 import type { AuthUser, Enrollment, Notification, Order, Certificate } from './types'
 import { uid } from './utils'
-import { ApiError } from './api/client'
+import i18n from './i18n'
+import { ApiError, onUnauthorized } from './api/client'
 import { errorMessage } from './errorMessage'
 import { checkoutOutcome, type CheckoutOutcome } from './checkoutOutcome'
 import { authApi, getStoredToken, storeToken, clearStoredToken, studentApi } from './api/auth'
@@ -217,13 +218,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setAuthStatus('authenticated')
         hydrateStudentData(token)
       })
-      .catch((error) => {
-        // Someone may have logged in while this check was still running.
+      .catch(() => {
+        // A rejected token was already cleared by onUnauthorized, and someone
+        // may have logged in while this check was still running.
         if (cancelled || getStoredToken() !== token) return
-        const rejected = error instanceof ApiError && error.status === 401
-        if (rejected) clearStoredToken()
         setCurrentUser(null)
-        setAuthStatus(rejected ? 'unauthenticated' : 'error')
+        setAuthStatus('error')
       })
     return () => {
       cancelled = true
@@ -252,8 +252,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const logout = useCallback(async () => {
-    const token = getStoredToken()
+  const clearSession = useCallback(() => {
     clearStoredToken()
     setCertificates([])
     setEnrollments([])
@@ -261,6 +260,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setNotifications([])
     setCurrentUser(null)
     setAuthStatus('unauthenticated')
+  }, [])
+
+  // Pages that need an account then redirect to login and come back afterwards.
+  useEffect(() => {
+    onUnauthorized((token) => {
+      if (getStoredToken() !== token) return
+      clearSession()
+      toast(i18n.t('common.sessionEnded'), undefined, 'info')
+    })
+  }, [clearSession, toast])
+
+  const logout = useCallback(async () => {
+    const token = getStoredToken()
+    clearSession()
     if (token) {
       try {
         await authApi.logout(token)
@@ -268,7 +281,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     }
-  }, [])
+  }, [clearSession])
 
   const forgotPassword = useCallback(async (email: string) => {
     try {
@@ -282,11 +295,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const resetPassword = useCallback(async (token: string, password: string) => {
     try {
       await authApi.resetPassword({ token, password })
+      // The server ends every session on a reset, including the one on this device.
+      await logout()
       return { ok: true }
     } catch (err) {
       return { ok: false, error: errorMessage(err) }
     }
-  }, [])
+  }, [logout])
 
   const verifyEmail = useCallback(async (token: string) => {
     try {
