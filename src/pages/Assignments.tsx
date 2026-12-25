@@ -38,7 +38,7 @@ export default function Assignments({ teaching = false }: { teaching?: boolean }
         <textarea className="input-base sm:col-span-2" name="description" placeholder="Instructions" required />
         <label>Due (local time, optional)<input type="datetime-local" name="deadline" className="input-base" /></label>
         <label>Points<input type="number" name="points" min={1} max={10000} defaultValue={100} required className="input-base" /></label>
-        <Button type="submit" disabled={saving || !courses.length}>Create assignment</Button>
+        <Button variant="primary" type="submit" disabled={saving || !courses.length}>Create assignment</Button>
       </form>}
       {(error || courseError) && <p role="alert" className="text-danger">{error || courseError}</p>}
       {!data && !error && <p>Loading…</p>}
@@ -57,14 +57,14 @@ export default function Assignments({ teaching = false }: { teaching?: boolean }
             {teaching && <form key={`${s.grade}:${s.feedback}`} className="flex flex-wrap gap-2" onSubmit={submit('grade', { submissionId: s.id })}>
               <input className="input-base max-w-28" type="number" placeholder="Grade" name="grade" defaultValue={s.grade ?? ''} min={0} max={a.points} required />
               <input className="input-base flex-1" name="feedback" defaultValue={s.feedback ?? ''} placeholder="Feedback" />
-              <Button type="submit" disabled={saving}>Save grade</Button>
+              <Button variant="primary" type="submit" disabled={saving}>Save grade</Button>
             </form>}
           </section>)}
           {!a.submissions.length && (teaching ? <p>No submissions yet.</p> : closed ? <p>Submissions closed.</p> :
             <form className="space-y-3" onSubmit={submit('submit', { assignmentId: a.id })}>
               <textarea className="input-base" name="text" placeholder="Your answer" />
               <input className="input-base" type="url" name="link" placeholder="Link to your work (optional)" />
-              <Button type="submit" disabled={saving}>Submit assignment</Button>
+              <Button variant="primary" type="submit" disabled={saving}>Submit assignment</Button>
             </form>)}
         </article>
       })}

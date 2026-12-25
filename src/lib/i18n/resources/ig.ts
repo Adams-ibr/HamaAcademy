@@ -5,6 +5,20 @@ export default {
   },
 
   common: {
+    sessionEnded: "Oge ịbanye gị agwụla. Banye ọzọ iji gaa n'ihu.",
+    somethingWrong: "Nsogbu dapụtara. Biko nwaa ọzọ.",
+    rateLimited: "Ị nwaala ọtụtụ ugboro. Nwaa ọzọ mgbe nkeji {{minutes}} gachara.",
+    rateLimitedLater: "Ị nwaala ọtụtụ ugboro. Nwaa ọzọ ma emechaa.",
+    retry: "Nwaa ọzọ",
+    loadFailed: "Anyị enweghị ike ibugo ozi a.",
+    networkError: "Anyị enweghị ike iru sava. Ị ka nọ n'akaụntụ gị — lelee njikọ ịntanetị gị ma nwaa ọzọ.",
+    reload: "Bugoghachi ibe a",
+    showPassword: "Gosi okwuntụhie",
+    hidePassword: "Zoo okwuntụhie",
+    course: "Ihe ọmụmụ",
+    pageNotFound: "Ahụghị ibe ahụ",
+    pageNotFoundBody: "Ibe ị na-achọ adịghị, ma ọ bụ e bugara ya ebe ọzọ.",
+    backToHome: "Laghachi n'ibe mbụ",
     save: 'Chekwa',
     saving: 'Na-achekwa…',
     cancel: 'Kagbuo',
@@ -134,18 +148,14 @@ export default {
     privacy: 'Amụma Nzuzo',
     cookies: 'Amụma Kuki',
     rights: 'Edebere ikike niile.',
-    newsletterTitle: 'Nọgidenụ na ụbara',
-    newsletterText: "Nweta ihe ọmụmụ ọhụrụ na onyinye n\'ime ozi gị.",
-    emailPlaceholder: 'gị@iheatụ.com',
-    subscribe: 'Debanye aha',
-    subscribed: 'Edela aha! Lelee ozi ịntanetị gị.',
-    subscribedTitle: 'Edela aha',
-    subscribedBody: 'Ị nọ na akwụkwọ akụkọ Hama ugbu a.',
-    emailForUpdates: 'Ozi ịntanetị gị maka mmelite ihe ọmụmụ'
   },
 
+  legal: {
+    pending: "Anyị ka na-arụcha akwụkwọ a. Kpọtụrụ nkwado ma ị nwee ajụjụ banyere ya."
+  },
   auth: {
     login: {
+      resend: "Zigharịa email nkwenye",
       title: 'Nnọọ ọzọ',
       subtitle: "Banye iji gaa n\'ihu na njem mmụta gị.",
       email: 'Adreesị ozi ịntanetị',
@@ -155,22 +165,15 @@ export default {
       submit: 'Banye',
       submitting: 'Na-abanye…',
       invalid: 'Ozi ịntanetị ma ọ bụ okwuntụhie ezighị ezi.',
-      google: "Gaa n\'ihu na Google",
-      googleInfo: 'Nrụgharị demo: jikọọ Google OAuth na mmepụta.',
       newHere: 'Ọhụrụ na HamaAcademy?',
       createAccount: 'Mepụta akaụntụ',
-      demoTitle: 'Akaụntụ demo',
-      demoStudent: 'Nwa akwụkwọ',
-      demoAdmin: 'Admin',
-      demoInstructor: 'Onye nkuzi',
       welcomeBack: 'Nnọọ ọzọ!',
       welcomeBody: 'Ọ dị mma ịhụ gị, {{name}}.'
     },
     register: {
+      teach: "Ị chọrọ ịkụzi ihe? Kpọtụrụ anyị mgbe ị debanyechara aha.",
       title: 'Mepụta akaụntụ gị',
       subtitle: 'Soro HamaAcademy bido ịmụta ihe na-enweghị njedebe.',
-      student: 'Nwa akwụkwọ',
-      instructor: 'Onye nkuzi',
       name: 'Aha zuru ezu',
       namePlaceholder: 'Jane Doe',
       email: 'Adreesị ozi ịntanetị',
@@ -183,8 +186,7 @@ export default {
       failed: 'Ihe mere.',
       submit: 'Mepụta akaụntụ',
       submitting: 'Na-emepụta akaụntụ…',
-      terms: 'Site na imepụta akaụntụ, ị kwenyere na Ọnọdụ Ọrụ na Amụma Nzuzo anyị.',
-      google: "Gaa n\'ihu na Google",
+      terms: "Anyị ka na-arụcha Usoro Ojiji na Iwu Nzuzo anyị.",
       haveAccount: 'Enwere gị akaụntụ?',
       logIn: 'Banye',
       created: 'Emepụtara akaụntụ',
@@ -219,7 +221,7 @@ export default {
       submit: 'Melite okwuntụhie',
       submitting: 'Na-emelite…',
       updated: 'Emelitere okwuntụhie',
-      updatedBody: 'Ị nwere ike banye ugbu a na okwuntụhie ọhụrụ gị.',
+      updatedBody: "Agbanweela okwuntụhie. Jiri okwuntụhie ọhụrụ gị banye ọzọ.",
       failed: 'Ihe mere.',
       invalidTitle: 'Njikọ ịtụgharị adịghị mma',
       invalidSubtitle: 'Njikọ ịtụgharị okwuntụhie a ezughị ezu.',
@@ -240,15 +242,6 @@ export default {
       login: 'Banye',
       backToLogin: 'Laghachi na nbanye'
     },
-    quote: '"Onyinye kacha mma m tinyere na ọrụ m."',
-    quoteAuthor: '— Sarah M., Onye nyocha nchebe',
-    or: "ma ọ bụ gaa n\'ihu na",
-    statLearners: '50K+',
-    statLearnersLabel: 'Ndị mmụta',
-    statCourses: '1,200+',
-    statCoursesLabel: 'Ihe ọmụmụ',
-    statSatisfaction: '95%',
-    statSatisfactionLabel: 'Afọ ojuju'
   },
 
   settings: {
@@ -325,6 +318,7 @@ export default {
     newEmail: 'Email ọhụrụ',
     confirmPasswordShort: 'Kwenye paswọọụ',
     updateEmail: 'Melite email',
+    emailPending: "Lelee {{email}} iji kwado mgbanwe ahụ.",
     emailUpdated: 'Emelitela email',
     emailRequired: 'Tinye adreesị email ziri ezi.',
     emailSame: 'Email ọhụrụ ga-adị iche na nke dị ugbu a.',
@@ -421,6 +415,7 @@ export default {
   },
 
   cal: {
+    noDeadlines: "Enweghị ụbọchị ikpeazụ na-abịa.",
     title: 'Kalenda',
     subtitle: "Ụbọchị ikpeazụ, ule, na nyocha n\'otu ebe.",
     prevMonth: 'Ọnwa gara aga',
@@ -457,6 +452,12 @@ export default {
   },
 
   assess: {
+    untimed: "Enweghị oke oge",
+    timeUp: "Oge agwụla",
+    submitFailed: "E zigaghị azịza gị. Ha ka nọ ebe a — nwaa ọzọ.",
+    review: "Nyocha azịza",
+    yourAnswer: "Azịza gị:",
+    correctAnswer: "Azịza ziri ezi:",
     title: 'Ule',
     subtitle: 'Ajụjụ na ule maka ọmụmụ ị debanyere aha.',
     emptyTitle: 'Enweghị ule ugbu a',
@@ -518,7 +519,7 @@ export default {
     emptyTitle: 'Enweghị ọmụmụ ebe a',
     emptyMessage: 'Chọpụta ọmụmụ ka ị gbakwunye na mmụta gị.',
     browseCourses: 'Chọọ Ọmụmụ',
-    learnedHours: '{{count}}h mụtara',
+    learned: '{{duration}} mụtara',
     completed: 'Emechara',
     reviewCourse: 'Nyochaa Ọmụmụ',
     continue: "Gaa n\'ihu"
@@ -528,7 +529,7 @@ export default {
     notFound: 'Ahụghị ọmụmụ',
     backToMyLearning: 'Laghachi na Mmụta M',
     lessonsCompleted: 'Ọmụmụ ndị agwụchara',
-    hoursLearned: 'Elekere ndị mụtara',
+    timeLearned: "Oge e ji mụọ ihe",
     certificate: 'Asambodo',
     earned: 'Enwetara',
     eligible: 'Dị njikere ịnata',
@@ -625,6 +626,11 @@ export default {
   },
 
   player: {
+    noResources: "Ihe ọmụmụ a enweghị ihe enyemaka ndị ọzọ.",
+    noVideo: "E tinyebeghị vidiyo n'ihe ọmụmụ a.",
+    videoFailed: "Vidiyo a enweghị ike ịkpọ.",
+    notesUnsaved: "Enweghị ike ịchekwa ndetu gị na ngwaọrụ a.",
+    passingScoreNote: "Ị chọrọ opekata mpe 70% iji nweta asambodo gị.",
     lessonNotFound: 'Ahụghị ihe ọmụmụ',
     backToMyLearning: 'Laghachi na Mmụta M',
     signInToStart: 'Banye ka ịmalite mmụta',
@@ -676,6 +682,22 @@ export default {
   },
 
   checkout: {
+    notFound: "Anyị ahụghị ịkwụ ụgwọ a n'akaụntụ a",
+    notFoundBody: "Banye n'akaụntụ i ji kwụọ ụgwọ. Ọ bụrụ na ị malite ọzọ, ị nwere ike ịkwụ ụgwọ ugboro abụọ.",
+    switchAccount: "Jiri akaụntụ ọzọ",
+    backToCart: "Laghachi n'ụgbọala ịzụ ahịa",
+    continuePayment: "Gaa n'ihu na ịkwụ ụgwọ",
+    startOver: "Malite ọzọ",
+    abandoned: "Ị kwụchabeghị ụgwọ gị",
+    abandonedBody: "Ị pụrụ tupu ị kwụọ ụgwọ. Gaa n'ihu n'otu ịkwụ ụgwọ ahụ, ma ọ bụ malite ọzọ site na ụgbọala ịzụ ahịa gị.",
+    mismatch: "Ọ dị mkpa ka e nyochaa ịkwụ ụgwọ gị",
+    mismatchBody: "Ịkwụ ụgwọ ahụ adabaghị n'iwu a. Akwụla ụgwọ ọzọ. Kpọtụrụ nkwado ma zigara ha nọmba dị n'okpuru.",
+    refunded: "E nyeghachila ego iwu a, ya mere ọ naghịzi enye ohere n'ọmụmụ ya.",
+    unconfirmed: "Anyị akwadobeghị ịkwụ ụgwọ gị",
+    unconfirmedBody: "Ọ bụrụ na ego apụọla n'akaụntụ gị, akwụla ụgwọ ọzọ. Leleghachi ịkwụ ụgwọ ahụ n'oge na-adịghị anya.",
+    checkAgain: "Leleghachi ịkwụ ụgwọ",
+    startFailed: "Anyị enweghị ike ịmalite ịkwụ ụgwọ gị",
+    startFailedBody: "E debanyebeghị aha gị. Biko nwaa ọzọ.",
     signInToCheckout: 'Banye iji kwụọ ụgwọ',
     logIn: 'Banye',
     orderComplete: 'Iwu emechara!',
@@ -699,7 +721,7 @@ export default {
     verifying: 'Na-enyocha ịkwụ ụgwọ gị…',
     verifyingDesc: 'Biko chere obere oge ka anyị na-enyocha ịkwụ ụgwọ gị.',
     paymentFailed: 'Emechabeghị ịkwụ ụgwọ gị.',
-    paymentFailedDesc: 'Iwu gị ka na-echere. Ị nwere ike ịnwa ọzọ.',
+    paymentFailedDesc: 'Ị nwere ike ịnwa ọzọ.',
     billingInfo: 'Ozi ịgba ụgwọ',
     fullName: 'Aha zuru ezu',
     email: 'Ozi ịntanetị',
@@ -715,7 +737,6 @@ export default {
     completePurchase: 'Mechie ịzụta',
     paymentSuccessful: 'Ịkwụ ụgwọ gara nke ọma',
     welcomeAboard: 'Nnọọ!',
-    guarantee: 'Nkwa nloghachi ego ụbọchị 7'
   },
 
   search: {
@@ -731,6 +752,9 @@ export default {
   },
 
   cards: {
+    level_beginner: "Onye mbido",
+    level_intermediate: "Etiti",
+    level_advanced: "Ọkaibe",
     signInRequired: 'Achọrọ ịbanye',
     signInRequiredBody: 'Mepụta akaụntụ efu ka ị chekwaa ọmụmụ na ndị ịchọrọ.',
     removedFromWishlist: 'Ewepụrụ na ndị ịchọrọ',
@@ -779,6 +803,7 @@ export default {
   },
 
   course: {
+    loading: "Ọmụmụ na-ebugo…",
     notFound: 'Ahụghị ọmụmụ',
     browseAll: 'Chọọ ọmụmụ niile',
     students: '{{count}} ụmụ akwụkwọ',
@@ -802,7 +827,6 @@ export default {
     certificate: 'Asambodo mmecha',
     noCertificate: 'Enweghị asambodo',
     lifetimeAccess: 'Ohere ọgbọ ndụ',
-    guarantee: 'Nkwa nkwụghachi ego ụbọchị 7',
     overview: 'Nchịkọta',
     curriculum: 'Usoro ọmụmụ ({{count}})',
     instructor: 'Onye nkuzi',
@@ -828,6 +852,7 @@ export default {
   },
 
   instrCourses: {
+    liveAdminOnly: "Ọ bụ naanị onye nchịkwa nwere ike iwepụ ọmụmụ ebipụtara.",
     myCourses: 'Ọmụmụ M',
     myCoursesDesc: 'Mepụta, jikwaa, ma bipụta ọmụmụ gị.',
     newCourse: 'Ọmụmụ ọhụrụ',
@@ -1048,6 +1073,7 @@ export default {
   },
 
   admin: {
+    archive: "Tinye n'ebe nchekwa",
     platformDashboard: 'Dashboard ikpo okwu',
     platformDesc: 'Lelee ahụike na uto nke HamaAcademy.',
     totalUsers: 'Ngụkọta ndị ọrụ',
@@ -1201,7 +1227,7 @@ export default {
     instructor: 'Onye nkuzi',
     price: 'Ọnụahịa',
     enrolled: 'Ụmụ akwụkwọ',
-    duration: 'Oge (h)',
+    duration: 'Oge',
     level: 'Ọkwa',
     statCourses: 'Ngụkọta ọmụmụ',
     statPublished: 'Ebipụtara',
@@ -1259,6 +1285,9 @@ export default {
   },
 
   admin2: {
+    duplicatePayment: "Akwụrụ ụgwọ ugboro abụọ — kwesịrị inyeghachi ego",
+    refundsNeeded: "Ụgwọ akwụrụ ugboro abụọ kwesịrị inyeghachi: {{total}}",
+    score: "Akara",
     certificates: 'Asambodo',
     certificateId: 'ID Asambodo',
     course: 'Ọmụmụ',
@@ -1282,7 +1311,7 @@ export default {
     refundIssued: 'Enyere nkwụghachi',
     refund: 'Nkwụghachi',
     payments: 'Ịkwụ ụgwọ',
-    grossRevenue: 'Ego ngụkọta',
+    grossRevenue: "Ego ngụkọta (tupu inyeghachi ego)",
     last6Months: 'Ọnwa 6 gara aga',
     instructorPayouts: 'Ịkwụ ndị nkuzi ụgwọ',
     revenueShare: 'Oke ego 70%',
@@ -1454,7 +1483,7 @@ export default {
     contactSales: 'Kpọtụrụ ahịa',
     startFree: "Malite n'efu",
     getPremium: 'Nweta Premium',
-    guaranteeNote: 'Atụmatụ akwụ ụgwọ niile na-abịa na nkwa nkwụghachi ego ụbọchị 7. Ọnụahịa na NGN.',
+    pricesNote: "Ọnụahịa na NGN.",
     aboutBadge: 'Banyere HamaAcademy',
     missionTitle: 'Ebumnobi anyị: mee ka ịmụta nkà bara uru dịrị onye ọ bụla',
     missionBody: 'E hiwere HamaAcademy n\'otu nkwenye dị mfe: ụzọ kacha mma ịmụta ihe bụ ime ya. Anyị na-ewu ọmụmụ ahaziri ahazi, nke aka, nke ndị ọkachamara na-arụ ọrụ na-akụzi — ka onye mmụta ọ bụla mechaa nwee nkà ha nwere ike iji.',
@@ -1512,6 +1541,11 @@ export default {
   },
 
   landing: {
+    learnFromPros: "Ndị nkuzi anyị ga-apụta ebe a n'oge na-adịghị anya.",
+    noFeatured: "Enwebeghị ọmụmụ pụrụ iche.",
+    noTrending: "Enwebeghị ọmụmụ na-ewu ewu.",
+    androidDownload: "Budata ngwa Android",
+    androidNote: "Ọ dị maka Android tupu ọ pụta na Play Store.",
     heroBadge: 'Nkà bara uru maka ọganihu',
     heroTitle: 'Mụta Na-enweghị Oke. Wulite Nkà Ndị Dị Ihe Mere.',
     heroBody: 'Mụta nkà bara uru, nke ọkachamara, na nke agụmakwụkwọ site na nkuzi a haziri ahazi nke ndị nkuzi nwere ahụmahụ na-akụzi — yana lab, ọrụ aka, na asambodo.',

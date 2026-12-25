@@ -1,57 +1,14 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import {
-  AlertTriangle, BarChart3, Bell, BookOpen, Calendar, CheckSquare, ChevronDown,
-  ClipboardList, FileText, GraduationCap, Heart, LayoutDashboard, LogOut, Mail,
-  Megaphone, MessageSquare, Package, Palette, Settings, ShoppingBag,
-  Tag, Users, Wallet, X, Home, Search, Trophy, UserCog, DollarSign, Receipt, ChartColumn, PanelLeft
-} from 'lucide-react'
+import { Bell, BookOpen, ChevronDown, LogOut, MessageSquare, Settings, ShoppingBag, Users, X, Home, Search, PanelLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../lib/store'
-import { Avatar, Badge } from '../components/ui'
-import { cn, initials } from '../lib/utils'
+import { Avatar } from '../components/ui'
+import { cn } from '../lib/utils'
 import { EASE } from '../lib/motion'
 
 export interface NavItem { label: string; to: string; icon: React.ReactNode; end?: boolean }
-
-const STUDENT_NAV: NavItem[] = [
-  { label: 'dashboard', to: '/dashboard', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-  { label: 'myLearning', to: '/my-learning', icon: <BookOpen className="h-4 w-4" /> },
-  { label: 'discover', to: '/courses', icon: <Search className="h-4 w-4" /> },
-  { label: 'wishlist', to: '/wishlist', icon: <Heart className="h-4 w-4" /> },
-  { label: 'certificates', to: '/certificates', icon: <GraduationCap className="h-4 w-4" /> },
-  { label: 'assignments', to: '/assignments', icon: <ClipboardList className="h-4 w-4" /> },
-  { label: 'assessments', to: '/assessments', icon: <CheckSquare className="h-4 w-4" /> },
-  { label: 'calendar', to: '/calendar', icon: <Calendar className="h-4 w-4" /> },
-  { label: 'messages', to: '/messages', icon: <MessageSquare className="h-4 w-4" /> },
-  { label: 'community', to: '/community', icon: <Users className="h-4 w-4" /> }
-]
-
-const INSTRUCTOR_NAV: NavItem[] = [
-  { label: 'dashboard', to: '/instructor', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-  { label: 'myCourses', to: '/instructor/courses', icon: <BookOpen className="h-4 w-4" /> },
-  { label: 'createCourse', to: '/instructor/courses/new', icon: <PanelLeft className="h-4 w-4" /> },
-  { label: 'students', to: '/instructor/students', icon: <Users className="h-4 w-4" /> },
-  { label: 'analytics', to: '/instructor/analytics', icon: <BarChart3 className="h-4 w-4" /> },
-  { label: 'earnings', to: '/instructor/earnings', icon: <Wallet className="h-4 w-4" /> },
-  { label: 'messages', to: '/messages', icon: <MessageSquare className="h-4 w-4" /> }
-]
-
-const ADMIN_NAV: NavItem[] = [
-  { label: 'dashboard', to: '/admin', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-  { label: 'users', to: '/admin/users', icon: <UserCog className="h-4 w-4" /> },
-  { label: 'courses', to: '/admin/courses', icon: <BookOpen className="h-4 w-4" /> },
-  { label: 'categories', to: '/admin/categories', icon: <Tag className="h-4 w-4" /> },
-  { label: 'enrollments', to: '/admin/enrollments', icon: <Users className="h-4 w-4" /> },
-  { label: 'certificates', to: '/admin/certificates', icon: <GraduationCap className="h-4 w-4" /> },
-  { label: 'orders', to: '/admin/orders', icon: <ShoppingBag className="h-4 w-4" /> },
-  { label: 'payments', to: '/admin/payments', icon: <DollarSign className="h-4 w-4" /> },
-  { label: 'announcements', to: '/admin/announcements', icon: <Megaphone className="h-4 w-4" /> },
-  { label: 'reports', to: '/admin/reports', icon: <FileText className="h-4 w-4" /> },
-  { label: 'analytics', to: '/admin/analytics', icon: <ChartColumn className="h-4 w-4" /> },
-  { label: 'adminSettings', to: '/admin/settings', icon: <Settings className="h-4 w-4" /> }
-]
 
 function SidebarContent({ nav, role }: { nav: NavItem[]; role: string }) {
   const { t } = useTranslation()
@@ -91,11 +48,11 @@ function SidebarContent({ nav, role }: { nav: NavItem[]; role: string }) {
 }
 
 const MOBILE_NAV: NavItem[] = [
-  { label: 'home', to: '/', icon: <Home className="h-5 w-5" />, end: true },
-  { label: 'learn', to: '/dashboard', icon: <BookOpen className="h-5 w-5" />, end: true },
-  { label: 'courses', to: '/courses', icon: <Search className="h-5 w-5" /> },
-  { label: 'messages', to: '/messages', icon: <MessageSquare className="h-5 w-5" /> },
-  { label: 'profile', to: '/profile', icon: <Users className="h-5 w-5" /> }
+  { label: 'nav.home', to: '/', icon: <Home className="h-5 w-5" />, end: true },
+  { label: 'nav.learn', to: '/dashboard', icon: <BookOpen className="h-5 w-5" />, end: true },
+  { label: 'nav.courses', to: '/courses', icon: <Search className="h-5 w-5" /> },
+  { label: 'nav.messages', to: '/messages', icon: <MessageSquare className="h-5 w-5" /> },
+  { label: 'nav.profile', to: '/profile', icon: <Users className="h-5 w-5" /> }
 ]
 
 export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
@@ -122,7 +79,7 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
           <div className="hidden text-sm text-muted lg:block">
             <Link to="/" className="hover:text-brand-700">HamaAcademy</Link>
             <span className="mx-2 text-line">/</span>
-            <span className="font-medium text-ink capitalize">{role}</span>
+            <span className="font-medium text-ink">{t(`nav.${role}Dashboard`)}</span>
           </div>
           <div className="flex items-center gap-1">
             <Link to="/messages" aria-label={`Unread messages (${unreadMsg})`} className="flex items-center gap-1 p-2 text-muted">

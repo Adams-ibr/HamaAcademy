@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Award, CheckCircle2, Clock, PlayCircle } from 'lucide-react'
+import { ArrowRight, Award, Clock } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { Badge, ProgressBar, Rating, Tabs } from '../components/ui'
-import { formatPrice, printCertificate } from '../lib/utils'
+import { Badge, LoadError, Loading, ProgressBar, Rating, Tabs } from '../components/ui'
+import { formatAmount, formatDuration, formatPrice, printCertificate } from '../lib/utils'
 
 export default function MyLearning() {
-  const { currentUser, enrollments } = useApp()
+  const { currentUser, enrollments, studentData, reloadStudentData } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
   const [tab, setTab] = useState('all')
@@ -29,7 +29,7 @@ export default function MyLearning() {
         <p className="mt-1 text-sm text-muted">{t('learn.subtitle')}</p>
       </div>
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
-      {list.length === 0 ? (
+      {mine.length === 0 && studentData.enrollments === 'loading' ? <Loading /> : mine.length === 0 && studentData.enrollments === 'error' ? <LoadError onRetry={reloadStudentData} /> : list.length === 0 ? (
         <div className="card p-12 text-center">
           <p className="font-display text-lg font-semibold text-ink">{t('learn.emptyTitle')}</p>
           <p className="mt-1 text-sm text-muted">{t('learn.emptyMessage')}</p>
@@ -51,7 +51,7 @@ export default function MyLearning() {
                   <Rating value={course.rating} size="xs" />
                   <ProgressBar value={en.progress} className="my-1" />
                   <div className="flex items-center justify-between text-xs text-muted">
-                    <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {t('learn.learnedHours', { count: Math.round(en.progress / 100 * course.duration) })}</span>
+                    <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {t('learn.learned', { duration: formatDuration(Math.round(en.progress / 100 * course.duration)) })}</span>
                     {en.status === 'completed' ? (
                       <span className="flex items-center gap-1 font-medium text-success"><Award className="h-3.5 w-3.5" /> {t('learn.completed')}</span>
                     ) : null}
@@ -128,7 +128,7 @@ export function Wishlist() {
 }
 
 export function Certificates() {
-  const { currentUser, certificates } = useApp()
+  const { currentUser, certificates, studentData, reloadStudentData } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
   const mine = certificates.filter((c) => c.userId === currentUser!.id)
@@ -139,7 +139,7 @@ export function Certificates() {
         <h1 className="font-display text-2xl font-bold text-ink">{t('mycert.title')}</h1>
         <p className="mt-1 text-sm text-muted">{t('mycert.subtitle')}</p>
       </div>
-      {mine.length === 0 ? (
+      {mine.length === 0 && studentData.certificates === 'loading' ? <Loading /> : mine.length === 0 && studentData.certificates === 'error' ? <LoadError onRetry={reloadStudentData} /> : mine.length === 0 ? (
         <div className="card p-12 text-center">
           <p className="font-display text-lg font-semibold text-ink">{t('mycert.emptyTitle')}</p>
           <p className="mt-1 text-sm text-muted">{t('mycert.emptyMessage')}</p>
@@ -198,7 +198,7 @@ export function CertificateView() {
 }
 
 export function Orders() {
-  const { currentUser, orders } = useApp()
+  const { currentUser, orders, studentData, reloadStudentData } = useApp()
   const { t } = useTranslation()
   const mine = orders.filter((o) => o.userId === currentUser!.id)
 
@@ -211,7 +211,7 @@ export function Orders() {
         <h1 className="font-display text-2xl font-bold text-ink">{t('orders.title')}</h1>
         <p className="mt-1 text-sm text-muted">{t('orders.subtitle')}</p>
       </div>
-      {mine.length === 0 ? (
+      {mine.length === 0 && studentData.orders === 'loading' ? <Loading /> : mine.length === 0 && studentData.orders === 'error' ? <LoadError onRetry={reloadStudentData} /> : mine.length === 0 ? (
         <div className="card p-12 text-center">
           <p className="font-display text-lg font-semibold text-ink">{t('orders.emptyTitle')}</p>
           <p className="mt-1 text-sm text-muted">{t('orders.emptyMessage')}</p>
@@ -227,7 +227,7 @@ export function Orders() {
                   <span className="text-xs text-muted">{new Date(o.date).toLocaleDateString()}</span>
                   <Badge color={statusColor(o.status)}>{statusLabel(o.status)}</Badge>
                 </div>
-                <div className="text-sm font-bold text-ink">{formatPrice(o.total)}</div>
+                <div className="text-sm font-bold text-ink">{formatAmount(o.total)}</div>
               </div>
               <div className="divide-y divide-line">
                 {o.items.map((it, i) => (

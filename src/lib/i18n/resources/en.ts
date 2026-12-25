@@ -5,6 +5,20 @@ export default {
   },
 
   common: {
+    sessionEnded: "Your session has ended. Log in again to continue.",
+    somethingWrong: "Something went wrong. Please try again.",
+    rateLimited: "Too many attempts. Try again in {{minutes}} min.",
+    rateLimitedLater: "Too many attempts. Try again later.",
+    retry: "Try again",
+    loadFailed: "We couldn't load this information.",
+    networkError: "We can't reach the server. You're still signed in — check your connection and try again.",
+    reload: "Reload page",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
+    course: "Course",
+    pageNotFound: "Page not found",
+    pageNotFoundBody: "The page you're looking for doesn't exist or has moved.",
+    backToHome: "Back to home",
     save: 'Save',
     saving: 'Saving…',
     cancel: 'Cancel',
@@ -134,18 +148,14 @@ export default {
     privacy: 'Privacy Policy',
     cookies: 'Cookie Policy',
     rights: 'All rights reserved.',
-    newsletterTitle: 'Stay in the loop',
-    newsletterText: 'Get the latest courses and offers in your inbox.',
-    emailPlaceholder: 'you@example.com',
-    subscribe: 'Subscribe',
-    subscribed: 'Subscribed! Check your inbox.',
-    subscribedTitle: 'Subscribed',
-    subscribedBody: 'You are now on the Hama newsletter.',
-    emailForUpdates: 'Your email for course updates'
   },
 
+  legal: {
+    pending: "We're still finalising this document. Contact support if you have a question about it."
+  },
   auth: {
     login: {
+      resend: "Resend confirmation email",
       title: 'Welcome back',
       subtitle: 'Log in to continue your learning journey.',
       email: 'Email address',
@@ -155,22 +165,15 @@ export default {
       submit: 'Sign in',
       submitting: 'Signing in…',
       invalid: 'Invalid email or password.',
-      google: 'Continue with Google',
-      googleInfo: 'Demo build: connect Google OAuth in production.',
       newHere: 'New to HamaAcademy?',
       createAccount: 'Create an account',
-      demoTitle: 'Demo accounts',
-      demoStudent: 'Student',
-      demoAdmin: 'Admin',
-      demoInstructor: 'Instructor',
       welcomeBack: 'Welcome back!',
       welcomeBody: 'Good to see you, {{name}}.'
     },
     register: {
+      teach: "Want to teach? Contact us after signing up.",
       title: 'Create your account',
       subtitle: 'Join HamaAcademy and start learning without limits.',
-      student: 'Student',
-      instructor: 'Instructor',
       name: 'Full name',
       namePlaceholder: 'Jane Doe',
       email: 'Email address',
@@ -183,8 +186,7 @@ export default {
       failed: 'Something went wrong.',
       submit: 'Create account',
       submitting: 'Creating account…',
-      terms: 'By creating an account you agree to our Terms of Service and Privacy Policy.',
-      google: 'Continue with Google',
+      terms: "Our Terms of Service and Privacy Policy are still being finalised.",
       haveAccount: 'Already have an account?',
       logIn: 'Log in',
       created: 'Account created',
@@ -219,7 +221,7 @@ export default {
       submit: 'Update password',
       submitting: 'Updating…',
       updated: 'Password updated',
-      updatedBody: 'You can now log in with your new password.',
+      updatedBody: "Password changed. Sign in again with your new password.",
       failed: 'Something went wrong.',
       invalidTitle: 'Invalid reset link',
       invalidSubtitle: 'This password reset link is missing or malformed.',
@@ -240,15 +242,6 @@ export default {
       login: 'Log in',
       backToLogin: 'Back to login'
     },
-    quote: '"The best investment I\'ve made in my career."',
-    quoteAuthor: '— Sarah M., Security Analyst',
-    or: 'or continue with',
-    statLearners: '50K+',
-    statLearnersLabel: 'Learners',
-    statCourses: '1,200+',
-    statCoursesLabel: 'Courses',
-    statSatisfaction: '95%',
-    statSatisfactionLabel: 'Satisfaction'
   },
 
   settings: {
@@ -325,6 +318,7 @@ export default {
     newEmail: 'New email',
     confirmPasswordShort: 'Confirm password',
     updateEmail: 'Update email',
+    emailPending: "Check {{email}} to confirm the change.",
     emailUpdated: 'Email updated',
     emailRequired: 'Enter a valid email address.',
     emailSame: 'New email must be different from your current email.',
@@ -421,6 +415,7 @@ export default {
   },
 
   cal: {
+    noDeadlines: "No upcoming deadlines.",
     title: 'Calendar',
     subtitle: 'Deadlines, quizzes, and exams at a glance.',
     prevMonth: 'Previous month',
@@ -457,6 +452,12 @@ export default {
   },
 
   assess: {
+    untimed: "No time limit",
+    timeUp: "Time's up",
+    submitFailed: "Your answers were not submitted. They're still here — try again.",
+    review: "Answer review",
+    yourAnswer: "Your answer:",
+    correctAnswer: "Correct answer:",
     title: 'Assessments',
     subtitle: "Quizzes and exams for the courses you're enrolled in.",
     emptyTitle: 'No assessments available',
@@ -518,7 +519,7 @@ export default {
     emptyTitle: 'No courses here yet',
     emptyMessage: 'Discover courses to add to your learning.',
     browseCourses: 'Browse Courses',
-    learnedHours: '{{count}}h learned',
+    learned: '{{duration}} learned',
     completed: 'Completed',
     reviewCourse: 'Review Course',
     continue: 'Continue'
@@ -528,7 +529,7 @@ export default {
     notFound: 'Course not found',
     backToMyLearning: 'Back to My Learning',
     lessonsCompleted: 'Lessons completed',
-    hoursLearned: 'Hours learned',
+    timeLearned: "Time learned",
     certificate: 'Certificate',
     earned: 'Earned',
     eligible: 'Ready to claim',
@@ -625,6 +626,11 @@ export default {
   },
 
   player: {
+    noResources: "This lesson has no extra resources.",
+    noVideo: "No video has been added to this lesson.",
+    videoFailed: "This video can't be played.",
+    notesUnsaved: "Your notes could not be saved on this device.",
+    passingScoreNote: "You need at least 70% to earn your certificate.",
     lessonNotFound: 'Lesson not found',
     backToMyLearning: 'Back to My Learning',
     signInToStart: 'Sign in to start learning',
@@ -676,6 +682,22 @@ export default {
   },
 
   checkout: {
+    notFound: "We couldn't find this payment on this account",
+    notFoundBody: "Sign in with the account you paid from. If you start over, you may pay twice.",
+    switchAccount: "Use another account",
+    backToCart: "Back to cart",
+    continuePayment: "Continue payment",
+    startOver: "Start over",
+    abandoned: "Your payment was not finished",
+    abandonedBody: "You left before paying. Continue the same payment, or start over from your cart.",
+    mismatch: "Your payment needs a review",
+    mismatchBody: "The payment does not match this order. Don't pay again. Contact support and send them the reference below.",
+    refunded: "This order was refunded, so it no longer gives access to its courses.",
+    unconfirmed: "We couldn't confirm your payment yet",
+    unconfirmedBody: "If money left your account, don't pay again. Check the payment again in a moment.",
+    checkAgain: "Check payment again",
+    startFailed: "We couldn't start your payment",
+    startFailedBody: "You have not been enrolled. Please try again.",
     signInToCheckout: 'Sign in to checkout',
     logIn: 'Log in',
     orderComplete: 'Order complete!',
@@ -699,7 +721,7 @@ export default {
     verifying: 'Verifying your payment…',
     verifyingDesc: 'Please wait a moment while we confirm your payment.',
     paymentFailed: 'Payment was not completed.',
-    paymentFailedDesc: 'Your order is still pending. You can try again.',
+    paymentFailedDesc: 'You can try again.',
     billingInfo: 'Billing information',
     fullName: 'Full name',
     email: 'Email',
@@ -715,7 +737,6 @@ export default {
     completePurchase: 'Complete purchase',
     paymentSuccessful: 'Payment successful',
     welcomeAboard: 'Welcome aboard!',
-    guarantee: '7-day money-back guarantee'
   },
 
   search: {
@@ -731,6 +752,9 @@ export default {
   },
 
   cards: {
+    level_beginner: "Beginner",
+    level_intermediate: "Intermediate",
+    level_advanced: "Advanced",
     signInRequired: 'Sign in required',
     signInRequiredBody: 'Create a free account to save courses to your wishlist.',
     removedFromWishlist: 'Removed from wishlist',
@@ -779,6 +803,7 @@ export default {
   },
 
   course: {
+    loading: "Loading course…",
     notFound: 'Course not found',
     browseAll: 'Browse all courses',
     students: '{{count}} students',
@@ -802,7 +827,6 @@ export default {
     certificate: 'Certificate of completion',
     noCertificate: 'No certificate',
     lifetimeAccess: 'Lifetime access',
-    guarantee: '7-day money-back guarantee',
     overview: 'Overview',
     curriculum: 'Curriculum ({{count}})',
     instructor: 'Instructor',
@@ -828,6 +852,7 @@ export default {
   },
 
   instrCourses: {
+    liveAdminOnly: "Live courses can only be unpublished by an admin.",
     myCourses: 'My Courses',
     myCoursesDesc: 'Create, manage, and publish your courses.',
     newCourse: 'New course',
@@ -1048,6 +1073,7 @@ export default {
   },
 
   admin: {
+    archive: "Archive",
     platformDashboard: 'Platform dashboard',
     platformDesc: 'Monitor the health and growth of HamaAcademy.',
     totalUsers: 'Total users',
@@ -1201,7 +1227,7 @@ export default {
     instructor: 'Instructor',
     price: 'Price',
     enrolled: 'Students',
-    duration: 'Duration (h)',
+    duration: 'Duration',
     level: 'Level',
     statCourses: 'Total courses',
     statPublished: 'Published',
@@ -1259,6 +1285,9 @@ export default {
   },
 
   admin2: {
+    duplicatePayment: "Duplicate payment — refund needed",
+    refundsNeeded: "Duplicate payments that need a refund: {{total}}",
+    score: "Score",
     certificates: 'Certificates',
     certificateId: 'Certificate ID',
     course: 'Course',
@@ -1282,7 +1311,7 @@ export default {
     refundIssued: 'Refund issued',
     refund: 'Refund',
     payments: 'Payments',
-    grossRevenue: 'Gross revenue',
+    grossRevenue: "Gross (before refunds)",
     last6Months: 'Last 6 months',
     instructorPayouts: 'Instructor payouts',
     revenueShare: '70% revenue share',
@@ -1454,7 +1483,7 @@ export default {
     contactSales: 'Contact sales',
     startFree: 'Start for Free',
     getPremium: 'Get Premium',
-    guaranteeNote: 'All paid plans come with a 7-day money-back guarantee. Prices in NGN.',
+    pricesNote: "Prices in NGN.",
     aboutBadge: 'About HamaAcademy',
     missionTitle: 'Our mission: make practical skill-building accessible to everyone',
     missionBody: 'HamaAcademy was founded on a simple belief: the best way to learn is by doing. We build structured, hands-on courses taught by working professionals — so every learner finishes with skills they can actually use.',
@@ -1512,6 +1541,11 @@ export default {
   },
 
   landing: {
+    learnFromPros: "Our instructors will appear here soon.",
+    noFeatured: "No featured courses yet.",
+    noTrending: "No trending courses yet.",
+    androidDownload: "Download the Android app",
+    androidNote: "Available for Android before its Play Store release.",
     heroBadge: 'Practical Skills for Real Growth',
     heroTitle: 'Learn Without Limits. Build Skills That Matter.',
     heroBody: 'Learn practical, professional, and academic skills through structured courses taught by experienced instructors — with labs, projects, and verifiable certificates.',

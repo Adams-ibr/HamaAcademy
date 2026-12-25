@@ -950,7 +950,6 @@ export const FAQS: FAQ[] = [
   { q: 'Do courses include hands-on practice?', a: 'Most do. Cybersecurity and programming courses include guided labs and projects so you build real skills, not just watch videos.' },
   { q: 'What happens if I get stuck?', a: 'Every course has an active discussion area where instructors respond, plus a support team and community ready to help.' },
   { q: 'Can instructors earn from courses?', a: 'Yes. Published instructors earn revenue shares from enrollments, with transparent analytics and payouts.' },
-  { q: 'Is there a money-back guarantee?', a: 'Paid courses are covered by a 7-day money-back guarantee. No questions asked.' }
 ]
 
 export const PLANS: Plan[] = [

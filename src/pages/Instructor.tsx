@@ -7,7 +7,7 @@ import { useLearning, type TeachingReport } from '../lib/api/learning'
 import { useApp } from '../lib/store'
 import type { AdminCourse } from '../lib/api/auth'
 import { Button, ProgressBar, Rating, StatCard } from '../components/ui'
-import { formatPrice } from '../lib/utils'
+import { formatAmount } from '../lib/utils'
 
 function useInstructor() {
   const { currentUser } = useApp()
@@ -50,13 +50,13 @@ export function InstructorDashboard() {
           <h1 className="font-display text-2xl font-bold text-ink">{t('instrDash.welcomeBack', { name: instructor?.name ? instructor.name.split(' ')[0] : t('instrDash.instructor') })}</h1>
           <p className="mt-1 text-sm text-muted">{t('instrDash.performing')}</p>
         </div>
-        <Button onClick={() => nav('/instructor/courses/new')}>{t('instrDash.createCourse')}</Button>
+        <Button variant="primary" onClick={() => nav('/instructor/courses/new')}>{t('instrDash.createCourse')}</Button>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t('instrDash.totalStudents')} value={totalStudents.toLocaleString()} sub={t('instrDash.acrossCourses')} icon={<Users className="h-5 w-5" />} />
         <StatCard label={t('instrDash.courses')} value={safeCourses.length} sub={t('instrDash.published', { count: safeCourses.filter((c) => c.status === 'published').length })} icon={<BookOpen className="h-5 w-5" />} />
-        <StatCard label={t('instrDash.revenue')} value={formatPrice(revenue)} sub={t('instrDash.allTime')} icon={<Wallet className="h-5 w-5" />} />
+        <StatCard label={t('instrDash.revenue')} value={formatAmount(revenue)} sub={t('instrDash.allTime')} icon={<Wallet className="h-5 w-5" />} />
         <StatCard label={t('instrDash.avgRating')} value={avgRating.toFixed(1)} sub={t('instrDash.acrossCourses')} icon={<Star className="h-5 w-5" />} />
       </div>
 
@@ -182,7 +182,7 @@ export function InstructorAnalytics() {
         <h2 className="mb-4 font-semibold text-ink">{t('instrDash.revenueByMonth')}</h2>
         {!months.length && <p>{t('instrDash.noData')}</p>}
         {months.map(row => <div className="flex justify-between border-t border-line py-3" key={row.month}>
-          <span>{row.month}</span><strong>{formatPrice(row.earnings)}</strong>
+          <span>{row.month}</span><strong>{formatAmount(row.earnings)}</strong>
         </div>)}
       </div>
       <div className="card p-5">
@@ -216,8 +216,8 @@ export function InstructorEarnings() {
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-ink">{t('instrDash.earnings')}</h1>
       <div className="grid gap-4 sm:grid-cols-2">
-        <StatCard label={t('instrDash.totalEarnings')} value={formatPrice(total)} sub={t('instrDash.allTime')} icon={<Wallet className="h-5 w-5" />} />
-        <StatCard label={t('instrDash.thisMonth')} value={formatPrice(thisMonth)} icon={<TrendingUp className="h-5 w-5" />} />
+        <StatCard label={t('instrDash.totalEarnings')} value={formatAmount(total)} sub={t('instrDash.allTime')} icon={<Wallet className="h-5 w-5" />} />
+        <StatCard label={t('instrDash.thisMonth')} value={formatAmount(thisMonth)} icon={<TrendingUp className="h-5 w-5" />} />
       </div>
       <div className="card overflow-hidden">
         {rows.length === 0 ? (
@@ -242,8 +242,8 @@ export function InstructorEarnings() {
                     </div>
                   </td>
                   <td className="px-5 py-3 text-muted">{c.studentCount.toLocaleString()}</td>
-                  <td className="px-5 py-3 text-muted">{formatPrice(c.gross)}</td>
-                  <td className="px-5 py-3 font-semibold text-success">{formatPrice(c.earnings)}</td>
+                  <td className="px-5 py-3 text-muted">{formatAmount(c.gross)}</td>
+                  <td className="px-5 py-3 font-semibold text-success">{formatAmount(c.earnings)}</td>
                 </tr>
               ))}
             </tbody>

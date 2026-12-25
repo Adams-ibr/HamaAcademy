@@ -88,7 +88,7 @@ export function Navbar() {
           ) : (
             <>
               <Button variant="ghost" onClick={() => nav('/login')}>{t('nav.login')}</Button>
-              <Button onClick={() => nav('/register')}>{t('nav.getStarted')}</Button>
+              <Button variant="primary" onClick={() => nav('/register')}>{t('nav.getStarted')}</Button>
             </>
           )}
         </div>
@@ -121,7 +121,7 @@ export function Navbar() {
               ) : (
                 <div className="flex gap-2 px-3 pb-2">
                   <Button variant="outline" className="flex-1" onClick={() => { setOpen(false); nav('/login') }}>{t('nav.login')}</Button>
-                  <Button className="flex-1" onClick={() => { setOpen(false); nav('/register') }}>{t('nav.getStarted')}</Button>
+                  <Button variant="primary" className="flex-1" onClick={() => { setOpen(false); nav('/register') }}>{t('nav.getStarted')}</Button>
                 </div>
               )}
               <div className="flex items-center gap-2 px-3 pt-1">

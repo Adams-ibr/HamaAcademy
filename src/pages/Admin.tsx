@@ -6,7 +6,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { useApp } from '../lib/store'
 import { adminApi, courseApi, getStoredToken, studentApi } from '../lib/api/auth'
 import { Avatar, Badge, ProgressBar, StatCard } from '../components/ui'
-import { formatPrice } from '../lib/utils'
+import { formatAmount } from '../lib/utils'
 
 export function AdminDashboard() {
   const { enrollments } = useApp()
@@ -65,7 +65,7 @@ export function AdminDashboard() {
         <StatCard label={t('admin.totalUsers')} value={(stats?.users ?? 0).toLocaleString()} sub={t('admin.registered')} icon={<Users className="h-5 w-5" />} />
         <StatCard label={t('admin.students')} value={(stats?.students ?? 0).toLocaleString()} sub={t('admin.activeLearners')} icon={<GraduationCap className="h-5 w-5" />} />
         <StatCard label={t('admin.instructors')} value={(stats?.instructors ?? 0).toLocaleString()} sub={t('admin.plusNewThisMonth')} icon={<UserCog className="h-5 w-5" />} />
-        <StatCard label={t('admin.revenue')} value={formatPrice(stats?.revenue ?? 0)} sub={t('admin.allTime')} icon={<Banknote className="h-5 w-5" />} />
+        <StatCard label={t('admin.revenue')} value={formatAmount(stats?.revenue ?? 0)} sub={t('admin.allTime')} icon={<Banknote className="h-5 w-5" />} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t('admin.courses')} value={(stats?.courses ?? 0).toLocaleString()} sub={t('admin.publishedCount')} icon={<BookOpen className="h-5 w-5" />} />

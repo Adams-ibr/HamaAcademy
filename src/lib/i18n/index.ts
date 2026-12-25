@@ -22,6 +22,10 @@ const translations: BackendModule = {
   }
 }
 
+i18n.on('languageChanged', language => {
+  document.documentElement.lang = language
+})
+
 void i18n
   .use(LanguageDetector)
   .use(translations)

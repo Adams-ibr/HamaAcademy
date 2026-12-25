@@ -61,7 +61,7 @@ export function CourseCard({ course, large, compact }: { course: Course | AdminC
 
         <div className="mt-auto flex items-center gap-3 pt-2 text-xs text-muted">
           <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5" />{studentCount.toLocaleString()}</span>
-          <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{formatDuration(duration * 60)}</span>
+          <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{formatDuration(duration)}</span>
           {!compact && sectionsCount > 0 && <span className="flex items-center gap-1"><BookOpen className="h-3.5 w-3.5" />{t('cards.sections', { count: sectionsCount })}</span>}
         </div>
 

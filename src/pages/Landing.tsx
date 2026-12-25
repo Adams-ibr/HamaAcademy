@@ -13,7 +13,7 @@ import type { AdminCourse, AdminCategory, PublicInstructor } from '../lib/api/au
 import { FAQS } from '../lib/faqs'
 import { useLearning, type Editorial } from '../lib/api/learning'
 import { CourseCard, InstructorCard } from '../components/cards'
-import { Accordion, Avatar, Badge, Button, Rating, Skeleton } from '../components/ui'
+import { Accordion, Avatar, Badge, Button, LoadError, Rating, Skeleton } from '../components/ui'
 import { formatPrice } from '../lib/utils'
 import { cn } from '../lib/utils'
 import { Counter, EASE, Reveal } from '../lib/motion'
@@ -96,7 +96,7 @@ function InstructorSkeleton() {
 export default function Landing() {
   const nav = useNavigate()
   const { currentUser, enrollments, certificates } = useApp()
-  const { data } = useLearning<Editorial>('editorial')
+  const { data, error: editorialError, request: reloadEditorial } = useLearning<Editorial>('editorial')
   const { paths: LEARNING_PATHS = [], plans: PLANS = [], testimonials: TESTIMONIALS = [] } = data ?? {}
   const current = enrollments.find(e => e.status === 'active' && e.course)
   const { t } = useTranslation()
@@ -113,6 +113,10 @@ export default function Landing() {
   const [loadingTrending, setLoadingTrending] = useState(true)
   const [loadingInstructors, setLoadingInstructors] = useState(true)
 
+  const [failed, setFailed] = useState<Partial<Record<'categories' | 'featured' | 'trending' | 'instructors', boolean>>>({})
+  const [attempt, setAttempt] = useState(0)
+  const retry = () => setAttempt((n) => n + 1)
+
   const stats = data ? [
     { value: data.totals.students, suffix: '', label: t('landing.statLearners') },
     { value: data.totals.courses, suffix: '', label: t('landing.statCourses') },
@@ -121,28 +125,34 @@ export default function Landing() {
   ] : []
 
   useEffect(() => {
+    setFailed({})
+    setLoadingCats(true)
+    setLoadingFeatured(true)
+    setLoadingTrending(true)
+    setLoadingInstructors(true)
+
     // Fetch all four data sources in parallel
     publicApi.listCategories()
       .then((res) => setCategories(res.categories))
-      .catch(() => {/* keep empty */})
+      .catch(() => setFailed((f) => ({ ...f, categories: true })))
       .finally(() => setLoadingCats(false))
 
     publicApi.listCourses({ featured: true, limit: 4 })
       .then((res) => setFeatured(res.courses ?? []))
-      .catch(() => {/* keep empty */})
+      .catch(() => setFailed((f) => ({ ...f, featured: true })))
       .finally(() => setLoadingFeatured(false))
 
     publicApi.listCourses({ trending: true, limit: 4 })
       .then((res) => setTrending(res.courses ?? []))
-      .catch(() => {/* keep empty */})
+      .catch(() => setFailed((f) => ({ ...f, trending: true })))
       .finally(() => setLoadingTrending(false))
 
     publicApi.listInstructors()
       .then((res) => setInstructors(res.instructors))
-      .catch(() => {/* keep empty */})
+      .catch(() => setFailed((f) => ({ ...f, instructors: true })))
       .finally(() => setLoadingInstructors(false))
 
-  }, [t])
+  }, [attempt])
 
   const why = WHY(t)
   const flow = FLOW(t)
@@ -171,19 +181,19 @@ export default function Landing() {
             </motion.div>
             <motion.div variants={HERO_ITEM}>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Button onClick={() => nav('/courses')} className="px-6 py-3 text-base">
+                <Button variant="primary" onClick={() => nav('/courses')} className="px-6 py-3 text-base">
                   {t('landing.exploreCourses')} <ChevronRight className="h-4 w-4" />
                 </Button>
-                <Button variant="outline" onClick={() => nav('/register?role=instructor')} className="px-6 py-3 text-base">
+                <Button variant="outline" onClick={() => nav('/support')} className="px-6 py-3 text-base">
                   {t('landing.becomeInstructor')}
                 </Button>
               </div>
             </motion.div>
             <motion.div variants={HERO_ITEM}>
               <a href="https://github.com/Adams-ibr/hama-academy-android/releases/download/mobile-v1.0.0/app-release.apk" className="mt-4 inline-flex items-center gap-2 rounded-control border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 shadow-sm transition-colors hover:bg-brand-50" download>
-                <Download className="h-4 w-4" /> Download the Android app
+                <Download className="h-4 w-4" /> {t('landing.androidDownload')}
               </a>
-              <p className="mt-1.5 text-xs text-muted">Available for Android before its Play Store release.</p>
+              <p className="mt-1.5 text-xs text-muted">{t('landing.androidNote')}</p>
             </motion.div>
             <motion.div variants={HERO_ITEM}>
               <div className="mt-8 flex items-center gap-4 text-sm text-muted">
@@ -260,7 +270,7 @@ export default function Landing() {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {loadingCats
             ? Array.from({ length: 8 }).map((_, i) => <CategorySkeleton key={i} />)
-            : categories.map((cat, i) => (
+            : failed.categories ? <LoadError className="col-span-full" onRetry={retry} /> : categories.map((cat, i) => (
                 <Reveal key={cat.id} delay={Math.min(i * 0.05, 0.3)}>
                   <Link
                     to={`/courses?category=${cat.slug}`}
@@ -297,7 +307,7 @@ export default function Landing() {
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {loadingFeatured
               ? Array.from({ length: 4 }).map((_, i) => <CourseSkeleton key={i} />)
-              : featured.length > 0
+              : failed.featured ? <LoadError className="col-span-full" onRetry={retry} /> : featured.length > 0
                 ? featured.map((c, i) => (
                     <Reveal key={c.id} delay={Math.min(i * 0.07, 0.28)}>
                       <CourseCard course={c} />
@@ -305,7 +315,7 @@ export default function Landing() {
                   ))
                 : (
                     <div className="col-span-4 py-12 text-center text-muted">
-                      <p className="text-sm">{t('landing.noFeatured', 'No featured courses yet.')}</p>
+                      <p className="text-sm">{t('landing.noFeatured')}</p>
                       <Button variant="outline" className="mt-4" onClick={() => nav('/courses')}>
                         {t('landing.browseCourses')}
                       </Button>
@@ -386,7 +396,7 @@ export default function Landing() {
                   </li>
                 ))}
               </ul>
-              <Button className="mt-8" onClick={() => nav('/register?role=instructor')}>
+              <Button variant="primary" className="mt-8" onClick={() => nav('/support')}>
                 {t('landing.becomeInstructor')} <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
@@ -394,7 +404,7 @@ export default function Landing() {
           <div className="grid gap-4 sm:grid-cols-2">
             {loadingInstructors
               ? Array.from({ length: 4 }).map((_, i) => <InstructorSkeleton key={i} />)
-              : instructors.length > 0
+              : failed.instructors ? <LoadError className="col-span-full" onRetry={retry} /> : instructors.length > 0
                 ? instructors.slice(0, 4).map((ins, i) => (
                     <Reveal key={ins.id} delay={Math.min(i * 0.07, 0.28)}>
                       <InstructorCard instructor={ins} />
@@ -429,7 +439,7 @@ export default function Landing() {
                     </div>
                   </Reveal>
                 ))
-              : Array.from({ length: 4 }).map((_, i) => (
+              : editorialError ? <LoadError className="col-span-full" onRetry={() => void reloadEditorial()} /> : Array.from({ length: 4 }).map((_, i) => (
                   <div key={i} className="text-center">
                     <Skeleton className="mx-auto mb-2 h-10 w-20" />
                     <Skeleton className="mx-auto h-4 w-24" />
@@ -516,7 +526,7 @@ export default function Landing() {
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {loadingTrending
             ? Array.from({ length: 4 }).map((_, i) => <CourseSkeleton key={i} />)
-            : trending.length > 0
+            : failed.trending ? <LoadError className="col-span-full" onRetry={retry} /> : trending.length > 0
               ? trending.map((c, i) => (
                   <Reveal key={c.id} delay={Math.min(i * 0.07, 0.28)}>
                     <CourseCard course={c} />
@@ -524,7 +534,7 @@ export default function Landing() {
                 ))
               : (
                   <div className="col-span-4 py-12 text-center text-muted">
-                    <p className="text-sm">{t('landing.noTrending', 'No trending courses yet.')}</p>
+                    <p className="text-sm">{t('landing.noTrending')}</p>
                     <Button variant="outline" className="mt-4" onClick={() => nav('/courses')}>
                       {t('landing.browseCourses')}
                     </Button>

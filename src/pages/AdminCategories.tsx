@@ -62,7 +62,7 @@ export default function AdminCategories() {
           <h1 className="font-display text-2xl font-bold text-ink">{t('admin.categoryManagement')}</h1>
           <p className="mt-1 text-sm text-muted">{t('admin.categoryManagementDesc')}</p>
         </div>
-        <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newCategory')}</Button>
+        <Button variant="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newCategory')}</Button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -95,7 +95,7 @@ export default function AdminCategories() {
           icon={<Layers className="h-6 w-6" />}
           title={t('admin.noCategoriesTitle')}
           message={t('admin.noCategoriesMessage')}
-          action={<Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newCategory')}</Button>}
+          action={<Button variant="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newCategory')}</Button>}
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -208,7 +208,7 @@ function CreateCategoryModal({ open, busy, onClose, onCreate }: {
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={busy}>{t('admin.cancel')}</Button>
-          <Button onClick={() => {
+          <Button variant="primary" onClick={() => {
             onCreate({ name: name.trim(), slug: slug.trim() || undefined, description: description.trim(), color })
             reset()
           }} disabled={!valid || busy}>
@@ -264,7 +264,7 @@ function EditCategoryModal({ category, busy, onClose, onSave }: {
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={busy}>{t('admin.cancel')}</Button>
-          <Button onClick={() => onSave({ name: name.trim(), slug: slug.trim() || undefined, description: description.trim(), color })} disabled={!valid || busy}>
+          <Button variant="primary" onClick={() => onSave({ name: name.trim(), slug: slug.trim() || undefined, description: description.trim(), color })} disabled={!valid || busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {t('admin.saveChanges')}
           </Button>
         </>

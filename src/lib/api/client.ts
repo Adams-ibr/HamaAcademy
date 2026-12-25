@@ -1,11 +1,31 @@
 export class ApiError extends Error {
   status: number
+  /** Seconds to wait before trying again, when the server says so. */
+  retryAfter?: number
+  /** The parsed reply, for callers that need more than the message. */
+  body?: unknown
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, retryAfter?: number, body?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.retryAfter = retryAfter
+    this.body = body
   }
+}
+
+/** Reads a Retry-After header, which is either a number of seconds or a date. */
+function parseRetryAfter(header: string | null): number | undefined {
+  if (!header) return undefined
+  const seconds = /^\d+$/.test(header.trim()) ? Number(header) : (Date.parse(header) - Date.now()) / 1000
+  return seconds > 0 ? seconds : undefined
+}
+
+let onRejectedToken: ((token: string) => void) | undefined
+
+/** Sets what happens when the server no longer accepts a session token. */
+export function onUnauthorized(handler: (token: string) => void) {
+  onRejectedToken = handler
 }
 
 export const API_BASE_URL = (import.meta.env?.VITE_API_URL ?? '').replace(/\/+$/, '')
@@ -76,7 +96,9 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
     const message = extractErrorMessage(data) ?? (res.status === 404 || res.status === 405
       ? 'API endpoint not found. Check that VITE_API_URL points to your backend.'
       : `Request failed with status ${res.status}.`)
-    throw new ApiError(res.status, message)
+    // Without a token a 401 is a failed login, not an ended session.
+    if (res.status === 401 && token) onRejectedToken?.(token)
+    throw new ApiError(res.status, message, parseRetryAfter(res.headers.get('Retry-After')), data)
   }
 
   return (data ?? undefined) as T

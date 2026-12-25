@@ -111,7 +111,7 @@ export default function AdminUsers() {
           <h1 className="font-display text-2xl font-bold text-ink">{t('admin.userManagement')}</h1>
           <p className="mt-1 text-sm text-muted">{t('admin.userManagementDesc')}</p>
         </div>
-        <Button onClick={() => setCreating(true)}><UserPlus className="h-4 w-4" /> {t('admin.newUser')}</Button>
+        <Button variant="primary" onClick={() => setCreating(true)}><UserPlus className="h-4 w-4" /> {t('admin.newUser')}</Button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -179,7 +179,7 @@ export default function AdminUsers() {
             icon={<Users className="h-6 w-6" />}
             title={t('admin.noUsersTitle')}
             message={t('admin.noUsersMessage')}
-            action={<Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newUser')}</Button>}
+            action={<Button variant="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newUser')}</Button>}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -335,7 +335,7 @@ function CreateUserModal({ open, onClose, busy, onCreate }: {
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={busy}>{t('admin.cancel')}</Button>
-          <Button onClick={() => { onCreate({ name: name.trim(), email: email.trim(), password, role }); reset() }} disabled={!valid || busy}>
+          <Button variant="primary" onClick={() => { onCreate({ name: name.trim(), email: email.trim(), password, role }); reset() }} disabled={!valid || busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} {t('admin.create')}
           </Button>
         </>
@@ -386,7 +386,7 @@ function EditUserModal({ user, busy, onClose, onSave }: {
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={busy}>{t('admin.cancel')}</Button>
-          <Button onClick={() => onSave({ name: name.trim(), role, title, bio })} disabled={!name.trim() || busy}>
+          <Button variant="primary" onClick={() => onSave({ name: name.trim(), role, title, bio })} disabled={!name.trim() || busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {t('admin.saveChanges')}
           </Button>
         </>

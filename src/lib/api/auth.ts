@@ -37,7 +37,6 @@ export function clearStoredToken() {
   }
 }
 
-export type RegisterRole = Extract<Role, 'student' | 'instructor'>
 
 export type AdminRole = 'student' | 'instructor' | 'admin' | 'support'
 
@@ -211,6 +210,8 @@ export const adminApi = {
       paymentMethod: string
       reference?: string
       createdAt: string
+      needsRefund?: boolean
+      duplicateCourseIds?: string[]
       items: { courseId: string; title: string; price: number }[]
     }[]
   }> {
@@ -224,6 +225,8 @@ export const adminApi = {
         paymentMethod: string
         reference?: string
         createdAt: string
+        needsRefund?: boolean
+        duplicateCourseIds?: string[]
         items: { courseId: string; title: string; price: number }[]
       }[]
     }>
@@ -241,6 +244,7 @@ export const adminApi = {
     orderCount: number
     completedCount: number
     refundedCount: number
+    needsRefundCount?: number
     monthly: { m: string; revenue: number }[]
     byMethod: Record<string, { count: number; revenue: number }>
     recent: { id: string; total: number; status: string; paymentMethod: string; createdAt: string }[]
@@ -253,6 +257,7 @@ export const adminApi = {
       orderCount: number
       completedCount: number
       refundedCount: number
+      needsRefundCount?: number
       monthly: { m: string; revenue: number }[]
       byMethod: Record<string, { count: number; revenue: number }>
       recent: { id: string; total: number; status: string; paymentMethod: string; createdAt: string }[]
@@ -721,18 +726,13 @@ export const studentApi = {
     return apiFetch<{ enrollment: StudentEnrollment }>(`/api/auth/me/enrollments/${courseId}`, { method: 'PATCH', body: patch, token })
   },
 
-  checkout(token: string, input: { courseIds: string[] }): Promise<
-    { order: StudentOrder; enrollments: StudentEnrollment[] } |
-    { authorizationUrl: string; reference: string; publicKey?: string }
-  > {
+  // Replies differ by outcome: read them with checkoutOutcome().
+  checkout(token: string, input: { courseIds: string[] }): Promise<unknown> {
     return apiFetch('/api/auth/checkout', { method: 'POST', body: input, token })
   },
 
-  verifyCheckout(token: string, reference: string): Promise<{
-    order: StudentOrder
-    enrollments: StudentEnrollment[]
-  }> {
-    return apiFetch<{ order: StudentOrder; enrollments: StudentEnrollment[] }>('/api/auth/checkout/verify', { method: 'POST', body: { reference }, token })
+  verifyCheckout(token: string, reference: string): Promise<unknown> {
+    return apiFetch('/api/auth/checkout/verify', { method: 'POST', body: { reference }, token })
   },
 
   listOrders(token: string): Promise<{ orders: StudentOrder[] }> {
@@ -837,7 +837,7 @@ export const studentApi = {
 }
 
 export const authApi = {
-  register(input: { name: string; email: string; password: string; role: RegisterRole }): Promise<RegisterResponse> {
+  register(input: { name: string; email: string; password: string }): Promise<RegisterResponse> {
     return apiFetch<RegisterResponse>('/api/auth/register', { method: 'POST', body: input })
   },
 
@@ -893,8 +893,8 @@ export const authApi = {
     return apiFetch<{ preferences: UserPreferences }>('/api/auth/me/preferences', { method: 'PUT', body: input, token })
   },
 
-  changeEmail(token: string, input: { newEmail: string; password: string }): Promise<{ message?: string; email: string }> {
-    return apiFetch<{ message?: string; email: string }>('/api/auth/me/email', { method: 'POST', body: input, token })
+  changeEmail(token: string, input: { newEmail: string; password: string }): Promise<{ message?: string; email: string; pendingEmail?: string | null }> {
+    return apiFetch<{ message?: string; email: string; pendingEmail?: string | null }>('/api/auth/me/email', { method: 'POST', body: input, token })
   },
 
   uploadAvatar(token: string, dataUrl: string): Promise<{ avatar: string }> {

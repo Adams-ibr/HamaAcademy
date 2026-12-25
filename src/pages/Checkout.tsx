@@ -1,59 +1,94 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, Loader2, Lock, ShieldCheck, ShoppingBag } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Loader2, Lock, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { useApp } from '../lib/store'
+import type { CheckoutOutcome } from '../lib/checkoutOutcome'
 import { Button, Input } from '../components/ui'
-import { formatPrice } from '../lib/utils'
-import { cn } from '../lib/utils'
+import { cn, formatAmount, formatPrice, withNext } from '../lib/utils'
 
 export default function Checkout() {
-  const { currentUser, cart, cartCourses, removeFromCart, checkout, verifyCheckout, toast } = useApp()
+  const { currentUser, cart, cartCourses, removeFromCart, checkout, verifyCheckout, logout, toast } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [processing, setProcessing] = useState(false)
-  const [done, setDone] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const [verifying, setVerifying] = useState(false)
-
   const reference = searchParams.get('reference')
+  const [verifying, setVerifying] = useState(Boolean(reference))
+  const [outcome, setOutcome] = useState<CheckoutOutcome | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  // A reference that checkout just reported on, which needs no check until asked for.
+  const reported = useRef<string>()
+
+  // Coming back from Paystack can restore this page exactly as it was left.
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) setProcessing(false) }
+    window.addEventListener('pageshow', restore)
+    return () => window.removeEventListener('pageshow', restore)
+  }, [])
+
+  const setReference = (value?: string, replace = true) => {
+    const params = new URLSearchParams(searchParams)
+    params.delete('reference')
+    params.delete('trxref')
+    if (value) params.set('reference', value)
+    setSearchParams(params, { replace })
+  }
+
+  const finish = (result: CheckoutOutcome) => {
+    setOutcome(result)
+    if (result.kind === 'completed') toast(t('checkout.paymentSuccessful'), t('checkout.welcomeAboard'))
+    if (result.kind === 'rejected') toast(t('checkout.startFailed'), result.message, 'error')
+    if (result.kind === 'failed') toast(t('checkout.paymentFailed'), undefined, 'error')
+  }
 
   useEffect(() => {
     if (!reference || !currentUser) return
+    if (reported.current === reference) return
     let cancelled = false
     setVerifying(true)
-    verifyCheckout(reference).then((res) => {
+    void (async () => {
+      let result = await verifyCheckout(reference)
+      // The payment is confirmed but not saved yet, which normally clears up within seconds.
+      for (let i = 0; i < 3 && !cancelled && result.kind === 'pending' && result.retry; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 3000))
+        if (!cancelled) result = await verifyCheckout(reference)
+      }
       if (cancelled) return
       setVerifying(false)
-      if (res.ok) {
-        setDone(true)
-        toast(t('checkout.paymentSuccessful'), t('checkout.welcomeAboard'))
-      } else {
-        setFailed(true)
-        toast(t('checkout.paymentFailed'), res.error, 'error')
-      }
-      const params = new URLSearchParams(searchParams)
-      params.delete('reference')
-      params.delete('trxref')
-      setSearchParams(params, { replace: true })
-    })
+      finish(result)
+      // Everything else keeps the reference so the payment can be checked again.
+      if (result.kind === 'completed' || result.kind === 'failed' || result.kind === 'refunded') setReference()
+    })()
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reference, currentUser])
+  }, [reference, currentUser?.id, attempt])
+
+  const checkAgain = () => {
+    reported.current = undefined
+    setAttempt((n) => n + 1)
+  }
+
+  const startOver = () => {
+    reported.current = undefined
+    setOutcome(null)
+    // The browser's Back button still leads to the payment that was left.
+    setReference(undefined, false)
+  }
 
   // Resolve cart items from stored course snapshots (cartCourses),
   // falling back to just the ID if no snapshot is available
   const items = cart.map((id) => cartCourses[id] ?? { id, title: id, price: 0 })
+  const subtotal = items.reduce((a, c) => a + c.price, 0)
   const total = items.reduce((a, c) => a + (c.discountPrice ?? c.price), 0)
 
   if (!currentUser) {
     return (
       <div className="container-page py-20 text-center">
         <h1 className="font-display text-2xl font-bold text-ink">{t('checkout.signInToCheckout')}</h1>
-        <Button className="mt-4" onClick={() => nav(`/login?next=/checkout`)}>{t('checkout.logIn')}</Button>
+        <Button variant="primary" className="mt-4" onClick={() => nav(withNext('/login', reference ? `/checkout?reference=${encodeURIComponent(reference)}` : '/checkout'))}>{t('checkout.logIn')}</Button>
       </div>
     )
   }
@@ -70,7 +105,43 @@ export default function Checkout() {
     )
   }
 
-  if (done) {
+  if (outcome?.kind === 'pending' || outcome?.kind === 'abandoned' || outcome?.kind === 'mismatch' || outcome?.kind === 'notFound') {
+    const continueUrl = 'continueUrl' in outcome ? outcome.continueUrl : undefined
+    const canStartOver = outcome.kind === 'abandoned' || outcome.kind === 'notFound'
+    const pendingReference = outcome.reference
+    const [title, body] = {
+      pending: [t('checkout.unconfirmed'), t('checkout.unconfirmedBody')],
+      abandoned: [t('checkout.abandoned'), t('checkout.abandonedBody')],
+      mismatch: [t('checkout.mismatch'), t('checkout.mismatchBody')],
+      notFound: [t('checkout.notFound'), t('checkout.notFoundBody')]
+    }[outcome.kind]
+    return (
+      <div className="container-page py-16">
+        <div role="alert" className="mx-auto max-w-md text-center">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-warning/10 text-warning"><AlertCircle className="h-10 w-10" /></div>
+          <h1 className="mt-6 font-display text-2xl font-bold text-ink">{title}</h1>
+          <p className="mt-2 text-sm text-muted">{body}</p>
+          {pendingReference && <p className="mt-3 break-all font-mono text-xs text-muted">{pendingReference}</p>}
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            {continueUrl && <a href={continueUrl} className="btn-primary">{t('checkout.continuePayment')}</a>}
+            {outcome.kind === 'pending' && pendingReference && (
+              <Button variant={continueUrl ? 'outline' : 'primary'} onClick={checkAgain}>{t('checkout.checkAgain')}</Button>
+            )}
+            {/* Logging out sends the visitor to login and back here with the same reference. */}
+            {outcome.kind === 'notFound' && <Button variant="primary" onClick={() => void logout()}>{t('checkout.switchAccount')}</Button>}
+            {canStartOver && <Button variant={continueUrl || outcome.kind === 'notFound' ? 'outline' : 'primary'} onClick={startOver}>{t('checkout.startOver')}</Button>}
+            <Button variant="outline" onClick={() => nav('/support')}>{t('mktg.contactSupport')}</Button>
+          </div>
+          <div className="mt-6 flex justify-center gap-6 text-sm font-medium text-brand-700">
+            {!canStartOver && <button className="hover:underline" onClick={startOver}>{t('checkout.backToCart')}</button>}
+            <Link to="/courses" className="hover:underline">{t('checkout.browseCourses')}</Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (outcome?.kind === 'completed') {
     return (
       <div className="container-page py-16">
         <div className="mx-auto max-w-md text-center">
@@ -78,7 +149,7 @@ export default function Checkout() {
           <h1 className="mt-6 font-display text-2xl font-bold text-ink">{t('checkout.orderComplete')}</h1>
           <p className="mt-2 text-sm text-muted">{t('checkout.orderCompleteDesc')}</p>
           <div className="mt-8 flex justify-center gap-3">
-            <Button onClick={() => nav('/my-learning')}>{t('checkout.startLearning')}</Button>
+            <Button variant="primary" onClick={() => nav('/my-learning')}>{t('checkout.startLearning')}</Button>
             <Button variant="outline" onClick={() => nav('/courses')}>{t('checkout.keepBrowsing')}</Button>
           </div>
         </div>
@@ -86,21 +157,23 @@ export default function Checkout() {
     )
   }
 
+  const problem = outcome?.kind === 'rejected' ? `${t('checkout.startFailed')}. ${outcome.message ?? t('checkout.startFailedBody')}`
+    : outcome?.kind === 'failed' ? `${t('checkout.paymentFailed')} ${t('checkout.paymentFailedDesc')}`
+      : outcome?.kind === 'refunded' ? t('checkout.refunded') : null
+
   const handlePurchase = async () => {
     if (processing) return
     setProcessing(true)
-    try {
-      const result = await checkout()
-      if (result === 'completed') {
-        setDone(true)
-        toast(t('checkout.paymentSuccessful'), t('checkout.welcomeAboard'))
-      }
-    } catch (error) {
-      setFailed(true)
-      toast(t('checkout.paymentFailed'), error instanceof Error ? error.message : undefined, 'error')
-    } finally {
-      setProcessing(false)
+    setOutcome(null)
+    const result = await checkout()
+    // Keep the button busy while the browser leaves, so a second click cannot start another payment.
+    if (result.kind === 'redirect') return
+    if ('reference' in result && result.reference) {
+      reported.current = result.reference
+      setReference(result.reference)
     }
+    finish(result)
+    setProcessing(false)
   }
 
   return (
@@ -113,15 +186,15 @@ export default function Checkout() {
           <div className="card p-6">
             <h2 className="mb-4 font-semibold text-ink">{t('checkout.paymentMethod')}</h2>
             <button
-              onClick={() => setFailed(false)}
-              className={cn('flex w-full items-center gap-3 rounded-control border p-4 text-left transition-colors', failed ? 'border-danger/40 bg-danger/5 text-danger' : 'border-brand-500 bg-brand-50 text-brand-700')}
+              onClick={() => setOutcome(null)}
+              className={cn('flex w-full items-center gap-3 rounded-control border p-4 text-left transition-colors', problem ? 'border-danger/40 bg-danger/5 text-danger' : 'border-brand-500 bg-brand-50 text-brand-700')}
             >
               <span className="flex h-9 w-14 items-center justify-center rounded-md bg-[#0ba4db] font-display text-sm font-bold text-white">Paystack</span>
               <span className="text-sm font-medium">{t('checkout.paystack')}</span>
               <ShieldCheck className="ml-auto h-5 w-5" />
             </button>
-            {failed && (
-              <p className="mt-3 rounded-control border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{t('checkout.paymentFailed')} {t('checkout.paymentFailedDesc')}</p>
+            {problem && (
+              <p role="alert" className="mt-3 rounded-control border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">{problem}</p>
             )}
             <p className="mt-4 text-sm text-muted">{t('checkout.paystackNote')}</p>
             <div className="mt-3 flex items-center gap-2 text-xs text-muted">
@@ -163,18 +236,17 @@ export default function Checkout() {
             {items.length > 0 && (
               <>
                 <div className="mt-5 space-y-2 border-t border-line pt-4 text-sm">
-                  <div className="flex justify-between text-muted"><span>{t('checkout.subtotal')}</span><span>{formatPrice(total)}</span></div>
-                  <div className="flex justify-between text-muted"><span>{t('checkout.discount')}</span><span className="text-success">-{formatPrice(items.reduce((a, c) => a + (c.price - (c.discountPrice ?? c.price)), 0))}</span></div>
-                  <div className="flex justify-between text-base font-semibold text-ink"><span>{t('checkout.total')}</span><span>{formatPrice(total)}</span></div>
+                  <div className="flex justify-between text-muted"><span>{t('checkout.subtotal')}</span><span>{formatAmount(subtotal)}</span></div>
+                  {subtotal > total && <div className="flex justify-between text-muted"><span>{t('checkout.discount')}</span><span className="text-success">-{formatAmount(subtotal - total)}</span></div>}
+                  <div className="flex justify-between text-base font-semibold text-ink"><span>{t('checkout.total')}</span><span>{formatAmount(total)}</span></div>
                 </div>
-                <Button className="mt-5 w-full py-3" disabled={processing} onClick={handlePurchase}>
+                <Button variant="primary" className="mt-5 w-full py-3" disabled={processing} onClick={handlePurchase}>
                   {processing ? (
                     <span className="flex items-center justify-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> {t('checkout.redirecting')}</span>
                   ) : (
                     t('checkout.completePurchase')
                   )}
                 </Button>
-                <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted"><ShieldCheck className="h-3.5 w-3.5 text-success" /> {t('checkout.guarantee')}</p>
               </>
             )}
           </div>

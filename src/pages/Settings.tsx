@@ -76,15 +76,12 @@ export default function SettingsPage() {
     authApi.getPreferences(token).then((res) => {
       if (cancelled) return
       setPrefs(res.preferences)
-      if (LANGUAGES.some((l) => l.code === res.preferences.language) && i18n.language !== res.preferences.language) {
-        i18n.changeLanguage(res.preferences.language)
-      }
     }).catch(() => {})
     authApi.listSessions(token).then((res) => {
       if (!cancelled) setSessions(res.sessions)
     }).catch(() => {})
     return () => { cancelled = true }
-  }, [token, i18n])
+  }, [token])
 
   const tabs = [
     { id: 'account', label: t('settings.account'), icon: <User className="h-4 w-4" /> },
@@ -133,7 +130,7 @@ export default function SettingsPage() {
     const res = await changeEmail(newEmail, emailPassword)
     setEmailBusy(false)
     if (res.ok) {
-      setEmailMsg(t('settings.emailUpdated'))
+      setEmailMsg(res.pendingEmail ? t('settings.emailPending', { email: res.pendingEmail }) : t('settings.emailUpdated'))
       setNewEmail('')
       setEmailPassword('')
     } else {
@@ -144,19 +141,22 @@ export default function SettingsPage() {
   const patchPrefs = (p: Partial<UserPreferences>) => setPrefs((s) => ({ ...(s ?? DEFAULT_PREFS), ...p }))
 
   const savePrefs = async (p?: Partial<UserPreferences>) => {
-    const next = p ? { ...(prefs ?? DEFAULT_PREFS), ...p } : prefs
+    // The language on screen is the one chosen on this device, not the saved default.
+    // The server only accepts two-letter codes, so Pidgin (pcm) stays a device setting.
+    const language = p?.language ?? i18n.language
+    const next: Partial<UserPreferences> | null = p ?? prefs
     if (!next) return
+    const { language: _saved, ...rest } = next
     setPrefsBusy(true)
-    const res = await updatePreferences(next)
+    const res = await updatePreferences(language.length === 2 ? { ...rest, language } : rest)
     setPrefsBusy(false)
     if (res.ok) toast(t('settings.preferencesSaved'))
     else toast(res.error ?? t('settings.saveFailed'), undefined, 'error')
   }
 
   const setLanguage = async (code: string) => {
-    i18n.changeLanguage(code)
-    patchPrefs({ language: code })
-    await savePrefs({ language: code })
+    await i18n.changeLanguage(code)
+    if (code.length === 2) await savePrefs({ language: code })
   }
 
   const changePw = async () => {
@@ -252,7 +252,7 @@ export default function SettingsPage() {
               </div>
               <Input label={t('settings.skills')} value={skills} onChange={(e) => setSkills(e.target.value)} placeholder={t('settings.skillsPlaceholder')} />
               {accountError && <p className="rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{accountError}</p>}
-              <Button onClick={saveProfile} disabled={saving}>{saving ? t('settings.saving') : t('settings.saveChanges')}</Button>
+              <Button variant="primary" onClick={saveProfile} disabled={saving}>{saving ? t('settings.saving') : t('settings.saveChanges')}</Button>
 
               <div className="border-t border-line pt-5">
                 <h3 className="mb-2 text-sm font-semibold text-ink">{t('settings.emailHeading')}</h3>
@@ -265,8 +265,8 @@ export default function SettingsPage() {
                   <Input label={t('settings.newEmail')} type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="you@example.com" />
                   <Input label={t('settings.confirmPasswordShort')} type="password" value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} placeholder="••••••••" />
                 </div>
-                {emailError && <p className="mt-2 rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{emailError}</p>}
-                {emailMsg && <p className="mt-2 rounded-card border border-success/30 bg-success/5 px-3 py-2 text-sm text-success">{emailMsg}</p>}
+                {emailError && <p role="alert" className="mt-2 rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{emailError}</p>}
+                {emailMsg && <p role="status" className="mt-2 rounded-card border border-success/30 bg-success/5 px-3 py-2 text-sm text-success">{emailMsg}</p>}
                 <Button className="mt-3" variant="outline" onClick={submitEmail} disabled={emailBusy}>{emailBusy ? t('settings.saving') : t('settings.updateEmail')}</Button>
               </div>
 
@@ -275,10 +275,10 @@ export default function SettingsPage() {
                 <p className="mb-3 text-xs text-muted">{t('settings.languageDesc')}</p>
                 <div className="flex flex-wrap gap-2">
                   {LANGUAGES.map((l) => (
-                    <button key={l.code} onClick={() => setLanguage(l.code)} className={cn('flex items-center gap-2 rounded-control border px-3 py-2 text-sm font-medium', (prefs?.language ?? i18n.language) === l.code ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line text-muted hover:text-ink')}>
+                    <button key={l.code} aria-pressed={i18n.language === l.code} onClick={() => setLanguage(l.code)} className={cn('flex items-center gap-2 rounded-control border px-3 py-2 text-sm font-medium', i18n.language === l.code ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line text-muted hover:text-ink')}>
                       <span>{l.flag}</span>
                       <span>{l.label}</span>
-                      {(prefs?.language ?? i18n.language) === l.code && <Check className="h-4 w-4" />}
+                      {i18n.language === l.code && <Check className="h-4 w-4" />}
                     </button>
                   ))}
                 </div>
@@ -295,7 +295,7 @@ export default function SettingsPage() {
                 {toggleRow(t('settings.assignmentNotifications'), t('settings.assignmentNotificationsDesc'), prefs?.assignmentNotifications ?? true, () => patchPrefs({ assignmentNotifications: !prefs?.assignmentNotifications }))}
                 {toggleRow(t('settings.marketingNotifications'), t('settings.marketingNotificationsDesc'), prefs?.marketingNotifications ?? false, () => patchPrefs({ marketingNotifications: !prefs?.marketingNotifications }))}
               </div>
-              <Button onClick={() => savePrefs()} disabled={prefsBusy || !prefs}>{prefsBusy ? t('settings.saving') : t('settings.savePreferences')}</Button>
+              <Button variant="primary" onClick={() => savePrefs()} disabled={prefsBusy || !prefs}>{prefsBusy ? t('settings.saving') : t('settings.savePreferences')}</Button>
             </div>
           )}
           {tab === 'privacy' && (
@@ -307,7 +307,7 @@ export default function SettingsPage() {
                 {toggleRow(t('settings.showLearning'), t('settings.showLearningDesc'), prefs?.showLearning ?? true, () => patchPrefs({ showLearning: !prefs?.showLearning }))}
                 {toggleRow(t('settings.showSkills'), t('settings.showSkillsDesc'), prefs?.showSkills ?? true, () => patchPrefs({ showSkills: !prefs?.showSkills }))}
               </div>
-              <Button onClick={() => savePrefs()} disabled={prefsBusy || !prefs}>{prefsBusy ? t('settings.saving') : t('settings.privacySaved')}</Button>
+              <Button variant="primary" onClick={() => savePrefs()} disabled={prefsBusy || !prefs}>{prefsBusy ? t('settings.saving') : t('settings.privacySaved')}</Button>
             </div>
           )}
           {tab === 'security' && (
@@ -321,7 +321,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               {securityError && <p className="rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{securityError}</p>}
-              <Button onClick={changePw} disabled={changing}>{changing ? t('settings.updating') : t('settings.updatePassword')}</Button>
+              <Button variant="primary" onClick={changePw} disabled={changing}>{changing ? t('settings.updating') : t('settings.updatePassword')}</Button>
 
               <div className="border-t border-line pt-5">
                 <div className="mb-3 flex items-center justify-between">

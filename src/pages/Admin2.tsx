@@ -9,7 +9,7 @@ import { adminApi, courseApi, getStoredToken } from '../lib/api/auth'
 import type { PlatformSettings } from '../lib/api/auth'
 import type { AuthUser } from '../lib/types'
 import { Badge, Button, Input, StatCard, Tabs } from '../components/ui'
-import { formatPrice, timeAgo } from '../lib/utils'
+import { formatAmount, timeAgo } from '../lib/utils'
 
 export function AdminCertificates() {
   const { certificates } = useApp()
@@ -88,6 +88,8 @@ export function AdminOrders() {
     status: string
     paymentMethod: string
     createdAt: string
+    needsRefund?: boolean
+    duplicateCourseIds?: string[]
     items: { courseId: string; title: string; price: number }[]
   }[] | null>(null)
 
@@ -140,9 +142,17 @@ export function AdminOrders() {
                   <td className="px-5 py-3 font-mono text-xs font-medium text-ink">{o.id}</td>
                   <td className="px-5 py-3 text-muted">{o.customerName}</td>
                   <td className="px-5 py-3 text-muted">{t('admin2.coursesCount', { count: o.items?.length ?? 0 })}</td>
-                  <td className="px-5 py-3 font-semibold text-ink">{formatPrice(o.total)}</td>
+                  <td className="px-5 py-3 font-semibold text-ink">{formatAmount(o.total)}</td>
                   <td className="px-5 py-3 text-muted">{o.paymentMethod}</td>
-                  <td className="px-5 py-3"><Badge color={statusColor(o.status)}>{statusLabel(o.status)}</Badge></td>
+                  <td className="px-5 py-3">
+                    <Badge color={statusColor(o.status)}>{statusLabel(o.status)}</Badge>
+                    {o.needsRefund && (
+                      <div className="mt-1.5">
+                        <Badge color="danger">{t('admin2.duplicatePayment')}</Badge>
+                        <p className="mt-1 text-xs text-muted">{(o.items ?? []).filter((it) => o.duplicateCourseIds?.includes(it.courseId)).map((it) => it.title).join(', ')}</p>
+                      </div>
+                    )}
+                  </td>
                   <td className="px-5 py-3 text-right">
                     {o.status === 'completed' ? (
                       <button onClick={() => refund(o.id)} className="text-xs font-medium text-warning hover:underline">{t('admin2.refund')}</button>
@@ -173,6 +183,7 @@ export function AdminPayments() {
     orderCount: number
     completedCount: number
     refundedCount: number
+    needsRefundCount?: number
     monthly: { m: string; revenue: number }[]
     byMethod: Record<string, { count: number; revenue: number }>
     recent: { id: string; total: number; status: string; paymentMethod: string; createdAt: string }[]
@@ -202,11 +213,16 @@ export function AdminPayments() {
         </div>
         <Badge color="line">{t('admin2.ordersCount', { count: data?.orderCount ?? 0 })}</Badge>
       </div>
+      {!!data?.needsRefundCount && (
+        <Link to="/admin/orders" className="block rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm font-medium text-danger hover:underline">
+          {t('admin2.refundsNeeded', { total: data.needsRefundCount })}
+        </Link>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label={t('admin2.grossRevenue')} value={formatPrice(data?.grossRevenue ?? 0)} sub={t('admin2.completedOrders', { count: data?.completedCount ?? 0 })} icon={<Banknote className="h-5 w-5" />} />
-        <StatCard label={t('admin2.netRevenue')} value={formatPrice(data?.netRevenue ?? 0)} sub={t('admin2.afterRefunds')} icon={<TrendingUp className="h-5 w-5" />} />
-        <StatCard label={t('admin2.instructorPayouts')} value={formatPrice(data?.instructorPayouts ?? 0)} sub={t('admin2.revenueShare')} icon={<Users className="h-5 w-5" />} />
-        <StatCard label={t('admin2.refunds')} value={formatPrice(data?.refunds ?? 0)} sub={t('admin2.refundedOrders', { count: data?.refundedCount ?? 0 })} icon={<RefreshCcw className="h-5 w-5" />} />
+        <StatCard label={t('admin2.grossRevenue')} value={formatAmount(data?.grossRevenue ?? 0)} sub={data?.netRevenue != null ? `${t('admin2.net')} · ${formatAmount(data.netRevenue)}` : undefined} icon={<Banknote className="h-5 w-5" />} />
+        <StatCard label={t('admin2.netRevenue')} value={formatAmount(data?.netRevenue ?? 0)} sub={`${t('admin2.afterRefunds')} · ${t('admin2.completedOrders', { count: data?.completedCount ?? 0 })}`} icon={<TrendingUp className="h-5 w-5" />} />
+        <StatCard label={t('admin2.instructorPayouts')} value={formatAmount(data?.instructorPayouts ?? 0)} sub={t('admin2.revenueShare')} icon={<Users className="h-5 w-5" />} />
+        <StatCard label={t('admin2.refunds')} value={formatAmount(data?.refunds ?? 0)} sub={t('admin2.refundedOrders', { count: data?.refundedCount ?? 0 })} icon={<RefreshCcw className="h-5 w-5" />} />
       </div>
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="card p-5 lg:col-span-3">
@@ -216,7 +232,7 @@ export function AdminPayments() {
               <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
               <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} formatter={(v) => formatPrice(Number(v))} />
+              <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} formatter={(v) => formatAmount(Number(v))} />
               <Bar dataKey="revenue" fill="var(--brand-500)" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
@@ -233,7 +249,7 @@ export function AdminPayments() {
                     <p className="text-sm font-medium capitalize text-ink">{m}</p>
                     <p className="text-xs text-muted">{t('admin2.transactionsCount', { count: s.count })}</p>
                   </div>
-                  <p className="font-semibold text-ink">{formatPrice(s.revenue)}</p>
+                  <p className="font-semibold text-ink">{formatAmount(s.revenue)}</p>
                 </div>
               ))}
             </div>
@@ -259,7 +275,7 @@ export function AdminPayments() {
               {(data?.recent ?? []).map((o) => (
                 <tr key={o.id} className="hover:bg-paper/60">
                   <td className="px-5 py-3 font-mono text-xs font-medium text-ink">{o.id.slice(0, 8)}…</td>
-                  <td className="px-5 py-3 font-semibold text-ink">{formatPrice(o.total)}</td>
+                  <td className="px-5 py-3 font-semibold text-ink">{formatAmount(o.total)}</td>
                   <td className="px-5 py-3 text-muted">{o.paymentMethod}</td>
                   <td className="px-5 py-3"><Badge color={statusColor(o.status)}>{statusLabel(o.status)}</Badge></td>
                   <td className="px-5 py-3 text-muted">{timeAgo(o.createdAt)}</td>
@@ -345,7 +361,7 @@ export function AdminAnnouncements() {
             <label className="label-base">{t('admin2.message')}</label>
             <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={4} className="input-base" placeholder={t('admin2.messagePlaceholder')} />
           </div>
-          <Button onClick={post} disabled={!title.trim() || posting}>{posting ? t('admin2.posting') : t('admin2.postAnnouncement')}</Button>
+          <Button variant="primary" onClick={post} disabled={!title.trim() || posting}>{posting ? t('admin2.posting') : t('admin2.postAnnouncement')}</Button>
         </div>
       </div>
       <div className="space-y-3">
@@ -552,10 +568,10 @@ export function AdminReports() {
                 {btn('revenue', exportRevenue)}
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <MiniStat label={t('admin2.gross')} value={formatPrice(report.revenue.gross)} />
-                <MiniStat label={t('admin2.net')} value={formatPrice(report.revenue.net)} />
-                <MiniStat label={t('admin2.payouts')} value={formatPrice(report.revenue.payouts)} />
-                <MiniStat label={t('admin2.avgOrder')} value={formatPrice(report.revenue.avgOrderValue)} />
+                <MiniStat label={t('admin2.gross')} value={formatAmount(report.revenue.gross)} />
+                <MiniStat label={t('admin2.net')} value={formatAmount(report.revenue.net)} />
+                <MiniStat label={t('admin2.payouts')} value={formatAmount(report.revenue.payouts)} />
+                <MiniStat label={t('admin2.avgOrder')} value={formatAmount(report.revenue.avgOrderValue)} />
               </div>
               <p className="mt-4 text-xs text-muted">{report.revenue.completed} {t('admin2.completed')} · {report.revenue.refunded} {t('admin2.refundedOrders')}</p>
             </div>
@@ -646,7 +662,7 @@ export function AdminAnalytics() {
         <StatCard label={t('admin2.totalUsers')} value={(data?.users.total ?? 0).toLocaleString()} sub={t('admin2.registeredUsers')} icon={<Users className="h-5 w-5" />} />
         <StatCard label={t('admin2.enrollments')} value={(data?.enrollments.total ?? 0).toLocaleString()} sub={`${data?.enrollments.active ?? 0} ${t('admin2.active')} · ${data?.enrollments.completed ?? 0} ${t('admin2.completed')}`} icon={<BookOpen className="h-5 w-5" />} />
         <StatCard label={t('admin2.certificates')} value={(data?.certificates.total ?? 0).toLocaleString()} sub={t('admin2.thisMonth')} icon={<Award className="h-5 w-5" />} />
-        <StatCard label={t('admin2.revenue')} value={formatPrice(data?.revenue.gross ?? 0)} sub={`${t('admin2.net')} · ${formatPrice(data?.revenue.net ?? 0)}`} icon={<TrendingUp className="h-5 w-5" />} />
+        <StatCard label={t('admin2.revenue')} value={formatAmount(data?.revenue.gross ?? 0)} sub={`${t('admin2.net')} · ${formatAmount(data?.revenue.net ?? 0)}`} icon={<TrendingUp className="h-5 w-5" />} />
       </div>
 
       {failed ? (
@@ -706,7 +722,7 @@ export function AdminAnalytics() {
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
                     <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} formatter={(v) => [formatPrice(Number(v)), t('admin2.revenue')]} />
+                    <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} formatter={(v) => [formatAmount(Number(v)), t('admin2.revenue')]} />
                     <Area type="monotone" dataKey="revenue" stroke="var(--brand-500)" strokeWidth={2} fill="url(#enrg)" />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -851,7 +867,7 @@ export function AdminSettings() {
                   <Input label={t('admin2.instructorShare')} type="number" min={0} max={100} value={settings.instructorShare} onChange={(e) => patch({ instructorShare: Number(e.target.value) })} />
                 </div>
                 <p className="text-xs text-muted">{t('admin2.billingNote')}</p>
-                <Button onClick={save} disabled={saving}>{saving ? t('admin2.saving') : t('admin2.saveSettings')}</Button>
+                <Button variant="primary" onClick={save} disabled={saving}>{saving ? t('admin2.saving') : t('admin2.saveSettings')}</Button>
               </div>
             )}
             {tab === 'branding' && (
@@ -861,7 +877,7 @@ export function AdminSettings() {
                   <Input label={t('admin2.colorValue')} value={settings.primaryColor} onChange={(e) => patch({ primaryColor: e.target.value })} />
                 </div>
                 <Input label={t('admin2.tagline')} value={settings.tagline} onChange={(e) => patch({ tagline: e.target.value })} />
-                <Button onClick={save} disabled={saving}>{saving ? t('admin2.saving') : t('admin2.saveBranding')}</Button>
+                <Button variant="primary" onClick={save} disabled={saving}>{saving ? t('admin2.saving') : t('admin2.saveBranding')}</Button>
               </div>
             )}
             {tab === 'payments' && (
@@ -884,7 +900,7 @@ export function AdminSettings() {
                   <Input label={t('admin2.passingScorePct')} type="number" min={0} max={100} value={settings.passingScore} onChange={(e) => patch({ passingScore: Number(e.target.value) })} />
                 </div>
                 <p className="text-xs text-muted">{t('admin2.currencyNote')}</p>
-                <Button onClick={save} disabled={saving}>{saving ? t('admin2.saving') : t('admin2.savePolicies')}</Button>
+                <Button variant="primary" onClick={save} disabled={saving}>{saving ? t('admin2.saving') : t('admin2.savePolicies')}</Button>
               </div>
             )}
             {tab === 'notifications' && (
@@ -896,7 +912,7 @@ export function AdminSettings() {
                   <Toggle label={t('admin2.assignmentReminders')} on={settings.assignmentReminders} onToggle={() => patch({ assignmentReminders: !settings.assignmentReminders })} />
                   <Toggle label={t('admin2.weeklyDigest')} on={settings.weeklyDigest} onToggle={() => patch({ weeklyDigest: !settings.weeklyDigest })} />
                 </div>
-                <Button className="mt-4" onClick={save} disabled={saving}>{saving ? t('admin2.saving') : t('admin2.saveSettings')}</Button>
+                <Button variant="primary" className="mt-4" onClick={save} disabled={saving}>{saving ? t('admin2.saving') : t('admin2.saveSettings')}</Button>
               </div>
             )}
           </>

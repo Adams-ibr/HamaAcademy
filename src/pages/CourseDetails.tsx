@@ -3,16 +3,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   Award, BookOpen, CheckCircle2, ChevronDown, Clock, FileText, Globe, Heart,
-  Info, ListVideo, MessageSquare, PlayCircle, RotateCcw, ShieldCheck, Users
+  Info, ListVideo, MessageSquare, PlayCircle, Users
 } from 'lucide-react'
 import type { AdminCourse, PublicInstructor } from '../lib/api/auth'
 import { Course } from '../lib/types'
 import { useApp } from '../lib/store'
 import { CourseCard } from '../components/cards'
-import { Accordion, Avatar, Badge, Button, Rating } from '../components/ui'
-import { discountPercent, formatDuration, formatPrice, slugify, timeAgo } from '../lib/utils'
+import { Accordion, Avatar, Badge, Button, LoadError, Rating } from '../components/ui'
+import { discountPercent, formatDuration, formatPrice, timeAgo, withNext } from '../lib/utils'
 import { cn } from '../lib/utils'
 import { publicApi } from '../lib/api/auth'
+import { ApiError } from '../lib/api/client'
 
 const TYPE_ICON: Record<string, React.ReactNode> = {
   video: <PlayCircle className="h-4 w-4" />,
@@ -41,11 +42,15 @@ export default function CourseDetails() {
   const [instructor, setInstructor] = useState<PublicInstructor>()
   const [course, setCourse] = useState<Course | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [enrolling, setEnrolling] = useState(false)
   const [tab, setTab] = useState('overview')
 
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadFailed(false)
     setInstructor(undefined)
     setRelated([])
     setCourse(null)
@@ -61,10 +66,10 @@ export default function CourseDetails() {
       publicApi.listCourses().then(r => {
         if (active) setRelated(r.courses.filter(c => c.categoryId === raw.categoryId && c.id !== raw.id).slice(0,4))
       }).catch(() => {})
-    }).catch(err => { if (active) toast('Could not load course', err.message, 'error') })
+    }).catch(err => { if (active) setLoadFailed(!(err instanceof ApiError && err.status === 404)) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [normalizedSlug, toast])
+  }, [normalizedSlug, attempt])
 
   if (loading) {
     return (
@@ -74,11 +79,15 @@ export default function CourseDetails() {
     )
   }
 
+  if (loadFailed) {
+    return <div className="container-page py-20"><LoadError onRetry={() => setAttempt((n) => n + 1)} /></div>
+  }
+
   if (!course) {
     return (
       <div className="container-page py-20 text-center">
         <h1 className="font-display text-2xl font-bold text-ink">{t('course.notFound')}</h1>
-        <Button className="mt-4" onClick={() => nav('/courses')}>{t('course.browseAll')}</Button>
+        <Button variant="primary" className="mt-4" onClick={() => nav('/courses')}>{t('course.browseAll')}</Button>
       </div>
     )
   }
@@ -92,17 +101,23 @@ export default function CourseDetails() {
   const displayPrice = course.discountPrice ?? course.price
 
   const handleEnroll = async () => {
+    if (enrolling) return
     const firstLessonId = sections[0]?.lessons?.[0]?.id || 'l1'
-    if (!currentUser) { nav(`/login?next=/courses/${course.slug}`); return }
+    if (!currentUser) { nav(withNext('/login', `/courses/${course.slug}`)); return }
     if (enrolled) { nav(`/learning/${course.id}/${myEnrollment?.currentLessonId ?? firstLessonId}`); return }
-    if (displayPrice === 0) {
-      if (!await enroll(course.id)) return
-      toast(t('common.success'), t('course.enrolledBody', { title: course.title }))
-      nav(`/learning/${course.id}/${firstLessonId}`)
-    } else {
-      if (!await addToCart(course.id)) return
-      toast(t('course.addedToCart'), t('course.addedToCartBody'), 'info')
-      nav('/checkout')
+    setEnrolling(true)
+    try {
+      if (displayPrice === 0) {
+        if (!await enroll(course.id)) return
+        toast(t('common.success'), t('course.enrolledBody', { title: course.title }))
+        nav(`/learning/${course.id}/${firstLessonId}`)
+      } else {
+        if (!await addToCart(course.id)) return
+        toast(t('course.addedToCart'), t('course.addedToCartBody'), 'info')
+        nav('/checkout')
+      }
+    } finally {
+      setEnrolling(false)
     }
   }
 
@@ -123,14 +138,14 @@ export default function CourseDetails() {
             <span className="font-medium text-ink">{category?.name}</span>
           </div>
           <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_400px]">
-            <div>
+            <div className="min-w-0">
               <Badge color="brand" className="mb-3">{t(`cards.level_${course.level.toLowerCase()}`)} · {category?.name}</Badge>
               <h1 className="font-display text-3xl font-bold leading-tight text-ink lg:text-4xl">{course.title}</h1>
               <p className="mt-3 text-lg text-muted">{course.subtitle}</p>
               <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
                 <Rating value={course.rating} count={course.reviewCount} />
                 <span className="flex items-center gap-1.5"><Users className="h-4 w-4" />{t('course.students', { count: course.studentCount })}</span>
-                <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" />{t('course.total', { count: formatDuration(course.duration * 60) })}</span>
+                <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" />{t('course.total', { count: formatDuration(course.duration) })}</span>
                 <span className="flex items-center gap-1.5"><Globe className="h-4 w-4" />{course.language}</span>
                 <span className="flex items-center gap-1.5">{t('course.updated', { date: new Date(course.lastUpdated).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) })}</span>
               </div>
@@ -143,7 +158,7 @@ export default function CourseDetails() {
               </div>
             </div>
 
-            <div className="lg:order-last">
+            <div className="min-w-0 lg:order-last">
               <div className="card overflow-hidden shadow-panel lg:sticky lg:top-24">
                 <div className="relative aspect-video bg-brand-900">
                   <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover" />
@@ -164,7 +179,7 @@ export default function CourseDetails() {
                     )}
                   </div>
                   <div className="mt-5 space-y-2.5">
-                    <Button className="w-full py-3" onClick={handleEnroll}>
+                    <Button variant="primary" className="w-full py-3" disabled={enrolling} onClick={handleEnroll}>
                       {enrolled ? t('course.continueLearning') : course.price === 0 || displayPrice === 0 ? t('course.enrollFree') : t('course.addToCart')}
                     </Button>
                     <Button variant="outline" className="w-full" onClick={async () => { if (await toggleWishlist(course.id)) toast(saved ? t('course.removedFromWishlist') : t('course.savedToWishlist'), course.title) }}>
@@ -173,10 +188,9 @@ export default function CourseDetails() {
                   </div>
                   <div className="mt-5 space-y-2 border-t border-line pt-4 text-sm text-muted">
                     <p className="flex items-center gap-2"><ListVideo className="h-4 w-4" /> {t('course.lessonsAcross', { count: totalLessons, sections: sections.length })}</p>
-                    <p className="flex items-center gap-2"><Clock className="h-4 w-4" /> {t('course.onDemand', { count: formatDuration((course.duration ?? 0) * 60) })}</p>
+                    <p className="flex items-center gap-2"><Clock className="h-4 w-4" /> {t('course.onDemand', { count: formatDuration(course.duration ?? 0) })}</p>
                     <p className="flex items-center gap-2"><Award className="h-4 w-4" /> {course.hasCertificate ? t('course.certificate') : t('course.noCertificate')}</p>
                     <p className="flex items-center gap-2"><BookOpen className="h-4 w-4" /> {t('course.lifetimeAccess')}</p>
-                    <p className="flex items-center gap-2"><RotateCcw className="h-4 w-4" /> {t('course.guarantee')}</p>
                   </div>
                 </div>
               </div>
@@ -187,7 +201,7 @@ export default function CourseDetails() {
 
       <section className="container-page py-10">
         <div className="grid gap-10 lg:grid-cols-[1fr_360px]">
-          <div>
+          <div className="min-w-0">
             <div className="overflow-x-auto border-b border-line scrollbar-none">
               <div className="flex gap-1">
                 {tabs.map((t) => (
@@ -243,7 +257,7 @@ export default function CourseDetails() {
               {tab === 'curriculum' && (
                 <div>
                   <p className="mb-6 text-sm text-muted">
-                    {t('course.sectionsLessons', { sections: sections.length, count: totalLessons, duration: formatDuration((course.duration ?? 0) * 60) })}
+                    {t('course.sectionsLessons', { sections: sections.length, count: totalLessons, duration: formatDuration(course.duration ?? 0) })}
                   </p>
                   <div className="card divide-y divide-line px-6">
                     {sections.map((s, i) => (
@@ -276,7 +290,7 @@ export default function CourseDetails() {
                         <span>{t('course.reviewsCount', { count: course.reviewCount })}</span>
                       </div>
                     </div>
-                    <Button variant="outline" onClick={() => currentUser ? nav(`/messages?peer=${course.instructorId}`) : nav('/login')}>{t('course.message')}</Button>
+                    <Button variant="outline" onClick={() => currentUser ? nav(`/messages?peer=${course.instructorId}`) : nav(withNext('/login', `/messages?peer=${course.instructorId}`))}>{t('course.message')}</Button>
                   </div>
                   <p className="mt-5 text-sm leading-relaxed text-muted">{instructor?.bio}</p>
                 </div>

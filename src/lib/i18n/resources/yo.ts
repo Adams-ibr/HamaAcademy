@@ -5,6 +5,20 @@ export default {
   },
 
   common: {
+    sessionEnded: "Àkókò ìwọlé rẹ ti parí. Tún wọlé láti tẹ̀síwájú.",
+    somethingWrong: "Àṣìṣe kan ṣẹlẹ̀. Jọ̀wọ́ tún gbìyànjú.",
+    rateLimited: "O ti gbìyànjú púpọ̀ jù. Tún gbìyànjú lẹ́yìn ìṣẹ́jú {{minutes}}.",
+    rateLimitedLater: "O ti gbìyànjú púpọ̀ jù. Tún gbìyànjú nígbà tó bá yá.",
+    retry: "Tún gbìyànjú",
+    loadFailed: "A kò lè ṣí ìròyìn yìí.",
+    networkError: "A kò lè kàn sí sáfà. O ṣì wà nínú àkántì rẹ — yẹ ìsopọ̀ íńtánẹ́ẹ̀tì rẹ wò kí o sì tún gbìyànjú.",
+    reload: "Tún ojú-ìwé yìí ṣí",
+    showPassword: "Fi ọ̀rọ̀ àsìírí hàn",
+    hidePassword: "Fi ọ̀rọ̀ àsìírí pamọ́",
+    course: "Ẹ̀kọ́",
+    pageNotFound: "A kò rí ojú-ìwé náà",
+    pageNotFoundBody: "Ojú-ìwé tí o ń wá kò sí, tàbí a ti gbé e lọ síbòmíràn.",
+    backToHome: "Padà sí ojú-ìwé àkọ́kọ́",
     save: 'Fipamọ́',
     saving: 'Ń fipamọ́…',
     cancel: 'Fagilé',
@@ -134,18 +148,14 @@ export default {
     privacy: 'Ìlànà Àṣírí',
     cookies: 'Ìlànà Kúkì',
     rights: 'Gbogbo ẹ̀tọ́ ni a fi pamọ́.',
-    newsletterTitle: 'Máa gbọ́ ìròyìn',
-    newsletterText: 'Gba àwọn ẹ̀kọ́ tuntun àti ìfààyè sí inú àpótí ìwé rẹ.',
-    emailPlaceholder: 'ìwọ@àpẹẹrẹ.com',
-    subscribe: 'Forúkọ sílẹ̀',
-    subscribed: 'Ó ti forúkọ sílẹ̀! Ṣàgbéwò àpótí ìwé rẹ.',
-    subscribedTitle: 'Ó ti forúkọ sílẹ̀',
-    subscribedBody: 'O wà nínú ìròyìn Hama báyìí.',
-    emailForUpdates: 'Ímèèlì rẹ fún àwọn ìmúdójúi ẹ̀kọ́'
   },
 
+  legal: {
+    pending: "A ṣì ń parí ìwé yìí. Kàn sí ìrànlọ́wọ́ tí o bá ní ìbéèrè nípa rẹ̀."
+  },
   auth: {
     login: {
+      resend: "Tún ìmélì ìfìdímúlẹ̀ ránṣẹ́",
       title: 'Káàbọ̀',
       subtitle: 'Wo inú láti tẹ̀síwájú nínú ìrìn kíkọ́ rẹ.',
       email: 'Àdírẹ́sì ímèèlì',
@@ -155,22 +165,15 @@ export default {
       submit: 'Wo inú',
       submitting: 'Ń wọ inú…',
       invalid: 'Ímèèlì tàbí ọ̀rọ̀ àsìírí kò tọ́.',
-      google: 'Tẹ̀síwájú pẹ̀lú Google',
-      googleInfo: 'Ìkọ́ demo: fi Google OAuth ṣọ̀pọ̀ nígbà tó bá wọlé.',
       newHere: 'Ṣẹ̀ṣẹ̀ wá sí HamaAcademy?',
       createAccount: 'Dá àkọọ́lẹ̀',
-      demoTitle: 'Àwọn àkọọ́lẹ̀ demo',
-      demoStudent: 'Akẹ́kọ̀ọ́',
-      demoAdmin: 'Admin',
-      demoInstructor: 'Olùkọ́',
       welcomeBack: 'Káàbọ̀!',
       welcomeBody: 'Ó dára láti rí ọ, {{name}}.'
     },
     register: {
+      teach: "Ṣé o fẹ́ kọ́ni? Kàn sí wa lẹ́yìn tí o bá forúkọ sílẹ̀.",
       title: 'Dá àkọọ́lẹ̀ rẹ',
       subtitle: 'Dara pọ̀ mọ́ HamaAcademy kí o bẹ̀rẹ̀ kíkọ́ láìsí àléèkà.',
-      student: 'Akẹ́kọ̀ọ́',
-      instructor: 'Olùkọ́',
       name: 'Orúkọ kíkún',
       namePlaceholder: 'Jane Doe',
       email: 'Àdírẹ́sì ímèèlì',
@@ -183,8 +186,7 @@ export default {
       failed: 'Ohun kan ti ṣẹlẹ̀.',
       submit: 'Dá àkọọ́lẹ̀',
       submitting: 'Ń dá àkọọ́lẹ̀…',
-      terms: 'Nípa dídá àkọọ́lẹ̀, o fi ara rẹ fọ́wọ́ sí Àwọn Òfin Ìlò àti Ìlànà Àṣírí wa.',
-      google: 'Tẹ̀síwájú pẹ̀lú Google',
+      terms: "A ṣì ń parí Àwọn Òfin Ìlò àti Ìlànà Àṣírí wa.",
       haveAccount: 'Ó ti ní àkọọ́lẹ̀ tẹ́lẹ̀?',
       logIn: 'Wo inú',
       created: 'A ti dá àkọọ́lẹ̀',
@@ -219,7 +221,7 @@ export default {
       submit: 'Mú ọ̀rọ̀ àsìírí dojúi',
       submitting: 'Ń mú dojúi…',
       updated: 'A ti mú ọ̀rọ̀ àsìírí dojúi',
-      updatedBody: 'O lè wọ inú pẹ̀lú ọ̀rọ̀ àsìírí tuntun rẹ báyìí.',
+      updatedBody: "A ti yí ọ̀rọ̀ àsìírí padà. Tún wọlé pẹ̀lú ọ̀rọ̀ àsìírí tuntun rẹ.",
       failed: 'Ohun kan ti ṣẹlẹ̀.',
       invalidTitle: 'Ọ̀nà ìmúdójúi tí kò tọ́',
       invalidSubtitle: 'Ọ̀nà ìmúdójúi ọ̀rọ̀ àsìírí yìí kò pé.',
@@ -240,15 +242,6 @@ export default {
       login: 'Wo inú',
       backToLogin: 'Pàdà sí ìwọlé'
     },
-    quote: '"Àgbókè tó dára jù tí mo ṣe nínú iṣẹ́ mi."',
-    quoteAuthor: '— Sarah M., Olùtúpalẹ̀ Ààbò',
-    or: 'tàbí tẹ̀síwájú pẹ̀lú',
-    statLearners: '50K+',
-    statLearnersLabel: 'Àwọn akẹ́kọ̀ọ́',
-    statCourses: '1,200+',
-    statCoursesLabel: 'Àwọn ẹ̀kọ́',
-    statSatisfaction: '95%',
-    statSatisfactionLabel: 'Ìtẹ́lọ́rùn'
   },
 
   settings: {
@@ -325,6 +318,7 @@ export default {
     newEmail: 'Ìmélì tuntun',
     confirmPasswordShort: 'Jẹ́rìí òrọ̀-ìpamọ́',
     updateEmail: 'Sọ ìmélì dojú ìwọn',
+    emailPending: "Yẹ {{email}} wò láti fìdí àyípadà náà múlẹ̀.",
     emailUpdated: 'Ìmélì ti dojú ìwọn',
     emailRequired: 'Tẹ àdírẹ́sì ìmélì tó yẹ.',
     emailSame: 'Ìmélì tuntun gbọ́dọ̀ yàtọ̀ sí èyí tó wà lọ́wọ́.',
@@ -421,6 +415,7 @@ export default {
   },
 
   cal: {
+    noDeadlines: "Kò sí gbèdéke tó ń bọ̀.",
     title: 'Àkàlẹ̀',
     subtitle: 'Àwọn àkókò ìparí, ìdánwò, àti ìgbàdánwò ní ojú ẹyọ kan.',
     prevMonth: 'Oṣù tó kọjá',
@@ -457,6 +452,12 @@ export default {
   },
 
   assess: {
+    untimed: "Kò sí òdiwọ̀n àkókò",
+    timeUp: "Àkókò ti parí",
+    submitFailed: "A kò tíì fi àwọn ìdáhùn rẹ ránṣẹ́. Wọ́n ṣì wà níbí — tún gbìyànjú.",
+    review: "Àtúnyẹ̀wò ìdáhùn",
+    yourAnswer: "Ìdáhùn rẹ:",
+    correctAnswer: "Ìdáhùn tó tọ́:",
     title: 'Àwọn Ìdánwò',
     subtitle: 'Àwọn ìbéèrè àti ìgbàdánwò fún àwọn ẹ̀kọ́ tí o forúkọ sí.',
     emptyTitle: 'Kò sí ìdánwò ní báyìí',
@@ -518,7 +519,7 @@ export default {
     emptyTitle: 'Kò sí ẹ̀kọ́ níbí sẹ́yìn',
     emptyMessage: 'Ṣàwárí àwọn ẹ̀kọ́ láti fi kún ẹ̀kọ́ rẹ.',
     browseCourses: 'Ṣàwárí Àwọn Ẹ̀kọ́',
-    learnedHours: '{{count}}w tí ó kọ́',
+    learned: '{{duration}} tí ó kọ́',
     completed: 'Ó ti parí',
     reviewCourse: 'Tún Ẹ̀kọ́ Wo',
     continue: 'Tẹ̀síwájú'
@@ -528,7 +529,7 @@ export default {
     notFound: 'A kò rí ẹ̀kọ́ náà',
     backToMyLearning: 'Padà sí Ẹ̀kọ́ Mi',
     lessonsCompleted: 'Àwọn ẹ̀kọ́ tí ó parí',
-    hoursLearned: 'Àwọn wákàtí tí a kọ́',
+    timeLearned: "Àkókò tí a fi kọ́ ẹ̀kọ́",
     certificate: 'Ìwé ẹ̀rí',
     earned: 'Tí a gbà',
     eligible: 'Ó múra láti gbà',
@@ -625,6 +626,11 @@ export default {
   },
 
   player: {
+    noResources: "Ẹ̀kọ́ yìí kò ní àfikún ohun èlò.",
+    noVideo: "A kò tíì fi fídíò sí ẹ̀kọ́ yìí.",
+    videoFailed: "Fídíò yìí kò lè ṣí.",
+    notesUnsaved: "A kò lè fi àkọsílẹ̀ rẹ pamọ́ sórí ẹ̀rọ yìí.",
+    passingScoreNote: "O nílò ó kéré tán 70% láti gba ìwé ẹ̀rí rẹ.",
     lessonNotFound: 'A kò rí ẹ̀kọ́',
     backToMyLearning: 'Padà sí Ẹ̀kọ́ Mi',
     signInToStart: 'Wo inú láti bẹ̀rẹ̀ ẹ̀kọ́',
@@ -676,6 +682,22 @@ export default {
   },
 
   checkout: {
+    notFound: "A kò rí ìsanwó yìí nínú àkántì yìí",
+    notFoundBody: "Wọlé pẹ̀lú àkántì tí o fi sanwó. Tí o bá bẹ̀rẹ̀ láti ìbẹ̀rẹ̀, o lè sanwó lẹ́ẹ̀méjì.",
+    switchAccount: "Lo àkántì mìíràn",
+    backToCart: "Padà sí kẹ̀kẹ́ ìrajà",
+    continuePayment: "Tẹ̀síwájú láti sanwó",
+    startOver: "Bẹ̀rẹ̀ láti ìbẹ̀rẹ̀",
+    abandoned: "O kò tíì parí ìsanwó rẹ",
+    abandonedBody: "O kúrò kí o tó sanwó. Tẹ̀síwájú pẹ̀lú ìsanwó yìí, tàbí bẹ̀rẹ̀ láti ìbẹ̀rẹ̀ láti inú kẹ̀kẹ́ ìrajà rẹ.",
+    mismatch: "A nílò láti yẹ ìsanwó rẹ wò",
+    mismatchBody: "Ìsanwó náà kò bá ìbéèrè-rira yìí mu. Má ṣe sanwó mọ́. Kàn sí ìrànlọ́wọ́ kí o sì fi nọ́ńbà tó wà nísàlẹ̀ ránṣẹ́ sí wọn.",
+    refunded: "A ti dá owó ìbéèrè-rira yìí padà, nítorí náà kò fún ọ ní àǹfààní sí àwọn ẹ̀kọ́ rẹ̀ mọ́.",
+    unconfirmed: "A kò tíì lè fìdí ìsanwó rẹ múlẹ̀",
+    unconfirmedBody: "Tí owó bá ti kúrò nínú àkántì rẹ, má ṣe sanwó mọ́. Tún yẹ ìsanwó náà wò láìpẹ́.",
+    checkAgain: "Tún yẹ ìsanwó wò",
+    startFailed: "A kò lè bẹ̀rẹ̀ ìsanwó rẹ",
+    startFailedBody: "A kò tíì forúkọ rẹ sílẹ̀. Jọ̀wọ́ tún gbìyànjú.",
     signInToCheckout: 'Wo inú láti sanwó',
     logIn: 'Wo inú',
     orderComplete: 'Àṣẹ ti parí!',
@@ -699,7 +721,7 @@ export default {
     verifying: 'Ó ń fìdí ìsanwó rẹ múlẹ̀…',
     verifyingDesc: 'Ẹ dúrá fúngbà díẹ̀ bí a ti ń fìdí ìsanwó rẹ múlẹ̀.',
     paymentFailed: 'A kò parí ìsanwó rẹ.',
-    paymentFailedDesc: 'Àṣẹ rẹ wà ní ìpele ìròyìn. O lè gbìyànjú lẹ́ẹ̀kan sí i.',
+    paymentFailedDesc: 'O lè gbìyànjú lẹ́ẹ̀kan sí i.',
     billingInfo: 'Ìròyìn ìsanwó',
     fullName: 'Orúkọ kíkún',
     email: 'Ímèèlì',
@@ -715,7 +737,6 @@ export default {
     completePurchase: 'Parí ìrà',
     paymentSuccessful: 'Ìsanwó ti jáṣeyọrí',
     welcomeAboard: 'Káàbọ̀!',
-    guarantee: 'Ìfọ́wópadà owó ọjọ́ 7'
   },
 
   search: {
@@ -731,6 +752,9 @@ export default {
   },
 
   cards: {
+    level_beginner: "Olùbẹ̀rẹ̀",
+    level_intermediate: "Àárín",
+    level_advanced: "Onímọ̀ gíga",
     signInRequired: 'O nílò láti wo inú',
     signInRequiredBody: 'Dá àkọọ́lẹ̀ ọ̀fẹ́ láti fi àwọn ẹ̀kọ́ pamọ́ sí àkójọ ààyò rẹ.',
     removedFromWishlist: 'A ti yọ kúrò nínú àkójọ ààyò',
@@ -779,6 +803,7 @@ export default {
   },
 
   course: {
+    loading: "Ẹ̀kọ́ ń ṣí…",
     notFound: 'A kò rí ẹ̀kọ́',
     browseAll: 'Ṣàwárí gbogbo àwọn ẹ̀kọ́',
     students: '{{count}} akẹ́kọ̀ọ́',
@@ -802,7 +827,6 @@ export default {
     certificate: 'Ìwé ẹ̀rí ìparí',
     noCertificate: 'Kò sí ìwé ẹ̀rí',
     lifetimeAccess: 'Ààyè ayérayé',
-    guarantee: 'Ìdánilójú àgbẹyìn owó ọjọ́ 7',
     overview: 'Àkọọ́lẹ̀',
     curriculum: 'Ìtò ẹ̀kọ́ ({{count}})',
     instructor: 'Olùkọ́',
@@ -828,6 +852,7 @@ export default {
   },
 
   instrCourses: {
+    liveAdminOnly: "Alábòójútó nìkan ló lè yọ ẹ̀kọ́ tó ti jáde kúrò.",
     myCourses: 'Àwọn Ẹ̀kọ́ Mi',
     myCoursesDesc: 'Dá, ṣàkóso, kí o sì tẹ àwọn ẹ̀kọ́ rẹ jáde.',
     newCourse: 'Ẹ̀kọ́ tuntun',
@@ -1048,6 +1073,7 @@ export default {
   },
 
   admin: {
+    archive: "Fi sí àpamọ́",
     platformDashboard: 'Iṣẹ́ orí pèpéle',
     platformDesc: 'Rí i pé HamaAcademy ń dàgbà dáradára.',
     totalUsers: 'Àpapọ̀ àwọn olùlò',
@@ -1201,7 +1227,7 @@ export default {
     instructor: 'Olùkọ́',
     price: 'Iye owó',
     enrolled: 'Akẹ́kọ̀ọ́',
-    duration: 'Ìṣẹ̀yìn (wákàtí)',
+    duration: 'Ìṣẹ̀yìn',
     level: 'Ìpele',
     statCourses: 'Gbogbo kọ̀rọ̀',
     statPublished: 'Tí a tẹ̀ jáde',
@@ -1259,6 +1285,9 @@ export default {
   },
 
   admin2: {
+    duplicatePayment: "Ìsanwó lẹ́ẹ̀méjì — ó yẹ ká dá owó padà",
+    refundsNeeded: "Ìsanwó lẹ́ẹ̀méjì tó yẹ ká dá padà: {{total}}",
+    score: "Máàkì",
     certificates: 'Àwọn ìwé ẹ̀rí',
     certificateId: 'ID ìwé ẹ̀rí',
     course: 'Ẹ̀kọ́',
@@ -1282,7 +1311,7 @@ export default {
     refundIssued: 'A ti san owó padà',
     refund: 'San owó padà',
     payments: 'Àwọn ìsanwó',
-    grossRevenue: 'Àpapọ̀ owó wọlé',
+    grossRevenue: "Àpapọ̀ owó wọlé (kí a tó dá owó padà)",
     last6Months: 'Oṣù mẹ́fà tó kọjá',
     instructorPayouts: 'Àwọn ìsanwó olùkọ́',
     revenueShare: 'Ìpín owó 70%',
@@ -1454,7 +1483,7 @@ export default {
     contactSales: 'Kàn sí ẹ̀ka títà',
     startFree: 'Bẹ̀rẹ̀ Lọ́fẹ̀ẹ́',
     getPremium: 'Gba Premium',
-    guaranteeNote: 'Gbogbo àwọn ètò eléèérí ń bọ̀ pẹ̀lú ìdánilójú àgbẹyìn owó ọjọ́ 7. Àwọn owó ní NGN.',
+    pricesNote: "Àwọn owó ní NGN.",
     aboutBadge: 'Nípa HamaAcademy',
     missionTitle: 'Ìgbéṣe wa: jẹ́ kí ìkọ́ni ìgbékọ̀ǹgbà pẹ̀lú ìṣe wà fún gbogbo ènìyàn',
     missionBody: 'A dá HamaAcademy sílẹ̀ lórí ìgbàgbọ́ kan tó rọrùn: ọ̀nà tó dára jùlọ láti kọ́ ẹ̀kọ́ ni ṣíṣe. A ń kọ́ àwọn ẹ̀kọ́ tó ní ètò, tó ń ṣiṣẹ́ ní àwọ̀n, tí àwọn akọ́ṣẹ́mọṣẹ́ ń kọ́ — kí gbogbo akẹ́kọ̀ọ́ lè parí pẹ̀lú àwọn ọgbọ́n tó lè lò lóòtó.',
@@ -1512,6 +1541,11 @@ export default {
   },
 
   landing: {
+    learnFromPros: "Àwọn olùkọ́ wa yóò hàn níbí láìpẹ́.",
+    noFeatured: "Kò tíì sí ẹ̀kọ́ àkànṣe.",
+    noTrending: "Kò tíì sí ẹ̀kọ́ tó gbajúmọ̀.",
+    androidDownload: "Gba áàpù Android náà",
+    androidNote: "Ó wà fún Android kí ó tó jáde lórí Play Store.",
     heroBadge: 'Àwọn Ọgbọ́n Tó Ṣeyebíye fún Ìdàgbàsókè',
     heroTitle: 'Kẹ́kọ̀ọ́ Láìlópin. Kọ́ Ọgbọ́n Tó Ṣeyebíye.',
     heroBody: 'Kẹ́kọ̀ọ́ àwọn ọgbọ́n iléeṣẹ́, ọjọgbọ́n, àti ti ẹ̀kọ́ nípasẹ̀ àwọn ẹ̀kọ́ tó ní ètò tí àwọn olùkọ́ tó ní ìrírí ń kọ́ — pẹ̀lú àwọn laabu, iṣẹ́ àdánwò, àti ìwé ẹ̀rí tó dáa.',
