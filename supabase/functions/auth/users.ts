@@ -19,6 +19,18 @@ async function notAnInstructor(id: string): Promise<Response> {
   return errorResponse(409, 'This account is not an instructor. Manage it under Users.')
 }
 
+/**
+ * A PostgREST or() filter: any of the columns contains the text, taken literally.
+ * The value is quoted, so commas, dots and parentheses cannot add conditions.
+ * PostgREST turns every * into %, even when escaped, so * matches any one character.
+ */
+export function searchFilter(columns: string[], raw: string): string {
+  const text = raw.slice(0, 100).toWellFormed().replaceAll('\0', '')
+  const pattern = text.replace(/[\\%_]/g, '\\$&').replaceAll('*', '_')
+  const quoted = `"%${pattern.replace(/[\\"]/g, '\\$&')}%"`
+  return columns.map((column) => `${column}.ilike.${quoted}`).join(',')
+}
+
 export async function handleAdminListUsers(req: Request): Promise<Response> {
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
@@ -32,7 +44,7 @@ export async function handleAdminListUsers(req: Request): Promise<Response> {
   const offset = (page - 1) * perPage
 
   let query = supabase.from('profiles').select('*', { count: 'exact' })
-  if (search) query = query.or(`name.ilike.%${search}%,email.ilike.%${search}%`)
+  if (search) query = query.or(searchFilter(['name', 'email'], search))
   if (role !== 'all') query = query.eq('role', role)
   if (status === 'active') query = query.eq('is_active', true)
   if (status === 'suspended') query = query.eq('is_active', false)
@@ -147,6 +159,9 @@ export async function handleAdminDeleteUser(req: Request): Promise<Response> {
 
   const { error } = await supabase.from('profiles').delete().eq('id', id)
   if (error?.code === 'PT409') return errorResponse(409, LAST_ADMIN)
+  if (error?.code === '23503' && error.message.includes('courses_instructor_id_fkey')) {
+    return json({ error: 'This user owns courses. Reassign their courses first.', code: 'USER_OWNS_COURSES' }, 409)
+  }
   if (error) return failure(500, 'USER_DELETE_FAILED', 'Failed to delete user.', error)
 
   return new Response(null, { status: 204, headers: corsHeaders })
@@ -159,7 +174,10 @@ export async function handleAdminListInstructors(req: Request): Promise<Response
   const { data, error } = await supabase
     .from('profiles')
     .select('id, name')
-    .in('role', ['instructor', 'admin']) // support accounts cannot edit courses
+    // Same rule as validOwner in courses.ts: accounts that can sign in and edit courses.
+    .in('role', ['instructor', 'admin'])
+    .eq('is_active', true)
+    .eq('email_confirmed', true)
     .order('name')
   if (error) return failure(500, 'INSTRUCTORS_LOAD_FAILED', 'Failed to load instructors.', error)
 
@@ -177,11 +195,11 @@ export async function handleAdminListInstructorsDetailed(req: Request): Promise<
   let query = supabase
     .from('profiles')
     .select('*, courses:courses!courses_instructor_id_fkey(id, title, student_count, rating, price, status)', { count: 'exact' })
-    .in('role', ['instructor', 'admin'])
+    .eq('role', 'instructor')
 
   if (status === 'active') query = query.eq('is_active', true)
   if (status === 'suspended') query = query.eq('is_active', false)
-  if (search) query = query.or(`name.ilike.%${search}%,email.ilike.%${search}%,title.ilike.%${search}%`)
+  if (search) query = query.or(searchFilter(['name', 'email', 'title'], search))
 
   query = query.order('joined_at', { ascending: false })
 
@@ -309,7 +327,10 @@ export async function handleAdminUpdateInstructor(req: Request): Promise<Respons
 
   const body = await readBody(req)
   const patch: Record<string, unknown> = {}
-  if (typeof body.name === 'string') patch.name = body.name.trim()
+  if (body.name !== undefined) {
+    if (typeof body.name !== 'string' || !body.name.trim()) return errorResponse(422, 'Name must be a non-empty string.')
+    patch.name = body.name.trim()
+  }
   if (typeof body.title === 'string') patch.title = body.title.trim()
   if (typeof body.headline === 'string') patch.headline = body.headline.trim()
   if (typeof body.bio === 'string') patch.bio = body.bio.trim()

@@ -162,6 +162,17 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
   return json({ courses, total: count ?? rows.length, page, perPage, hasMore: (count ?? 0) > offset + rows.length })
 }
 
+const INVALID_OWNER = 'Choose an active instructor or admin as the course owner.'
+
+/** Whether an admin may give a course to this account: it must be able to sign in and edit it. */
+async function validOwner(id: string): Promise<boolean> {
+  const { data, error } = await supabase.from('profiles').select('id').eq('id', id)
+    .in('role', ['instructor', 'admin']).eq('is_active', true).eq('email_confirmed', true).maybeSingle()
+  if (error?.code === '22P02') return false // not a uuid
+  if (error) throw error
+  return !!data
+}
+
 export async function handleAdminCreateCourse(req: Request): Promise<Response> {
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
@@ -172,6 +183,7 @@ export async function handleAdminCreateCourse(req: Request): Promise<Response> {
   if (typeof title !== 'string' || !title.trim()) return errorResponse(422, 'Title is required.')
   if (typeof categoryId !== 'string' || !categoryId) return errorResponse(422, 'A category is required.')
   if (typeof instructorId !== 'string' || !instructorId) return errorResponse(422, 'An instructor is required.')
+  if (!await validOwner(instructorId)) return errorResponse(422, INVALID_OWNER)
 
   const level = (body.level as string) ?? 'Beginner'
   if (!COURSE_LEVELS.includes(level)) return errorResponse(422, 'Level must be Beginner, Intermediate or Advanced.')
@@ -220,7 +232,7 @@ export async function handleAdminUpdateCourse(req: Request): Promise<Response> {
   const id = url.pathname.split('/').pop() ?? ''
   if (!id) return errorResponse(422, 'Course id is required.')
 
-  const { data: existing } = await supabase.from('courses').select('id').eq('id', id).single()
+  const { data: existing } = await supabase.from('courses').select('id, instructor_id').eq('id', id).single()
   if (!existing) return errorResponse(404, 'Course not found.')
 
   const body = await readBody(req)
@@ -234,7 +246,13 @@ export async function handleAdminUpdateCourse(req: Request): Promise<Response> {
   if (body.description !== undefined && typeof body.description === 'string') patch.description = body.description
   if (body.longDescription !== undefined && typeof body.longDescription === 'string') patch.long_description = body.longDescription
   if (body.categoryId !== undefined && typeof body.categoryId === 'string' && body.categoryId) patch.category_id = body.categoryId
-  if (body.instructorId !== undefined && typeof body.instructorId === 'string' && body.instructorId) patch.instructor_id = body.instructorId
+  if (typeof body.instructorId === 'string' && body.instructorId) {
+    // Sending back the current owner is not a reassignment, even if that account is now suspended.
+    if (body.instructorId.toLowerCase() !== existing.instructor_id && !await validOwner(body.instructorId)) {
+      return errorResponse(422, INVALID_OWNER)
+    }
+    patch.instructor_id = body.instructorId
+  }
   if (body.thumbnail !== undefined && typeof body.thumbnail === 'string') patch.thumbnail = body.thumbnail || null
   if (body.price !== undefined) patch.price = Number(body.price)
   if (body.discountPrice !== undefined) patch.discount_price = body.discountPrice === null || body.discountPrice === '' ? null : Number(body.discountPrice)

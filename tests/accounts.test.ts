@@ -31,6 +31,20 @@ const rows = async (sql: string, params: unknown[] = []) => (await db.query<Row>
 let brokenTable = ''
 let beforePatch: (() => Promise<unknown>) | undefined
 
+/** An or=(...) list, split the way PostgREST does: a quoted value is one token, and * means %. */
+function anyOf(list: string, bind: (v: unknown) => string): string {
+  const inner = list.replace(/^\(|\)$/g, '')
+  const term = /(\w+)\.(\w+)\.(?:"((?:[^"\\]|\\.)*)"|([^,()"]*))(?:,|$)/sy
+  const terms: string[] = []
+  while (term.lastIndex < inner.length) {
+    const m = term.exec(inner)
+    if (!m) throw Object.assign(new Error('failed to parse logic tree'), { code: 'PGRST100' })
+    const value = m[3] === undefined ? m[4] : m[3].replace(/\\(.)/gs, '$1')
+    terms.push(m[2] === 'ilike' ? `${m[1]}::text ilike ${bind(value.replaceAll('*', '%'))}` : `${m[1]}::text = ${bind(value)}`)
+  }
+  return `(${terms.join(' or ')})`
+}
+
 /** The subset of PostgREST these handlers use. Embedded relations are dropped, except order_items. */
 async function rest(req: Request, url: URL): Promise<Response> {
   const name = url.pathname.split('/').at(-1)!
@@ -49,7 +63,8 @@ async function rest(req: Request, url: URL): Promise<Response> {
     const where: string[] = []
     let tail = ''
     for (const [key, value] of url.searchParams) {
-      if (['select', 'columns'].includes(key)) continue
+      if (['select', 'columns', 'offset'].includes(key)) continue
+      if (key === 'or') { where.push(anyOf(value, bind)); continue }
       if (key === 'order') { tail += ' order by ' + value.split(',').map(o => o.replace('.', ' ')).join(); continue }
       if (key === 'limit') { tail += ` limit ${Number(value)}`; continue }
       const [, op, operand] = /^(\w+)\.(.*)$/s.exec(value)!
@@ -532,4 +547,86 @@ test('a refused email change says how long to wait', async () => {
   await rows("update auth_throttle set expires_at=now()-interval '1 second' where key=$1", [recent])
   const hourly = await change()
   equal([hourly.status, hourly.retry > 3500 && hourly.retry <= 3600], [429, true], 'hourly limit')
+})
+
+test('deleting a course owner is refused with a reason, and nothing is deleted', async () => {
+  const owner = await person('instructor')
+  const { id } = await newCourse(owner.token)
+  const path = `/admin/users/${owner.id}`
+  const r = await call('DELETE', path, undefined, admin)
+  equal([r.status, r.body.code, !!await profile(owner.email), await status(id)], [409, 'USER_OWNS_COURSES', true, 'draft'], 'refused')
+  equal((await call('PATCH', `/admin/courses/${id}`, { instructorId: teacher.id }, admin)).status, 200, 'reassign')
+  equal((await call('DELETE', path, undefined, admin)).status, 204, 'then deleted')
+})
+
+test('account searches take the text literally', async () => {
+  const mark = crypto.randomUUID().slice(0, 8)
+  const names = ['a,role.eq.admin', '50%', 'x)y', 'say "hi"', 'back\\slash', 'under_score', 'st*r', 'plain'].map(n => `${mark} ${n}`)
+  for (const name of names) await person('instructor', { name })
+  for (const [route, list] of [['/admin/users', 'users'], ['/admin/instructors/detailed', 'instructors']]) {
+    const find = async (search: string) => {
+      const r = await call('GET', `${route}?search=${encodeURIComponent(search)}`, undefined, admin)
+      equal(r.status, 200, `${route} ${search}`)
+      return r.body[list].map((u: Row) => u.name).sort()
+    }
+    for (const name of names) equal(await find(name.toUpperCase()), [name], `${route} ${name}`)
+    equal(await find(mark), [...names].sort(), 'substring')
+    for (const hostile of ['a,role.eq.admin', '%', ')', '"', '\\', '_']) {
+      equal((await find(hostile)).filter((n: string) => !n.toLowerCase().includes(hostile)), [], `${route} ${hostile}`)
+    }
+    for (const hostile of ['nobody,role.eq.admin', 'nobody"),role.eq.admin', 'nobody%",role.eq.admin,name.ilike."', 'no\0body']) {
+      equal(await find(hostile), [], `${route} ${hostile}`)
+    }
+    equal(await find(`${mark} plain`.padEnd(5000, '*')), [], 'overlong')
+  }
+})
+
+test('an instructor cannot be given a blank name', async () => {
+  const p = await person('instructor')
+  for (const name of ['', '  \t', null, 5]) {
+    equal([(await call('PATCH', `/admin/instructors/${p.id}`, { name }, admin)).status, (await profile(p.email)).name], [422, 'instructor'], JSON.stringify(name))
+  }
+  equal((await call('PATCH', `/admin/instructors/${p.id}`, { name: ' New ' }, admin)).body.instructor.name, 'New', 'trimmed')
+})
+
+test('only accounts that can edit courses are offered or accepted as owners', async () => {
+  const good = [await person('instructor'), await person('admin')]
+  const bad = [await person('support'), await person('student'), await person('instructor', { is_active: false }),
+    await person('admin', { is_active: false }), await person('instructor', { email_confirmed: false })]
+  const offered = (await call('GET', '/admin/instructors', undefined, admin)).body.instructors.map((p: Row) => p.id)
+  const { id } = await newCourse(teacher.token)
+  const owner = async () => (await rows('select instructor_id from courses where id=$1', [id]))[0].instructor_id
+  const create = async (instructorId: string) => (await call('POST', '/admin/courses', { title: 'T', categoryId: category.id, instructorId }, admin)).status
+  const assign = async (instructorId: string, who = admin) => (await call('PATCH', `/admin/courses/${id}`, { instructorId }, who)).status
+  for (const p of bad) equal([offered.includes(p.id), await create(p.id), await assign(p.id), await owner()], [false, 422, 422, teacher.id], p.email)
+  for (const other of [crypto.randomUUID(), 'junk']) equal([await create(other), await assign(other)], [422, 422], other)
+  for (const p of good) equal([offered.includes(p.id), await create(p.id), await assign(p.id), await owner()], [true, 201, 200, p.id], p.email)
+
+  await rows('update profiles set is_active=false where id=$1', [good[1].id])
+  equal((await call('PATCH', `/admin/courses/${id}`, { instructorId: good[1].id, title: 'Kept' }, admin)).status, 200, 'unchanged owner')
+  equal(await assign(teacher.id), 200, 'back')
+
+  // Instructors cannot choose an owner: not by the admin route, on create, or on save.
+  equal([await assign(good[0].id, teacher), await owner()], [403, teacher.id], 'admin route')
+  const made = await call('POST', '/me/courses', { title: 'T', categoryId: category.id, instructorId: good[0].id }, teacher)
+  equal(made.body.course.instructorId, teacher.id, 'create')
+  equal([(await call('PUT', `/me/courses/${id}/content`, { ...content(), instructorId: good[0].id }, teacher)).status, await owner()], [200, teacher.id], 'save')
+})
+
+test('the instructors list holds only instructors', async () => {
+  const listed = (await call('GET', '/admin/instructors/detailed', undefined, admin)).body.instructors
+  equal([listed.some((p: Row) => p.id === teacher.id), listed.every((p: Row) => p.role === 'instructor')], [true, true], 'roles')
+})
+
+test('an email change refused by the cooldown does not use the hourly allowance', async () => {
+  const user = await person('student')
+  const change = (newEmail: string) => call('POST', '/me/email', { newEmail, password: PASSWORD }, user)
+  equal((await change('first@allow.co')).status, 200, 'first')
+  for (let i = 0; i < 8; i++) {
+    const r = await change('first@allow.co')
+    equal([r.status, r.retry > 0 && r.retry <= 120], [429, true], 'cooldown')
+  }
+  for (let i = 0; i < 4; i++) equal((await change(`other${i}@allow.co`)).status, 200, `allowed ${i + 2}`)
+  const over = await change('sixth@allow.co')
+  equal([over.status, over.retry > 3500], [429, true], 'five sent, sixth refused')
 })

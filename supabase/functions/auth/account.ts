@@ -349,7 +349,10 @@ export async function handleChangeEmail(req: Request): Promise<Response> {
     await throttleUndo(changes)
     return failure(503, 'EMAIL_FAILED', 'Could not send the confirmation email. Your email has not changed; please try again.', e)
   }
-  if (!sent) return tooManyRequests(await emailChangeWait(changes, pendingEmail))
+  if (!sent) {
+    await throttleUndo(changes) // nothing was mailed
+    return tooManyRequests(await emailChangeWait(changes, pendingEmail))
+  }
 
   return json({
     message: 'Check your new inbox for a link to finish changing your email.', email: profile.email, pendingEmail
