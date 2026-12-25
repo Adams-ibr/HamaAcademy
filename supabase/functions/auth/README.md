@@ -24,6 +24,8 @@ node scripts/check-bundle.mjs
 
 `node tests/author-publish.docker.mjs` needs Docker and is not part of CI. It
 runs an author's save against an admin's publish on a temporary `postgres:17`.
+`node tests/last-admin.docker.mjs` does the same for two admins who remove each
+other.
 
 The bundle budget includes the web entry and its static imports. Route chunks
 and optional translations load separately. The web client shares anonymous
@@ -35,8 +37,9 @@ clear this cache. Authenticated requests always bypass it.
 For a new project, run `schema.sql` once before applying migrations. Existing
 projects should apply only outstanding migrations. Apply migrations first, then
 deploy the function straight away, then the web app. For `202612250001` to
-`202612250006` follow [docs/DEPLOY.md](../../../docs/DEPLOY.md): one of them is
-optional and overwrites stored counts.
+`202612260002` follow [docs/DEPLOY.md](../../../docs/DEPLOY.md): one of them is
+optional and overwrites stored counts, and re-running `202612250002` requires
+re-running `202612260001`.
 
 The `course-media` bucket is private. Uploaded lesson files are signed for one
 hour when an enrolled learner, the course's author or an admin loads the course.
@@ -53,7 +56,8 @@ The blog, plans, testimonials and learning paths now read from their database
 tables. Populate those tables with approved content before launch.
 
 Configure `SMTP_PASS` and the SMTP sender settings for email delivery. Set
-`PAYSTACK_SECRET_KEY` and configure the Paystack webhook for paid courses.
+`PAYSTACK_SECRET_KEY` and configure the Paystack webhook for paid courses,
+refunds and disputes.
 Use `ALLOWED_ORIGINS` for additional trusted checkout return origins.
 
 ```bash
@@ -93,6 +97,6 @@ always students; an admin creates or promotes instructors.
 ## Notes
 
 - Confirm the emailed link, then log in to receive a session token.
-- `npm test` also runs on Node 22.18 or later.
+- `npm test` also runs on Node 22, from 22.22.2, which `jsdom` asks for.
 - Requires the **service role** key, which Supabase injects automatically as
   `SUPABASE_SERVICE_ROLE_KEY` in edge function env.
