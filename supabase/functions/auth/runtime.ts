@@ -91,6 +91,11 @@ export function tooManyRequests(retryAfter: number): Response {
  * entry and cf-connecting-ip would name Vercel's shared egress; they are only a
  * fallback, so that sending a malformed header does not switch the limits off.
  *
+ * TODO(deploy check, required): sign in once through the site and once directly at
+ * the function URL with a forged X-Forwarded-For, then compare user_sessions.ip.
+ * Site sign-ins must show the visitor's address, not Vercel's (else visitors share
+ * one limit); if the forged value is stored, direct callers can evade IP limits.
+ *
  * The function URL is also public, and a direct caller may be able to invent the
  * first entry. So IP limits raise the cost of abuse but are not a hard barrier.
  */

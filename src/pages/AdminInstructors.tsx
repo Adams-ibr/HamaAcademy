@@ -113,12 +113,12 @@ export default function AdminInstructors() {
         skills: formSkills.split(',').map((s) => s.trim()).filter(Boolean)
       })
       toast(t('adminInstructors.createdTitle', 'Instructor Added'), res.setupEmailSent
-        ? t('adminInstructors.setupEmailSent', 'We emailed them a link to set their password.')
-        : res.promoted
-          ? t('adminInstructors.promotedDesc', 'Their existing account is now an instructor account. Their password has not changed.')
-          : res.setupEmailSent === false && !formPassword
-            ? t('adminInstructors.setupEmailFailed', 'The setup email could not be sent. Ask them to use "Forgot password" on the sign-in page.')
-            : t('adminInstructors.createdDesc', 'New instructor profile created successfully.'))
+        ? res.promoted
+          ? t('adminInstructors.promotedSetupDesc', 'Their existing account is now an instructor account. Their old password no longer works; we emailed them a link to set a new one.')
+          : t('adminInstructors.setupEmailSent', 'We emailed them a link to set their password.')
+        : res.setupEmailSent === false && (res.promoted || !formPassword)
+          ? t('adminInstructors.setupEmailFailed', 'The setup email could not be sent. Ask them to use "Forgot password" on the sign-in page.')
+          : t('adminInstructors.createdDesc', 'New instructor profile created successfully.'))
       setCreating(false)
       loadInstructors()
     } catch (err) {

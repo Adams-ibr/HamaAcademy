@@ -4,7 +4,7 @@
 import { PGlite } from 'npm:@electric-sql/pglite@0.6.4'
 import { pgcrypto } from 'npm:@electric-sql/pglite@0.6.4/contrib/pgcrypto'
 
-const HOST = 'https://project.invalid'
+const HOST = 'https://project.supabase.co' // never contacted: fetch is replaced below
 Deno.env.set('SUPABASE_URL', HOST)
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'test-only')
 Deno.env.set('SMTP_PASS', 'test-only')
@@ -28,6 +28,7 @@ await db.exec('set role service_role')
 type Row = Record<string, any>
 const rows = async (sql: string, params: unknown[] = []) => (await db.query<Row>(sql, params)).rows
 let brokenTable = ''
+let beforePatch: (() => Promise<unknown>) | undefined
 
 /** The subset of PostgREST these handlers use. Embedded relations are dropped. */
 async function rest(req: Request, url: URL): Promise<Response> {
@@ -37,10 +38,12 @@ async function rest(req: Request, url: URL): Promise<Response> {
   const pack = (v: unknown) => v !== null && typeof v === 'object' && !Array.isArray(v) ? JSON.stringify(v) : v
   try {
     if (name === brokenTable) throw Object.assign(new Error('secret table detail'), { code: 'XX000' })
+    if (req.method === 'PATCH' && name === 'profiles') { const race = beforePatch; beforePatch = undefined; await race?.() }
     const body: Row = ['POST', 'PATCH'].includes(req.method) ? await req.json() : {}
     if (url.pathname.includes('/rpc/')) {
       const args = Object.entries(body).map(([k, v]) => `${k} => ${bind(pack(v))}`)
-      return Response.json((await rows(`select to_jsonb(${name}(${args})) as r`, params))[0].r)
+      const { r } = (await rows(`select to_jsonb(${name}(${args})) as r`, params))[0]
+      return r === null ? new Response(null, { status: 204 }) : Response.json(r)
     }
     const where: string[] = []
     let tail = ''
@@ -185,9 +188,42 @@ test('resend cannot be used to keep guessing after sign-in refuses', async () =>
   const statuses = []
   for (let i = 0; i < 12; i++) {
     statuses.push((await call('POST', '/resend-confirmation', { email, password: 'wrong' }, { ip: '203.0.113.9' })).status)
-    equal((await login(email, 'wrong', '203.0.113.9')).status, 403, 'unconfirmed')
+    statuses.push((await login(email, 'wrong', '203.0.113.9')).status)
   }
-  equal(statuses.slice(-2), [429, 429], 'resend')
+  equal(statuses, [...Array(5).fill([400, 401]).flat(), ...Array(14).fill(429)], 'one shared limit')
+  equal((await login(email, PASSWORD)).status, 403, 'state shown only with the right password')
+  const disabled = await person('student', { is_active: false })
+  equal([(await login(disabled.email, 'wrong')).status, (await login(disabled.email, PASSWORD)).status], [401, 403], 'disabled')
+})
+
+test('a stolen session cannot be used to guess the password', async () => {
+  const user = await person('student')
+  const session = { token: user.token, ip: '203.0.113.20' }
+  const tries = []
+  for (let i = 0; i < 6; i++) {
+    tries.push((await call('POST', '/change-password', { currentPassword: 'wrong', newPassword: PASSWORD }, session)).status)
+    tries.push((await call('POST', '/me/email', { newEmail: 'z@y.co', password: 'wrong' }, session)).status)
+  }
+  equal(tries, [...Array(10).fill(400), 429, 429], 'shared limit')
+  equal((await call('POST', '/change-password', { currentPassword: PASSWORD, newPassword: 'another-one' }, { ...session, ip: '203.0.113.21' })).status, 200, 'owner')
+})
+
+test('a mail outage does not use up the hourly allowance', async () => {
+  const body = { name: 'N', email: 'outage@x.co', password: PASSWORD }
+  const user = await person('student')
+  mailDown = true
+  equal((await call('POST', '/register', body)).status, 503, 'register')
+  for (let i = 0; i < 6; i++) {
+    equal((await call('POST', '/resend-confirmation', body)).status, 503, 'resend')
+    await call('POST', '/forgot-password', { email: user.email })
+    equal((await call('POST', '/me/email', { newEmail: 'moved@x.co', password: PASSWORD }, user)).status, 503, 'change')
+  }
+  mailDown = false
+  mail.length = 0
+  await call('POST', '/resend-confirmation', body)
+  await call('POST', '/forgot-password', { email: user.email })
+  await call('POST', '/me/email', { newEmail: 'moved@x.co', password: PASSWORD }, user)
+  equal(mail.map(m => m.to), [body.email, user.email, 'moved@x.co'], 'delivered once mail is back')
 })
 
 test('repeated reset requests keep the first link working and never reveal accounts', async () => {
@@ -198,6 +234,8 @@ test('repeated reset requests keep the first link working and never reveal accou
   const nobody = await call('POST', '/forgot-password', { email: 'nobody@x.co' })
   equal([first.status, second, nobody, mail.length], [200, first, first, 1], 'responses')
   equal((await call('POST', '/reset-password', { token: mail[0].token, password: 'new-password' })).status, 200, 'reset')
+  await call('POST', '/forgot-password', { email })
+  equal(mail.length, 2, 'a new link can be requested right after using one')
 })
 
 test('an email change takes effect only when the new address is verified', async () => {
@@ -254,8 +292,15 @@ test('creating an instructor never uses a default password or takes over an acco
   equal((await call('POST', '/reset-password', { token: mail[0].token, password: PASSWORD })).status, 200, 'owner takes over')
 
   const student = await person('student')
+  mail.length = 0
   r = await create(student.email)
-  equal([r.body.promoted, r.body.instructor.role, (await login(student.email, PASSWORD)).status], [true, 'instructor', 200], 'promoted in place')
+  equal([r.body.promoted, r.body.setupEmailSent, r.body.instructor.id, r.body.instructor.role], [true, true, student.id, 'instructor'], 'promoted in place')
+  equal([(await login(student.email, PASSWORD)).status, (await call('GET', '/me', undefined, student)).status], [401, 401], 'old access is gone')
+  equal((await call('POST', '/reset-password', { token: mail[0].token, password: PASSWORD })).status, 200, 'owner sets a password')
+
+  const raced = await person('student')
+  beforePatch = () => rows("update profiles set role='admin' where id=$1", [raced.id])
+  equal([(await create(raced.email)).status, (await profile(raced.email)).role], [409, 'admin'], 'role changed meanwhile')
 })
 
 const status = async (id: string) => (await rows('select status from courses where id=$1', [id]))[0].status

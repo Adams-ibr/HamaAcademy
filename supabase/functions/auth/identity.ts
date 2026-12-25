@@ -204,6 +204,12 @@ export async function throttleHit(key: string, windowSeconds: number): Promise<{
   return { hits: data.hits, retryAfter: data.retry_after }
 }
 
+/** Take back one hit, for work that was counted but did not happen. */
+export async function throttleUndo(key: string): Promise<void> {
+  const { error } = await supabase.rpc('throttle_undo', { p_key: key })
+  if (error) console.error('[THROTTLE_UNAVAILABLE]', error.message)
+}
+
 export async function throttleClear(...keys: string[]): Promise<void> {
   const { error } = await supabase.from('auth_throttle').delete().in('key', keys)
   if (error) console.error('[THROTTLE_UNAVAILABLE]', error.message)

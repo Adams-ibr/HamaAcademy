@@ -252,27 +252,26 @@ export async function handleAdminCreateInstructor(req: Request): Promise<Respons
   if (existing && !existing.is_active) {
     return errorResponse(409, 'This account is suspended. Reactivate it under Users first.')
   }
-  if (existing?.email_confirmed) {
-    if (existing.role === 'instructor') return errorResponse(409, 'This person is already an instructor.')
-    // The filters repeat the checks above in case the account changed meanwhile.
-    const { data: promoted, error } = await supabase.from('profiles').update({ ...details, role: 'instructor' })
-      .eq('id', existing.id).eq('role', 'student').eq('is_active', true).eq('email_confirmed', true)
-      .select('*').single()
-    if (error) return failure(500, 'INSTRUCTOR_CREATE_FAILED', 'Failed to promote user.', error)
-    return json({ instructor: mapProfile(promoted), promoted: true })
+  if (existing?.role === 'instructor' && existing.email_confirmed) {
+    return errorResponse(409, 'This person is already an instructor.')
   }
 
   let profile: ProfileRow
   if (existing) {
-    // Nobody proved they own this address, so whoever registered it may not be
-    // the instructor. Replacing the hash also revokes sessions and old reset
-    // links (invalidate_credentials trigger). The admin's password is not used:
-    // only the inbox owner gets in, through the emailed link.
+    // The admin vouches for the address, not for whoever set the password: a
+    // confirmed account may still be a squatter's whose email the owner clicked.
+    // Replacing the hash also revokes sessions and old reset links
+    // (invalidate_credentials trigger); only the inbox owner gets back in, through
+    // the emailed link. A password sent by the admin is not used.
+    // The filters repeat the checks above in case the account changed meanwhile.
     const { data, error } = await supabase.from('profiles').update({
-      ...details, name, role: 'instructor', password_hash: unusablePassword(), email_confirmed: true,
+      ...details, name: existing.email_confirmed ? undefined : name, role: 'instructor',
+      password_hash: unusablePassword(), email_confirmed: true,
       confirmation_token_hash: null, confirmation_token_expires_at: null, pending_email: null
-    }).eq('id', existing.id).eq('is_active', true).eq('email_confirmed', false).select('*').single()
-    if (error) return failure(500, 'INSTRUCTOR_CREATE_FAILED', 'Failed to create instructor.', error)
+    }).eq('id', existing.id).eq('email', email).eq('role', existing.role).eq('is_active', true)
+      .eq('email_confirmed', existing.email_confirmed).select('*').maybeSingle()
+    if (error) return failure(500, 'INSTRUCTOR_CREATE_FAILED', 'Failed to promote user.', error)
+    if (!data) return errorResponse(409, 'This account just changed. Reload and try again.')
     profile = data
   } else {
     const { data, error } = await supabase.from('profiles').insert({
@@ -294,7 +293,7 @@ export async function handleAdminCreateInstructor(req: Request): Promise<Respons
     console.error('[EMAIL_FAILED]', (e as Error).message)
     setupEmailSent = false
   }
-  return json({ instructor: mapProfile(profile), setupEmailSent })
+  return json({ instructor: mapProfile(profile), setupEmailSent, promoted: existing ? true : undefined })
 }
 
 export async function handleAdminUpdateInstructor(req: Request): Promise<Response> {

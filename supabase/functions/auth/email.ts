@@ -1,5 +1,5 @@
 import { FRONTEND_URL, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_SENDER_NAME, SMTP_USER, supabase } from './runtime.ts'
-import { EMAIL_TOKEN_TTL_MS, randomHex, sha256Hex, throttleClear, throttleHit, throttleKey } from './identity.ts'
+import { EMAIL_TOKEN_TTL_MS, randomHex, sha256Hex, throttleClear, throttleHit, throttleKey, throttleUndo } from './identity.ts'
 
 // ---------------------------------------------------------------------------
 // Email delivery via SMTP (Zoho)
@@ -201,6 +201,15 @@ export async function generateAndEmailLink(kind: EmailKind, email: string, newEm
   await smtpSend(newEmail ?? email, mail.subject, mail.html)
 }
 
+function mailKeys(kind: EmailKind, to: string): Promise<string[]> {
+  return Promise.all([throttleKey(`mail-recent:${kind}`, to), throttleKey(`mail-hour:${kind}`, to)])
+}
+
+/** Once a link has been used its owner may need another straight away. */
+export async function clearMailCooldown(kind: EmailKind, to: string): Promise<void> {
+  await throttleClear(...await mailKeys(kind, to))
+}
+
 /**
  * Same, but at most once per address every 2 minutes and 5 times an hour. When
  * over, nothing is sent and the token already emailed keeps working. Returns
@@ -209,16 +218,16 @@ export async function generateAndEmailLink(kind: EmailKind, email: string, newEm
 export async function emailLinkWithCooldown(kind: 'signup' | 'recovery', email: string): Promise<boolean>
 export async function emailLinkWithCooldown(kind: 'change', email: string, newEmail: string): Promise<boolean>
 export async function emailLinkWithCooldown(kind: EmailKind, email: string, newEmail?: string): Promise<boolean> {
-  const to = newEmail ?? email
-  const recent = await throttleKey(`mail-recent:${kind}`, to)
+  const [recent, hour] = await mailKeys(kind, newEmail ?? email)
   if ((await throttleHit(recent, 120)).hits > 1) return false
-  if ((await throttleHit(await throttleKey(`mail-hour:${kind}`, to), 3600)).hits > 5) return false
+  if ((await throttleHit(hour, 3600)).hits > 5) return false
   try {
     if (kind === 'change') await generateAndEmailLink(kind, email, newEmail!)
     else await generateAndEmailLink(kind, email)
     return true
   } catch (e) {
-    await throttleClear(recent) // nothing was delivered: allow an immediate retry
+    // Nothing was delivered: allow an immediate retry, and keep it off the hourly count.
+    await Promise.all([throttleClear(recent), throttleUndo(hour)])
     throw e
   }
 }

@@ -14,9 +14,10 @@ import {
   throttleClear,
   throttleHit,
   throttleKey,
+  throttleUndo,
   verifyPassword
 } from './identity.ts'
-import { emailLinkWithCooldown } from './email.ts'
+import { clearMailCooldown, emailLinkWithCooldown } from './email.ts'
 
 const LOGIN_WINDOW_S = 15 * 60
 const LOGIN_FAILURES = 10
@@ -113,18 +114,19 @@ export async function handleLogin(req: Request): Promise<Response> {
   const { email, password } = await readBody(req)
   if (!isEmail(email) || typeof password !== 'string' || !password) return errorResponse(422, 'Email and password are required.')
 
-  const profile = await findProfileByEmail(email)
-  // Refused without looking at the password, so these are not counted as guesses.
-  if (profile?.email_confirmed === false) return errorResponse(403, 'Please confirm your email address before signing in.')
-  if (profile && !profile.is_active) return errorResponse(403, 'This account has been disabled.')
-
   const guard = await guardPassword(req, email)
   if (guard.blocked) return guard.blocked
+
+  const profile = await findProfileByEmail(email)
   if (!profile) return errorResponse(401, 'Invalid email or password.')
 
   const ok = await verifyPassword(password, profile.password_hash ?? '')
   if (!ok) return errorResponse(401, 'Invalid email or password.')
   await guard.forget()
+
+  // Only someone who knows the password learns the state of the account.
+  if (profile.email_confirmed === false) return errorResponse(403, 'Please confirm your email address before signing in.')
+  if (!profile.is_active) return errorResponse(403, 'This account has been disabled.')
 
   const token = await createSession(req, profile.id)
   await supabase.from('profiles').update({ last_sign_in_at: new Date().toISOString() }).eq('id', profile.id)
@@ -206,8 +208,11 @@ export async function handleChangePassword(req: Request): Promise<Response> {
   const profile = await getProfile(user.id)
   if (!profile) return errorResponse(401, 'No profile found for this account.')
 
+  const guard = await guardPassword(req, profile.email)
+  if (guard.blocked) return guard.blocked
   const ok = await verifyPassword(currentPassword, profile.password_hash ?? '')
   if (!ok) return errorResponse(400, 'Current password is incorrect.')
+  await guard.forget()
 
   const passwordHash = await hashPassword(newPassword)
   const { error } = await supabase.from('profiles').update({ password_hash: passwordHash }).eq('id', user.id)
@@ -314,8 +319,11 @@ export async function handleChangeEmail(req: Request): Promise<Response> {
   const profile = await getProfile(user.id)
   if (!profile) return errorResponse(401, 'No profile found for this account.')
 
+  const guard = await guardPassword(req, profile.email)
+  if (guard.blocked) return guard.blocked
   const ok = await verifyPassword(password, profile.password_hash ?? '')
   if (!ok) return errorResponse(400, 'Current password is incorrect.')
+  await guard.forget()
 
   const dup = await findProfileByEmail(newEmail)
   if (dup && dup.id !== user.id) return errorResponse(409, 'An account with this email already exists.')
@@ -323,12 +331,14 @@ export async function handleChangeEmail(req: Request): Promise<Response> {
   // The current address stays in force until the new one is verified by link.
   const pendingEmail = newEmail.toLowerCase()
   // Per account too, or one user could mail any number of strangers.
-  const { hits, retryAfter } = await throttleHit(await throttleKey('email-change', user.id), 3600)
+  const changes = await throttleKey('email-change', user.id)
+  const { hits, retryAfter } = await throttleHit(changes, 3600)
   if (hits > 5) return tooManyRequests(retryAfter)
   let sent: boolean
   try {
     sent = await emailLinkWithCooldown('change', profile.email, pendingEmail)
   } catch (e) {
+    await throttleUndo(changes)
     return failure(503, 'EMAIL_FAILED', 'Could not send the confirmation email. Your email has not changed; please try again.', e)
   }
   if (!sent) return tooManyRequests(120)
@@ -432,7 +442,7 @@ export async function handleResetPassword(req: Request): Promise<Response> {
   const tokenHash = await sha256Hex(token)
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, reset_token_hash, reset_token_expires_at')
+    .select('id, email, reset_token_hash, reset_token_expires_at')
     .eq('reset_token_hash', tokenHash)
     .maybeSingle()
   if (error || !data) return errorResponse(400, 'Invalid or expired reset token.')
@@ -447,6 +457,7 @@ export async function handleResetPassword(req: Request): Promise<Response> {
     .eq('id', data.id).eq('reset_token_hash', tokenHash)
     .gt('reset_token_expires_at', new Date().toISOString()).select('id').single()
   if (pwError) return errorResponse(400, 'This link is no longer valid.')
+  await clearMailCooldown('recovery', data.email)
 
   return json({ message: 'Password updated.' })
 }
