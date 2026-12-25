@@ -66,10 +66,10 @@ async function rest(req: Request, url: URL): Promise<Response> {
     const where: string[] = []
     let tail = ''
     for (const [key, value] of url.searchParams) {
-      if (['select', 'columns', 'offset'].includes(key)) continue
+      if (['select', 'columns'].includes(key)) continue
       if (key === 'or') { where.push(anyOf(value, bind)); continue }
       if (key === 'order') { tail += ' order by ' + value.split(',').map(o => o.replace('.', ' ')).join(); continue }
-      if (key === 'limit') { tail += ` limit ${Number(value)}`; continue }
+      if (key === 'limit' || key === 'offset') { tail += ` ${key} ${Number(value)}`; continue }
       const [, op, operand] = /^(\w+)\.(.*)$/s.exec(value)!
       if (op === 'in') where.push(`${key}::text = any(${bind(operand.slice(1, -1).split(',').map(v => v.replace(/^"|"$/g, '')))})`)
       else if (op === 'ilike') where.push(`${key} ilike ${bind(operand.replaceAll('*', '%'))}`)
@@ -88,7 +88,12 @@ async function rest(req: Request, url: URL): Promise<Response> {
     if (name === 'orders' && url.searchParams.get('select')?.includes('order_items')) {
       for (const order of found) order.order_items = await rows('select * from order_items where order_id=$1', [order.id])
     }
-    const headers = { 'content-range': `*/${found.length}` }
+    const counted = tail && req.headers.get('prefer')?.includes('count=exact')
+    const total = counted ? (await rows(`select count(*)::int as n from ${name}${filter}`, params))[0].n : found.length
+    const headers = { 'content-range': `*/${total}` }
+    if (Number(url.searchParams.get('offset') ?? 0) > total) {
+      return Response.json({ code: 'PGRST103', message: 'Requested range not satisfiable' }, { status: 416, headers })
+    }
     if (req.method === 'HEAD') return new Response(null, { headers })
     if (req.headers.get('accept')?.includes('pgrst.object')) {
       return found.length === 1 ? Response.json(found[0])
@@ -918,7 +923,8 @@ test('course searches and slugs are taken literally', async () => {
   equal([await open(slug), await open(slug.toLowerCase())], [200, 200], 'any case')
   equal([await open(`${mark}%`), await open(`${mark}*`), await open(`${mark}_Open`)], [404, 404, 404], 'no wildcards')
   const listed = async (search: string) => (await call('GET', `/courses?search=${encodeURIComponent(search)}`)).body.courses.map((c: Row) => c.title)
-  equal([await listed(`${mark} plain`), await listed('nobody,status.eq.published'), await listed('%')], [[titles[3]], [], []], 'public search')
+  for (const title of titles) equal(await listed(title), [title], `public: ${title}`)
+  equal([await listed('nobody,status.eq.published'), await listed(`${mark}%`)], [[], []], 'public search')
 })
 
 test('an instructor who owns courses is told how to delete the account', async () => {
@@ -945,7 +951,7 @@ test('malformed ids are not found, and ids work in any case', async () => {
     equal(statuses, Array(13).fill(404), bad)
   }
   equal((await profile(p.email)).name, 'instructor', 'untouched')
-  for (const query of ['instructor=junk', 'path=junk']) equal(await call('GET', `/courses?${query}`), { status: 200, body: { courses: [] }, retry: 0 }, query)
+  for (const query of ['instructor=junk', 'path=junk']) equal(await call('GET', `/courses?${query}`), { status: 200, body: { courses: [], total: 0, hasMore: false }, retry: 0 }, query)
   const list = await call('GET', '/admin/courses?category=junk', undefined, admin)
   equal([list.status, list.body.courses, list.body.total], [200, [], 0], 'category filter')
   const course = { title: 'T', categoryId: 'junk', instructorId: teacher.id }
@@ -996,4 +1002,136 @@ test('control characters are dropped from a search', async () => {
     for (const blank of ['\0', '\x01\x02', ' \x7f ']) equal(await find(blank), await find(''), `${route} ${JSON.stringify(blank)}: no search`)
     if (list !== 'courses') equal((await find(name.replace('Nul', 'N\0u\x01l'))).length, 1, `${route} inside`)
   }
+})
+
+/** A published course with one assessment, and a learner enrolled in it. */
+async function examCourse(questions: Row[], exam: Row = {}) {
+  const { id } = await newCourse(teacher.token)
+  const assessment = { id: crypto.randomUUID(), title: 'E', timeLimit: 10, passingScore: 50, retakeLimit: 2, ...exam,
+    questions: questions.map(q => ({ id: crypto.randomUUID(), question: 'Q', options: ['a', 'b'], answer: '0', ...q })) }
+  const body = { ...content(), assessments: [assessment], hasCertificate: true }
+  equal((await call('PUT', `/me/courses/${id}/content`, body, teacher)).status, 200, 'content')
+  const learner = await person('student')
+  await rows('insert into enrollments(user_id,course_id) values($1,$2)', [learner.id, id])
+  const path = `/me/assessments/${assessment.id}`
+  return {
+    id, learner, questions: assessment.questions.map(q => q.id), lesson: body.sections[0].lessons[0].id,
+    open: async () => (await call('GET', path, undefined, learner)).body.assessment,
+    listed: async () => (await call('GET', '/me/assessments', undefined, learner)).body.assessments[0],
+    start: () => call('POST', `${path}/start`, {}, learner),
+    submit: (answers: Row, attemptId?: string) => call('POST', `${path}/attempt`, { answers, attemptId }, learner),
+    /** Moves the running attempt back in time. */
+    wait: (seconds: number) => rows(`update assessment_attempts set started_at=started_at-$2*interval '1 second',
+      deadline=deadline-$2*interval '1 second' where status='open' and assessment_id=$1`, [assessment.id, seconds])
+  }
+}
+const mc = { type: 'mc' }, essay = { type: 'essay', answer: '', options: [] }
+
+test('an assessment is timed by the server, and leaving it does not restart the clock', async () => {
+  const exam = await examCourse([mc])
+  equal([(await exam.open()).attempt, (await exam.open()).questionCount], [null, 1], 'looking does not start it')
+  const [one, two] = await Promise.all([exam.start(), exam.start()])
+  const { attempt, attemptCount, questions } = one.body.assessment
+  equal([one.status, two.body.assessment.attempt.id, attempt.remainingSeconds, attemptCount, questions.length], [200, attempt.id, 600, 0, 1], 'two devices, one attempt')
+  await exam.wait(300)
+  const again = (await exam.start()).body.assessment.attempt
+  equal([again.id, again.remainingSeconds > 290 && again.remainingSeconds <= 300], [attempt.id, true], 'the clock kept running')
+  equal([(await exam.open()).attempt.id, (await exam.listed()).attempt.id, (await exam.listed()).attemptCount], [attempt.id, attempt.id, 0], 'shown as running')
+  await exam.wait(310) // 10 seconds late: within the allowance
+  equal((await exam.start()).body.assessment.attempt.remainingSeconds, 0, 'never negative')
+  const sent = await exam.submit({ [exam.questions[0]]: '0' }, attempt.id)
+  equal([sent.status, sent.body.result.score, sent.body.result.passed], [200, 100, true], 'slow network')
+  equal((await exam.submit({}, attempt.id)).body, sent.body, 'sent twice, stored once')
+  equal([(await exam.listed()).attemptCount, (await exam.listed()).attempt], [1, null], 'one attempt used')
+})
+
+test('an attempt that runs out is not scored and is used up', async () => {
+  const exam = await examCourse([mc])
+  const right = { [exam.questions[0]]: '0' }
+  const first = (await exam.start()).body.assessment.attempt.id
+  await exam.wait(640)
+  const { attemptCount, attempt, bestScore, passed } = await exam.listed()
+  equal([attemptCount, attempt, bestScore, passed], [1, null, 0, false], 'expired before anything says so')
+  const attempts = async () => (await call('GET', '/admin/assessment-attempts', undefined, admin)).body.attempts.filter((a: Row) => a.courseId === exam.id || a.id === first)
+  equal((await attempts()).map((a: Row) => a.status), ['expired'], 'admin list')
+  const late = await exam.submit(right, first)
+  equal([late.status, late.body.code], [409, 'attempt_expired'], 'too late')
+  equal((await rows('select status,score,passed,answers from assessment_attempts where id=$1', [first]))[0],
+    { status: 'expired', score: 0, passed: false, answers: right }, 'late answers are kept, unscored')
+  const second = (await exam.start()).body.assessment.attempt.id
+  equal(second !== first, true, 'a new attempt')
+  equal((await call('GET', '/admin/assessment-attempts', undefined, admin)).body.attempts.some((a: Row) => a.id === second), false, 'not in the admin list while open')
+  // The last attempt is running, so the first one must not give the answers away.
+  const wrong = await exam.submit({ [exam.questions[0]]: '1' }, second)
+  equal([wrong.body.result.passed, wrong.body.result.gradedAnswers[exam.questions[0]].correct], [false, '0'], 'answers after the last attempt')
+  const over = await exam.start()
+  equal([over.status, over.body.code, (await exam.submit(right)).body.code], [409, 'attempts_used', 'attempts_used'], 'no attempts left')
+  equal([(await exam.submit(right, crypto.randomUUID())).body.code, (await exam.submit(right, 'junk')).body.code],
+    ['attempt_not_started', 'attempt_not_started'], 'an attempt of nobody')
+})
+
+test('older clients submit without starting, until that is switched off', async () => {
+  const exam = await examCourse([mc], { retakeLimit: 3 })
+  const wrong = { [exam.questions[0]]: '1' }
+  const alone = await exam.submit(wrong)
+  equal([alone.status, alone.body.result.gradedAnswers[exam.questions[0]].correct], [200, null], 'stored as before')
+  const { id } = (await exam.start()).body.assessment.attempt
+  equal((await exam.submit(wrong)).body.result.attemptId, id, 'ends the running attempt')
+  Deno.env.set('ASSESSMENT_START_REQUIRED', 'true')
+  try {
+    const hidden = await exam.open()
+    equal([hidden.questions, hidden.questionCount, (await exam.submit(wrong)).body.code], [[], 1, 'attempt_not_started'], 'switched off')
+    const started = (await exam.start()).body.assessment
+    equal([started.questions.length, (await exam.open()).questions.length, (await exam.submit(wrong, started.attempt.id)).status], [1, 1, 200], 'started')
+  } finally { Deno.env.delete('ASSESSMENT_START_REQUIRED') }
+})
+
+test('essays are handed in, never scored, and do not hold back the certificate', async () => {
+  const only = await examCourse([essay], { timeLimit: 0 })
+  equal((await call('PATCH', `/me/enrollments/${only.id}`, { completedLessons: [only.lesson] }, only.learner)).body.enrollment.certificateIssued, false, 'not handed in')
+  const blank = (await only.submit({ [only.questions[0]]: '  ' }, (await only.start()).body.assessment.attempt.id)).body.result
+  equal([blank.passed, blank.awaitingReview, blank.certificateIssued], [false, false, false], 'nothing written')
+  const { attempt } = (await only.start()).body.assessment
+  equal([attempt.deadline, attempt.remainingSeconds], [null, null], 'untimed')
+  const sent = (await only.submit({ [only.questions[0]]: 'My essay' }, attempt.id)).body.result
+  equal([sent.awaitingReview, sent.passed, sent.total, sent.certificateIssued], [true, false, 0, true], 'handed in')
+  const { awaitingReview, passed } = await only.listed()
+  equal([awaitingReview, passed], [true, false], 'list')
+
+  const mixed = await examCourse([mc, essay])
+  const half = (await mixed.submit({ [mixed.questions[1]]: 'My essay' })).body.result
+  equal([half.score, half.total, half.passed, half.awaitingReview], [0, 1, false, false], 'an essay cannot pass it')
+  const full = (await mixed.submit({ [mixed.questions[0]]: '0' })).body.result
+  equal([full.score, full.total, full.passed], [100, 1, true], 'nor fail it')
+  equal((await (await examCourse([])).start()).status, 422, 'no questions')
+})
+
+test('attempts in progress and essays are left out of the pass rate', async () => {
+  const report = async () => (await call('GET', '/admin/reports', undefined, admin)).body.assessments
+  const before = await report()
+  await (await examCourse([mc])).start()
+  equal(await report(), { ...before, totalAssessments: before.totalAssessments + 1 }, 'in progress')
+  const only = await examCourse([essay])
+  await only.submit({ [only.questions[0]]: 'My essay' })
+  equal(await report(), { ...before, totalAssessments: before.totalAssessments + 2, attempts: before.attempts + 1 }, 'essay')
+})
+
+test('the catalogue loads page by page, with search, filters and order', async () => {
+  const mark = crypto.randomUUID().slice(0, 8)
+  for (let i = 0; i < 7; i++) {
+    await rows(`insert into courses(title,slug,instructor_id,category_id,status,price,discount_price,level,has_certificate,student_count,created_at)
+      values($1,gen_random_uuid(),$2,$3,'published',$4,$5,$6,$7,$8,'2026-01-01')`,
+      [`${mark} ${i}`, teacher.id, category.id, i * 10, i === 3 ? 0 : i === 4 ? 5 : null, i % 2 ? 'Beginner' : 'Advanced', i < 2, i])
+  }
+  const list = async (query: string) => (await call('GET', `/courses?search=${mark}&${query}`)).body
+  const titles = (r: Row) => r.courses.map((c: Row) => c.title.split(' ')[1]).join('')
+  const pages = [await list('limit=3'), await list('limit=3&offset=3'), await list('limit=3&offset=6')]
+  equal(pages.map(p => [p.courses.length, p.total, p.hasMore]), [[3, 7, true], [3, 7, true], [1, 7, false]], 'pages')
+  equal(new Set(pages.flatMap(p => p.courses.map((c: Row) => c.id))).size, 7, 'nothing twice, although all are equally new')
+  equal(await list('offset=7'), { courses: [], total: 7, hasMore: false }, 'at the end')
+  equal(await list('offset=50'), { courses: [], hasMore: false }, 'past the end')
+  equal([(await list('')).courses.length, (await list('offset=-2&limit=x')).courses.length], [7, 7], 'older clients')
+  equal([titles(await list('sort=popular&limit=2')), titles(await list('sort=price-desc&limit=2')), titles(await list('sort=price-asc&limit=3&price=paid'))], ['65', '65', '412'], 'order')
+  equal((await Promise.all(['price=free&sort=popular', 'price=discount', 'certificate=true&sort=popular', 'level=Beginner&sort=popular', 'level=junk'].map(list))).map(titles), ['30', '4', '10', '531', ''], 'filters')
+  equal([(await list('sort=constructor')).total, (await list('category=none')).total], [7, 0], 'unknown values')
 })
