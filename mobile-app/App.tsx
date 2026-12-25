@@ -43,7 +43,7 @@ function Academy() {
     if (!current) return action()
     Alert.alert(current.title, current.message, [
       { text: current.stay, style: 'cancel' },
-      { text: current.leave, style: 'destructive', onPress: () => { guard.current = null; action() } }
+      { text: current.leave, style: 'destructive', onPress: action }
     ])
   }, [])
   const move = useCallback((action: NavAction) => leave(() => dispatch(action)), [leave])

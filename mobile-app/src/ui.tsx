@@ -59,11 +59,13 @@ export type Guard = { title: string; message: string; leave: string; stay: strin
 export const LeaveGuard = createContext<{ current: Guard | null }>({ current: null })
 export function useLeaveGuard(guard: Guard | false) {
   const holder = useContext(LeaveGuard)
+  // A screen kept underneath another one asks again once it is back on top.
+  const active = useContext(Active)
   useEffect(() => {
-    if (!guard) return
+    if (!guard || !active) return
     holder.current = guard
     return () => { holder.current = null }
-  }, [holder, !!guard])
+  }, [holder, active, !!guard])
 }
 
 /** Opens a link in the phone's own browser, mail or dialler app. */
