@@ -3,7 +3,9 @@ export const tools = ['Updates', 'Assignments', 'Assessments', 'Calendar', 'Cert
 export type Page = typeof tabs[number] | typeof tools[number] | 'Sign in' | 'Teaching'
 export type Route =
   | { name: Page }
-  | { name: 'Course' | 'Contents' | 'Quiz' | 'Chat'; id: string }
+  | { name: 'Course' | 'Contents' | 'Chat'; id: string }
+  /** `attempt` is the one that was running when the list was drawn. It may be over by now. */
+  | { name: 'Quiz'; id: string; attempt?: string }
   | { name: 'Lesson'; id: string; lesson: string }
   | { name: 'Checkout'; ids: string[] }
 export type Go = (to: Page | Route) => void
