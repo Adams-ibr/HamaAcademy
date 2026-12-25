@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, Award, Bell, Check } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { Button, Tabs } from '../components/ui'
-import { cn, timeAgo } from '../lib/utils'
+import { Button, LoadError, Loading, Tabs } from '../components/ui'
+import { timeAgo } from '../lib/localFormat'
+import { cn } from '../lib/utils'
 
 export default function NotificationsPage() {
-  const { currentUser, notifications, markNotificationsRead } = useApp()
+  const { currentUser, notifications, studentData, reloadStudentData, markNotificationsRead } = useApp()
   const { t } = useTranslation()
   const [tab, setTab] = useState('all')
   const mine = notifications.filter((n) => n.userId === currentUser!.id)
@@ -24,7 +25,7 @@ export default function NotificationsPage() {
         <Button variant="outline" onClick={markNotificationsRead}><Check className="h-4 w-4" /> {t('notif.markAllRead')}</Button>
       </div>
       <Tabs tabs={[{ id: 'all', label: t('notif.all') }, { id: 'unread', label: t('notif.unreadTab', { count: unreadCount }) }]} active={tab} onChange={setTab} />
-      {list.length === 0 ? (
+      {mine.length === 0 && studentData.notifications === 'loading' ? <Loading /> : mine.length === 0 && studentData.notifications === 'error' ? <LoadError onRetry={reloadStudentData} /> : list.length === 0 ? (
         <div className="card p-12 text-center">
           <p className="font-display text-lg font-semibold text-ink">{t('notif.emptyTitle')}</p>
           <p className="mt-1 text-sm text-muted">{t('notif.emptyBody')}</p>

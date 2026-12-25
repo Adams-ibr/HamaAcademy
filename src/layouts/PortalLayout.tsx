@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, BookOpen, ChevronDown, LogOut, MessageSquare, Settings, ShoppingBag, Users, X, Home, Search, PanelLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../lib/store'
-import { Avatar } from '../components/ui'
+import { Avatar, LoadError } from '../components/ui'
 import { cn } from '../lib/utils'
 import { EASE } from '../lib/motion'
 
@@ -19,7 +19,7 @@ function SidebarContent({ nav, role }: { nav: NavItem[]; role: string }) {
       </Link>
       <div>
         <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">{t(`nav.${role}Dashboard`)}</p>
-        <nav className="flex flex-col gap-0.5" aria-label="Portal navigation">
+        <nav className="flex flex-col gap-0.5" aria-label={t(`nav.${role}Dashboard`)}>
           {nav.map((item) => (
             <NavLink
               key={item.to}
@@ -56,7 +56,7 @@ const MOBILE_NAV: NavItem[] = [
 ]
 
 export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
-  const { currentUser, logout, notifications, unreadMsg, cart } = useApp()
+  const { currentUser, signOut, notifications, studentData, reloadStudentData, unreadMsg, cart } = useApp()
   const { t } = useTranslation()
   const [mobileNav, setMobileNav] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -82,10 +82,10 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
             <span className="font-medium text-ink">{t(`nav.${role}Dashboard`)}</span>
           </div>
           <div className="flex items-center gap-1">
-            <Link to="/messages" aria-label={`Unread messages (${unreadMsg})`} className="flex items-center gap-1 p-2 text-muted">
+            <Link to="/messages" aria-label={t('nav.unreadMessages', { count: unreadMsg })} className="flex items-center gap-1 p-2 text-muted">
               <MessageSquare className="h-5 w-5" />{!!unreadMsg && <span className="text-xs font-bold text-brand-700">{unreadMsg}</span>}
             </Link>
-            <Link to="/checkout" aria-label={`Cart (${cart.length})`} className="flex items-center gap-1 p-2 text-muted">
+            <Link to="/checkout" aria-label={t('nav.cartCount', { count: cart.length })} className="flex items-center gap-1 p-2 text-muted">
               <ShoppingBag className="h-5 w-5" />{cart.length}
             </Link>
             <Link to="/search" className="rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('common.search')}>
@@ -113,6 +113,7 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
                         <Link to="/notifications" onClick={() => setNotifOpen(false)} className="text-xs font-medium text-brand-700 hover:underline">{t('common.seeAll')}</Link>
                       </div>
                       <div className="max-h-80 overflow-y-auto">
+                        {studentData.notifications === 'error' && <LoadError className="border-0 p-6" onRetry={reloadStudentData} />}
                         {notifications.slice(0, 5).map((n) => (
                           <Link key={n.id} to={n.link ?? '/notifications'} onClick={() => setNotifOpen(false)} className="flex gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-line/30">
                             <div className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-line' : 'bg-brand-500')} />
@@ -151,7 +152,7 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
                       </div>
                       <Link to="/profile" onClick={() => setProfileOpen(false)} className="mt-1 block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.profile')}</Link>
                       <Link to="/settings" onClick={() => setProfileOpen(false)} className="block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.settings')}</Link>
-                      <button onClick={() => { logout(); navTo('/') }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-danger/5">
+                      <button onClick={() => { signOut(); navTo('/') }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-danger/5">
                         <LogOut className="h-4 w-4" />{t('nav.signOut')}
                       </button>
                     </div>
@@ -194,7 +195,7 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
         )}
       </AnimatePresence>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-line bg-surface py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] lg:hidden" aria-label="Mobile">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-line bg-surface py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] lg:hidden" aria-label={t('footer.quickLinks')}>
         {MOBILE_NAV.map((item) => (
           <NavLink key={item.label} to={item.to} end={item.end} className={({ isActive }) => cn('flex flex-col items-center gap-0.5 rounded px-3 py-1 text-[10px] font-medium', isActive ? 'text-brand-700' : 'text-muted')}>
             {item.icon}{t(item.label)}

@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { EARLIER, LATER } from './database.mjs'
 
+// 202612250006 adds the rule under test; everything from there on is applied second.
+const split = LATER.findIndex(file => file.includes('/202612250006'))
+
 const name = `hama-author-publish-${process.pid}`
 const docker = (args, input) => execFileSync('docker', args, { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] })
 const psql = ['psql', '-h', '127.0.0.1', '-U', 'postgres', '-qAtX', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose']
@@ -69,7 +72,7 @@ try {
     create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
     insert into storage.buckets(id, public) values ('course-media', true);`)
   const apply = files => { for (const file of files) sql(readFileSync(file, 'utf8')) }
-  apply([...EARLIER, ...LATER.slice(0, -1)])
+  apply([...EARLIER, ...LATER.slice(0, split)])
   sql(`insert into profiles(id,name,email,role) values('${author}','A','a@x.co','instructor'),('${admin}','B','b@x.co','admin');
     insert into categories(id,name,slug) values('${category}','C','c');
     insert into courses(id,title,slug,instructor_id,category_id) values('${course}','Old','c','${author}','${category}');`)
@@ -78,7 +81,7 @@ try {
   assert.equal(status(), 'pending', 'without 202612250006 the publish is lost, so this race is real')
   console.log('ok - reproduced before 202612250006')
 
-  apply(LATER.slice(-1))
+  apply(LATER.slice(split))
   apply([...EARLIER, ...LATER].filter(file => file.includes('/20261225'))) // again, on real Postgres
   assert.equal((await publishFirst()).code, 0)
   assert.equal(sql(`select status,title from courses where id='${course}'`), 'published|New', 'published, and the edit is kept')

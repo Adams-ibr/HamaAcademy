@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import {
   Award, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePlay,
@@ -9,7 +9,8 @@ import { useApp } from '../lib/store'
 import { parseVideoUrl, safeHttpsUrl, sanitizeLessonHtml } from '../lib/media'
 import { useCourseContent } from '../lib/useCourseContent'
 import { Button, LoadError, Loading, ProgressBar, Rating, Tabs } from '../components/ui'
-import { cn, formatDuration, withNext } from '../lib/utils'
+import { formatDuration } from '../lib/localFormat'
+import { cn, withNext } from '../lib/utils'
 import type { Lesson } from '../lib/types'
 
 function LessonIcon({ type }: { type: Lesson['type'] }) {
@@ -83,7 +84,7 @@ function VideoPlayer({ url, title, onEnded }: { url?: string; title: string; onE
         <button
           onClick={cycleSpeed}
           className="rounded px-2 py-1 hover:bg-white/10"
-          title="Playback speed"
+          title={t('player.playbackSpeed')} aria-label={t('player.playbackSpeed')}
         >
           {speed}x
         </button>
@@ -247,7 +248,7 @@ export default function LearningPlayer() {
             <Link to="/my-learning" className="rounded p-1.5 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('player.backToMyLearningAria')}><ChevronLeft className="h-5 w-5" /></Link>
             <div className="hidden sm:block">
               <Link to={`/courses/${course.slug}`} className="text-sm font-semibold text-ink hover:text-brand-700">{course.title}</Link>
-              <p className="text-xs text-muted">{course.instructorName && <>{course.instructorName} · </>}<Rating value={course.rating} size="xs" /></p>
+              <div className="text-xs text-muted">{course.instructorName && <>{course.instructorName} · </>}<Rating value={course.rating} size="xs" /></div>
             </div>
           </div>
           <div className="flex items-center gap-2">

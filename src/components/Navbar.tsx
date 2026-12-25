@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown, LogOut, Menu, Search, X } from 'lucide-react'
@@ -18,7 +18,7 @@ function Logo() {
 }
 
 export function Navbar() {
-  const { currentUser, logout, cart } = useApp()
+  const { currentUser, signOut, cart } = useApp()
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
@@ -27,7 +27,7 @@ export function Navbar() {
   const portal = currentUser?.role === 'admin' ? '/admin' : currentUser?.role === 'instructor' ? '/instructor' : '/dashboard'
 
   const publicLinks = [
-    ...(currentUser && cart.length ? [{ to: '/checkout', label: `Cart (${cart.length})` }] : []),
+    ...(currentUser && cart.length ? [{ to: '/checkout', label: t('nav.cartCount', { count: cart.length }) }] : []),
     { to: '/courses', label: t('nav.courses') },
     { to: '/instructors', label: t('nav.instructors') },
     { to: '/pricing', label: t('nav.pricing') },
@@ -77,7 +77,7 @@ export function Navbar() {
                       <Link to={portal} onClick={() => setProfileOpen(false)} className="block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{portalLabel}</Link>
                       <Link to="/profile" onClick={() => setProfileOpen(false)} className="block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.profile')}</Link>
                       <Link to="/settings" onClick={() => setProfileOpen(false)} className="block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.settings')}</Link>
-                      <button onClick={() => { logout(); setProfileOpen(false); nav('/') }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-danger/5">
+                      <button onClick={() => { signOut(); setProfileOpen(false); nav('/') }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-danger/5">
                         <LogOut className="h-4 w-4" /> {t('nav.signOut')}
                       </button>
                     </div>
@@ -116,7 +116,7 @@ export function Navbar() {
               {currentUser ? (
                 <>
                   <Link to={portal} onClick={() => setOpen(false)} className="rounded px-3 py-2.5 text-sm font-medium text-brand-700">{t('nav.dashboard')}</Link>
-                  <button onClick={() => { logout(); setOpen(false); nav('/') }} className="rounded px-3 py-2.5 text-left text-sm text-danger">{t('nav.signOut')}</button>
+                  <button onClick={() => { signOut(); setOpen(false); nav('/') }} className="rounded px-3 py-2.5 text-left text-sm text-danger">{t('nav.signOut')}</button>
                 </>
               ) : (
                 <div className="flex gap-2 px-3 pb-2">

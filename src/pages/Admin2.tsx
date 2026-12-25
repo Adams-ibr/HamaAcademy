@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Award, Banknote, BookOpen, Download, FileText, Megaphone, RefreshCcw, ShieldCheck, TrendingUp, Users } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../lib/store'
 import { adminApi, courseApi, getStoredToken } from '../lib/api/auth'
+import { apiFetch } from '../lib/api/client'
 import type { PlatformSettings } from '../lib/api/auth'
 import type { AuthUser } from '../lib/types'
-import { Badge, Button, Input, StatCard, Tabs } from '../components/ui'
-import { formatAmount, timeAgo } from '../lib/utils'
+import { Badge, Button, Input, LoadError, StatCard, Tabs } from '../components/ui'
+import { timeAgo } from '../lib/localFormat'
+import { formatAmount } from '../lib/utils'
 
 export function AdminCertificates() {
   const { certificates } = useApp()
@@ -22,27 +24,26 @@ export function AdminCertificates() {
     verificationCode: string
   }[] | null>(null)
 
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
     const token = getStoredToken()
     if (!token) return
     let cancelled = false
+    setFailed(false)
     adminApi.listCertificates(token)
       .then((res) => { if (!cancelled) setRows(res.certificates) })
-      .catch(() => { /* fall back to local */ })
+      .catch(() => { if (!cancelled) setFailed(true) })
     return () => { cancelled = true }
-  }, [])
+  }, [attempt])
 
-  const list = rows ?? certificates.map((c) => ({
-    id: c.id,
-    studentName: '',
-    courseTitle: c.course?.title ?? '',
-    issuedAt: c.issuedAt,
-    verificationCode: c.verificationCode
-  }))
+  const list = rows ?? []
 
   return (
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-ink">{t('admin2.certificates')}</h1>
+      {failed && <LoadError onRetry={() => setAttempt((n) => n + 1)} />}
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -67,8 +68,8 @@ export function AdminCertificates() {
                   </td>
                 </tr>
               ))}
-              {list.length === 0 && (
-                <tr><td colSpan={5} className="px-5 py-10 text-center text-sm text-muted">{t('admin2.empty')}</td></tr>
+              {!failed && list.length === 0 && (
+                <tr><td colSpan={5} className="px-5 py-10 text-center text-sm text-muted">{t(rows ? 'admin2.empty' : 'common.loading')}</td></tr>
               )}
             </tbody>
           </table>
@@ -90,15 +91,23 @@ export function AdminOrders() {
     createdAt: string
     needsRefund?: boolean
     duplicateCourseIds?: string[]
+    refundStatus?: string
+    needsAttention?: boolean
+    refundOverdue?: boolean
+    refundAccessRestored?: boolean
+    refundAlert?: string
+    refundedAmount?: number
     items: { courseId: string; title: string; price: number }[]
   }[] | null>(null)
+  const [failed, setFailed] = useState(false)
 
   const load = () => {
     const token = getStoredToken()
     if (!token) return
+    setFailed(false)
     adminApi.listOrders(token)
       .then((res) => setRows(res.orders))
-      .catch(() => setRows([]))
+      .catch(() => setFailed(true))
   }
 
   useEffect(() => { load() }, [])
@@ -116,12 +125,26 @@ export function AdminOrders() {
     }
   }
 
+  const resolve = async (id: string, outcome: 'processed' | 'failed' | 'dismissed', label: string) => {
+    const note = window.prompt(t('admin2.resolvePrompt', { action: label }))?.trim()
+    const token = getStoredToken()
+    if (!note || !token) return
+    try {
+      await apiFetch(`/api/auth/admin/orders/${id}/refund/resolve`, { method: 'POST', token, body: { outcome, note } })
+      toast(t('admin2.resolveSaved'), id, 'info')
+      load()
+    } catch (err) {
+      toast(t('admin2.resolveFailed'), err instanceof Error ? err.message : '', 'error')
+    }
+  }
+
   const statusColor = (s: string) => s === 'completed' ? 'success' : s === 'pending' ? 'warning' : s === 'refunded' ? 'brand' : 'danger'
   const statusLabel = (s: string) => s === 'completed' ? t('orders.completed') : s === 'pending' ? t('orders.pending') : s === 'refunded' ? t('orders.refunded') : t('orders.failed')
 
   return (
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-ink">{t('admin2.orders')}</h1>
+      {failed && <LoadError onRetry={load} />}
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -152,6 +175,10 @@ export function AdminOrders() {
                         <p className="mt-1 text-xs text-muted">{(o.items ?? []).filter((it) => o.duplicateCourseIds?.includes(it.courseId)).map((it) => it.title).join(', ')}</p>
                       </div>
                     )}
+                    {o.refundStatus === 'pending' && <div className="mt-1.5"><Badge color={o.refundOverdue ? 'danger' : 'warning'}>{t(o.refundOverdue ? 'admin2.refundOverdue' : 'admin2.refundPending')}</Badge></div>}
+                    {o.refundStatus === 'failed' && <div className="mt-1.5"><Badge color="danger">{t(o.refundAccessRestored ? 'admin2.refundFailedRestored' : 'admin2.refundFailed')}</Badge></div>}
+                    {!!o.refundedAmount && o.status === 'completed' && <p className="mt-1 text-xs text-muted">{t('admin2.partlyRefunded', { amount: formatAmount(o.refundedAmount) })}</p>}
+                    {o.needsAttention && !o.refundOverdue && (o.refundStatus !== 'failed' || o.refundAlert) && <div className="mt-1.5"><Badge color="danger">{t('admin2.checkPaystack')}</Badge></div>}
                   </td>
                   <td className="px-5 py-3 text-right">
                     {o.status === 'completed' ? (
@@ -159,11 +186,19 @@ export function AdminOrders() {
                     ) : (
                       <span className="text-xs text-muted">—</span>
                     )}
+                    {o.needsAttention && (['pending', 'needs_attention'].includes(o.refundStatus ?? '') || o.refundAlert ? (
+                      <>
+                        <button onClick={() => resolve(o.id, 'processed', t('admin2.markRefunded'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefunded')}</button>
+                        <button onClick={() => resolve(o.id, 'failed', t('admin2.markRefundFailed'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.markRefundFailed')}</button>
+                      </>
+                    ) : (
+                      <button onClick={() => resolve(o.id, 'dismissed', t('admin2.dismissFlag'))} className="mt-1 block w-full text-right text-xs font-medium text-ink hover:underline">{t('admin2.dismissFlag')}</button>
+                    ))}
                   </td>
                 </tr>
               ))}
-              {(rows ?? []).length === 0 && (
-                <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-muted">{t('admin2.empty')}</td></tr>
+              {!failed && (rows ?? []).length === 0 && (
+                <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-muted">{t(rows ? 'admin2.empty' : 'common.loading')}</td></tr>
               )}
             </tbody>
           </table>
@@ -184,16 +219,23 @@ export function AdminPayments() {
     completedCount: number
     refundedCount: number
     needsRefundCount?: number
+    refundPendingCount?: number
+    refundFailedCount?: number
+    refundOverdueCount?: number
+    instructorShare?: number
     monthly: { m: string; revenue: number }[]
     byMethod: Record<string, { count: number; revenue: number }>
     recent: { id: string; total: number; status: string; paymentMethod: string; createdAt: string }[]
   } | null>(null)
 
-  useEffect(() => {
+  const [failed, setFailed] = useState(false)
+  const load = () => {
     const token = getStoredToken()
     if (!token) return
-    adminApi.getPayments(token).then(setData).catch(() => {})
-  }, [])
+    setFailed(false)
+    adminApi.getPayments(token).then(setData).catch(() => setFailed(true))
+  }
+  useEffect(load, [])
 
   const statusColor = (s: string) => s === 'completed' ? 'success' : s === 'pending' ? 'warning' : s === 'refunded' ? 'brand' : 'danger'
   const statusLabel = (s: string) => s === 'completed' ? t('orders.completed') : s === 'pending' ? t('orders.pending') : s === 'refunded' ? t('orders.refunded') : t('orders.failed')
@@ -203,6 +245,13 @@ export function AdminPayments() {
   ]
   const methods = Object.entries(data?.byMethod ?? {})
   const hasOrders = data != null
+
+  if (failed) return (
+    <div className="space-y-6">
+      <h1 className="font-display text-2xl font-bold text-ink">{t('admin2.payments')}</h1>
+      <LoadError onRetry={load} />
+    </div>
+  )
 
   return (
     <div className="space-y-6">
@@ -218,10 +267,25 @@ export function AdminPayments() {
           {t('admin2.refundsNeeded', { total: data.needsRefundCount })}
         </Link>
       )}
+      {!!data?.refundFailedCount && (
+        <Link to="/admin/orders" className="block rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm font-medium text-danger hover:underline">
+          {t('admin2.refundsFailedCount', { total: data.refundFailedCount })}
+        </Link>
+      )}
+      {!!data?.refundOverdueCount && (
+        <Link to="/admin/orders" className="block rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm font-medium text-danger hover:underline">
+          {t('admin2.refundsOverdueCount', { total: data.refundOverdueCount })}
+        </Link>
+      )}
+      {!!data?.refundPendingCount && (
+        <Link to="/admin/orders" className="block rounded-card border border-line bg-paper px-4 py-3 text-sm font-medium text-ink hover:underline">
+          {t('admin2.refundsPendingCount', { total: data.refundPendingCount })}
+        </Link>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t('admin2.grossRevenue')} value={formatAmount(data?.grossRevenue ?? 0)} sub={data?.netRevenue != null ? `${t('admin2.net')} · ${formatAmount(data.netRevenue)}` : undefined} icon={<Banknote className="h-5 w-5" />} />
         <StatCard label={t('admin2.netRevenue')} value={formatAmount(data?.netRevenue ?? 0)} sub={`${t('admin2.afterRefunds')} · ${t('admin2.completedOrders', { count: data?.completedCount ?? 0 })}`} icon={<TrendingUp className="h-5 w-5" />} />
-        <StatCard label={t('admin2.instructorPayouts')} value={formatAmount(data?.instructorPayouts ?? 0)} sub={t('admin2.revenueShare')} icon={<Users className="h-5 w-5" />} />
+        <StatCard label={t('admin2.instructorPayouts')} value={formatAmount(data?.instructorPayouts ?? 0)} sub={t('admin2.revenueShare', { share: data?.instructorShare ?? 70 })} icon={<Users className="h-5 w-5" />} />
         <StatCard label={t('admin2.refunds')} value={formatAmount(data?.refunds ?? 0)} sub={t('admin2.refundedOrders', { count: data?.refundedCount ?? 0 })} icon={<RefreshCcw className="h-5 w-5" />} />
       </div>
       <div className="grid gap-4 lg:grid-cols-5">
@@ -308,13 +372,15 @@ export function AdminAnnouncements() {
     body: string
     createdAt: string
   }[] | null>(null)
+  const [failed, setFailed] = useState(false)
 
   const load = () => {
     const token = getStoredToken()
     if (!token) return
+    setFailed(false)
     adminApi.listAnnouncements(token)
       .then((res) => setRows(res.announcements))
-      .catch(() => {})
+      .catch(() => setFailed(true))
   }
 
   useEffect(() => { load() }, [])
@@ -376,8 +442,9 @@ export function AdminAnnouncements() {
             <button onClick={() => remove(a.id)} className="text-xs font-medium text-danger hover:underline">{t('admin2.delete')}</button>
           </div>
         ))}
-        {(rows ?? []).length === 0 && (
-          <div className="card p-12 text-center text-sm text-muted">{t('admin2.announcementsEmpty')}</div>
+        {failed && <LoadError onRetry={load} />}
+        {!failed && (rows ?? []).length === 0 && (
+          <div className="card p-12 text-center text-sm text-muted">{t(rows ? 'admin2.announcementsEmpty' : 'common.loading')}</div>
         )}
       </div>
     </div>

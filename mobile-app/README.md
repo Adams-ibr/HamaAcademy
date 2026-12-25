@@ -28,10 +28,12 @@ NODE_ENV=production npm run build:apk
 Run `npm run android` for a development build with a connected device.
 The standalone APK is `android/app/build/outputs/apk/release/app-release.apk`.
 Without a signing configuration it uses the development certificate; this is
-for testing only. Use the **Build Android APK** workflow with `signed` enabled
-for a production build. Supply `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`,
+for testing only. For a production build, push a `mobile-v*` tag or run the
+**Build Android APK** workflow with `signed` enabled. It produces a signed AAB for
+Google Play and a signed APK. Supply `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`,
 `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` as repository secrets. Use the
 original signing key and increment `android.versionCode` when shipping updates.
+The steps are in [docs/DEPLOY.md](../docs/DEPLOY.md#8-release-the-android-app).
 
 ## Try it without production data
 

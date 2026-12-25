@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import {
   Award, BookOpen, CheckCircle2, ChevronDown, Clock, FileText, Globe, Heart,
@@ -10,7 +10,8 @@ import { Course } from '../lib/types'
 import { useApp } from '../lib/store'
 import { CourseCard } from '../components/cards'
 import { Accordion, Avatar, Badge, Button, LoadError, Rating } from '../components/ui'
-import { discountPercent, formatDuration, formatPrice, timeAgo, withNext } from '../lib/utils'
+import { formatDuration, formatPrice, timeAgo } from '../lib/localFormat'
+import { discountPercent, withNext } from '../lib/utils'
 import { cn } from '../lib/utils'
 import { publicApi } from '../lib/api/auth'
 import { ApiError } from '../lib/api/client'

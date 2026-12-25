@@ -63,11 +63,11 @@ export function FormError({ children }: { children?: ReactNode }) {
 }
 
 /** Shown when data could not be loaded, so a failed request is never mistaken for an empty list. */
-export function LoadError({ message, onRetry, className }: { message?: string; onRetry: () => void; className?: string }) {
+export function LoadError({ message, onRetry, className, compact }: { message?: string; onRetry: () => void; className?: string; compact?: boolean }) {
   const { t } = useTranslation()
   return (
-    <div role="alert" className={cn('card flex flex-col items-center gap-3 p-10 text-center', className)}>
-      <AlertCircle className="h-8 w-8 text-danger" />
+    <div role="alert" className={cn('card flex flex-col items-center text-center', compact ? 'gap-2 p-4' : 'gap-3 p-10', className)}>
+      <AlertCircle className={cn('text-danger', compact ? 'h-5 w-5' : 'h-8 w-8')} />
       <p className="text-sm text-ink">{message ?? t('common.loadFailed')}</p>
       <Button variant="outline" onClick={onRetry}>{t('common.retry')}</Button>
     </div>

@@ -39,6 +39,9 @@ interface AppState {
   retrySession: () => void
   studentData: StudentDataStatus
   reloadStudentData: () => Promise<void>
+  /** Cart and wishlist, which load together. */
+  listsStatus: LoadStatus
+  reloadLists: () => Promise<boolean>
   currentUser: AuthUser | null
   savedCourses: SavedCourse[]
   enrollments: Enrollment[]
@@ -54,6 +57,10 @@ interface AppState {
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; user?: AuthUser }>
   register: (name: string, email: string, password: string) => Promise<{ ok: boolean; error?: string; user?: AuthUser; pendingConfirmation?: boolean }>
   logout: () => Promise<void>
+  /** The visitor chose to leave: the auth guard sends them home instead of to a login that returns here. */
+  signOut: () => void
+  signedOut: boolean
+  clearSignedOut: () => void
   forgotPassword: (email: string) => Promise<{ ok: boolean; error?: string }>
   resetPassword: (token: string, password: string) => Promise<{ ok: boolean; error?: string }>
   verifyEmail: (token: string) => Promise<{ ok: boolean; error?: string }>
@@ -85,7 +92,6 @@ function normalizeUser(user: AuthUser): AuthUser {
   return {
     ...user,
     avatar: user.avatar ?? '',
-    title: user.title ?? (user.role === 'instructor' ? 'Instructor' : 'Learner'),
     bio: user.bio ?? '',
     skills: user.skills ?? [],
     isActive: user.isActive ?? true,
@@ -126,6 +132,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [savedCourses, setSavedCourses] = useState<SavedCourse[]>([])
   const wishlist = savedCourses.map(c => c.id)
   const [unreadMsg, setUnreadMsg] = useState(0)
+  const [listsStatus, setListsStatus] = useState<LoadStatus>('loading')
   const listQueue = useRef(Promise.resolve())
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading')
@@ -283,6 +290,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [clearSession])
 
+  const [signedOut, setSignedOut] = useState(false)
+  const clearSignedOut = useCallback(() => setSignedOut(false), [])
+  const signOut = useCallback(() => {
+    setSignedOut(true)
+    void logout()
+  }, [logout])
+
   const forgotPassword = useCallback(async (email: string) => {
     try {
       await authApi.forgotPassword(email)
@@ -319,7 +333,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const { certificates } = await studentApi.listCertificates(token)
       if (getStoredToken() === token) setCertificates(certificates)
     } catch (error) {
-      toast('Could not refresh certificates', errorMessage(error), 'error')
+      toast(i18n.t('mycert.refreshFailed'), errorMessage(error), 'error')
     }
   }, [toast])
 
@@ -333,7 +347,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCart(ids => ids.filter(id => id !== courseId))
       return true
     } catch (error) {
-      toast('Enrollment failed', errorMessage(error), 'error')
+      toast(i18n.t('course.enrollFailed'), errorMessage(error), 'error')
       return false
     }
   }, [currentUser, toast])
@@ -348,7 +362,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (enrollment.certificateIssued) await refreshCertificates()
       return true
     } catch (error) {
-      toast('Progress was not saved', errorMessage(error), 'error')
+      toast(i18n.t('player.progressFailed'), errorMessage(error), 'error')
       return false
     }
   }, [currentUser, refreshCertificates, toast])
@@ -373,9 +387,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const syncLists = useCallback((body?: { list: 'wishlist' | 'cart'; courseId: string; add: boolean }) => {
     const token = getStoredToken()
     if (!token) {
-      toast('Sign in to save courses', undefined, 'info')
+      toast(i18n.t('nav.signInToSave'), undefined, 'info')
       return Promise.resolve(false)
     }
+    if (!body) setListsStatus('loading')
     const job = listQueue.current.then(async () => {
       if (getStoredToken() !== token) return false
       try {
@@ -384,9 +399,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setSavedCourses(lists.wishlist)
         setCart(lists.cart.map(c => c.id))
         setCartCourses(Object.fromEntries(lists.cart.map(c => [c.id, c])))
+        setListsStatus('ready')
         return true
       } catch (error) {
-        toast('Could not sync saved courses', errorMessage(error), 'error')
+        if (!body && getStoredToken() === token) setListsStatus('error')
+        toast(i18n.t('nav.listsFailed'), errorMessage(error), 'error')
         return false
       }
     })
@@ -408,6 +425,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true }
   }, [currentUser?.id, syncLists])
 
+  const reloadLists = useCallback(() => syncLists(), [syncLists])
   const toggleWishlist = (courseId: string) => syncLists({ list: 'wishlist', courseId, add: !wishlist.includes(courseId) })
   const addToCart = (courseId: string) => syncLists({ list: 'cart', courseId, add: true })
   const removeFromCart = (courseId: string) => syncLists({ list: 'cart', courseId, add: false })
@@ -458,7 +476,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback(async (patch: Partial<AuthUser>) => {
     const token = getStoredToken()
-    if (!currentUser || !token) return { ok: false, error: 'You must be logged in.' }
+    if (!currentUser || !token) return { ok: false, error: i18n.t('common.loginRequired') }
     try {
       const { user } = await authApi.updateProfile(token, patch)
       setCurrentUser(normalizeUser(user))
@@ -470,7 +488,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
     const token = getStoredToken()
-    if (!currentUser || !token) return { ok: false, error: 'You must be logged in.' }
+    if (!currentUser || !token) return { ok: false, error: i18n.t('common.loginRequired') }
     try {
       await authApi.changePassword(token, { currentPassword, newPassword })
       await logout()
@@ -482,9 +500,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const deleteAccount = useCallback(async () => {
     const token = getStoredToken()
-    if (!currentUser || !token) return { ok: false, error: 'You must be logged in.' }
+    if (!currentUser || !token) return { ok: false, error: i18n.t('common.loginRequired') }
     try {
       await authApi.deleteAccount(token)
+      setSignedOut(true)
       clearStoredToken()
       setCurrentUser(null)
       setAuthStatus('unauthenticated')
@@ -496,7 +515,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updatePreferences = useCallback(async (patch: Partial<UserPreferences>) => {
     const token = getStoredToken()
-    if (!currentUser || !token) return { ok: false, error: 'You must be logged in.' }
+    if (!currentUser || !token) return { ok: false, error: i18n.t('common.loginRequired') }
     try {
       await authApi.updatePreferences(token, patch)
       return { ok: true }
@@ -507,7 +526,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const changeEmail = useCallback(async (newEmail: string, password: string) => {
     const token = getStoredToken()
-    if (!currentUser || !token) return { ok: false, error: 'You must be logged in.' }
+    if (!currentUser || !token) return { ok: false, error: i18n.t('common.loginRequired') }
     try {
       const res = await authApi.changeEmail(token, { newEmail, password })
       // With pendingEmail set, the old address stays in use until the new one is confirmed.
@@ -520,7 +539,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const uploadAvatar = useCallback(async (dataUrl: string) => {
     const token = getStoredToken()
-    if (!currentUser || !token) return { ok: false, error: 'You must be logged in.' }
+    if (!currentUser || !token) return { ok: false, error: i18n.t('common.loginRequired') }
     try {
       const res = await authApi.uploadAvatar(token, dataUrl)
       setCurrentUser((u) => (u ? { ...u, avatar: res.avatar } : u))
@@ -532,7 +551,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const revokeSessions = useCallback(async () => {
     const token = getStoredToken()
-    if (!currentUser || !token) return { ok: false, error: 'You must be logged in.' }
+    if (!currentUser || !token) return { ok: false, error: i18n.t('common.loginRequired') }
     try {
       await authApi.revokeSessions(token)
       return { ok: true }
@@ -547,9 +566,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value: AppState = {
-    authStatus, retrySession, studentData, reloadStudentData, currentUser, savedCourses, enrollments, wishlist, cart, cartCourses, notifications,
+    authStatus, retrySession, studentData, reloadStudentData, listsStatus, reloadLists, currentUser, savedCourses, enrollments, wishlist, cart, cartCourses, notifications,
     unreadMsg, setUnreadMsg, orders, certificates, toasts,
-    login, register, logout, forgotPassword, resetPassword, verifyEmail, enroll, completeLesson,
+    login, register, logout, signOut, signedOut, clearSignedOut, forgotPassword, resetPassword, verifyEmail, enroll, completeLesson,
     setCurrentLesson, toggleWishlist, addToCart, removeFromCart, checkout, verifyCheckout, markNotificationsRead,
     toast, dismissToast, updateProfile, changePassword, deleteAccount,
     updatePreferences, changeEmail, uploadAvatar, revokeSessions,

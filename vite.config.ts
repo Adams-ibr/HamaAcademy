@@ -6,7 +6,7 @@ export default defineConfig({
   build: {
     manifest: true,
     rollupOptions: {
-      output: { manualChunks: { react: ['react', 'react-dom', 'react-router-dom'] } }
+      output: { manualChunks: { react: ['react', 'react-dom', 'react-router'] } }
     }
   },
   server: { port: 5173 }

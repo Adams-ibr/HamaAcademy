@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import {
   AlertCircle, Award, BookOpen, CheckCircle2, ChevronLeft, ChevronRight,
@@ -7,6 +7,8 @@ import {
 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { getStoredToken, studentApi } from '../lib/api/auth'
+import { ApiError } from '../lib/api/client'
+import { errorMessage } from '../lib/errorMessage'
 import type { StudentAssessment, StudentAssessmentFull, AssessmentResult } from '../lib/api/auth'
 import { Badge, Button, EmptyState, FormError, LoadError, ProgressBar } from '../components/ui'
 import { cn } from '../lib/utils'
@@ -30,7 +32,7 @@ export function Assessments() {
     setError(null)
     studentApi.listAssessments(token)
       .then((res) => setAssessments(res.assessments))
-      .catch((err) => setError(err?.message ?? 'Failed to load assessments.'))
+      .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false))
   }, [attempt])
 
@@ -133,12 +135,12 @@ export function Assessments() {
                             {a.attemptCount === 0 ? t('assess.start') : t('assess.retake')}
                           </Button>
                         )
-                        : <Badge color="line">{t('assess.retakes', { count: 0 })} left</Badge>
+                        : <Badge color="line">{t('assess.attemptsLeft', { count: 0 })}</Badge>
                       }
                     </>
                   )}
                   {canRetake && a.attemptCount > 0 && !a.passed && (
-                    <span className="ml-auto text-xs text-muted">{attemptsLeft} left</span>
+                    <span className="ml-auto text-xs text-muted">{t('assess.attemptsLeft', { count: attemptsLeft })}</span>
                   )}
                 </div>
               </div>
@@ -163,6 +165,9 @@ export function AssessmentPlayer() {
   const [assessment, setAssessment] = useState<StudentAssessmentFull | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  const [notFound, setNotFound] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   const [phase, setPhase] = useState<Phase>('briefing')
   const [current, setCurrent] = useState(0)
@@ -204,7 +209,7 @@ export function AssessmentPlayer() {
     } catch (err: unknown) {
       // The answers stay on screen so they can be sent again.
       submittedRef.current = false
-      setSubmitError(err instanceof Error ? err.message : t('common.error'))
+      setSubmitError(errorMessage(err))
     } finally {
       setSubmitting(false)
     }
@@ -233,11 +238,17 @@ export function AssessmentPlayer() {
   useEffect(() => {
     const token = getStoredToken()
     if (!id || !token) { setLoading(false); return }
+    setLoading(true)
+    setError(null)
+    setNotFound(false)
     studentApi.getAssessment(token, id)
       .then((res) => setAssessment(res.assessment))
-      .catch((err) => setError(err?.message ?? 'Assessment not found.'))
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 404) setNotFound(true)
+        else setError(errorMessage(err))
+      })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id, loadAttempt])
 
   if (loading) {
     return (
@@ -250,7 +261,9 @@ export function AssessmentPlayer() {
   if (error || !assessment) {
     return (
       <div className="space-y-4 py-10 text-center">
-        <p className="text-sm text-danger">{error ?? t('assess.notFound')}</p>
+        {error && !notFound
+          ? <LoadError message={error} onRetry={() => setLoadAttempt((n) => n + 1)} />
+          : <p className="text-sm text-danger">{t('assess.notFound')}</p>}
         <Button variant="outline" onClick={() => nav('/assessments')}>
           <ChevronLeft className="h-4 w-4" /> {t('assess.back')}
         </Button>
@@ -306,7 +319,7 @@ export function AssessmentPlayer() {
 
           {assessment.attemptCount >= assessment.retakeLimit ? (
             <div className="mt-6 rounded-card border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
-              You have used all {assessment.retakeLimit} attempt(s).
+              {t('assess.attemptsUsed', { count: assessment.retakeLimit })}
             </div>
           ) : (
             <Button variant="primary"
@@ -598,7 +611,7 @@ export function AssessmentPlayer() {
             }}
           >
             {submitting
-              ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting…</>
+              ? <><Loader2 className="h-4 w-4 animate-spin" /> {t('common.submitting')}</>
               : <><CheckCircle2 className="h-4 w-4" /> {t('assess.submitAssessment')}</>
             }
           </Button>
@@ -619,7 +632,7 @@ export function AssessmentPlayer() {
                   ? 'bg-brand-200'
                   : 'bg-line'
             )}
-            aria-label={`Question ${qi + 1}`}
+            aria-label={t('assess.questionOf', { current: qi + 1, total: totalQ })}
           />
         ))}
       </div>

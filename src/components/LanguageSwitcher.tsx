@@ -22,7 +22,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
       </button>
       {open && (
         <>
-          <button className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} aria-label="Close" />
+          <button className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} aria-label={i18n.t('common.close')} />
           <div className="absolute right-0 top-full z-50 mt-1 w-44 rounded-card border border-line bg-surface p-1 shadow-card">
             {LANGUAGES.map((l) => (
               <button

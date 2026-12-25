@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router'
+import { errorMessage } from '../lib/errorMessage'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Filter, SlidersHorizontal } from 'lucide-react'
 import { CourseCard } from '../components/cards'
@@ -135,7 +136,7 @@ export default function Courses() {
         setCourses(mapped as MappedCourse[])
       } catch (err) {
         if (!active) return
-        setError(err instanceof Error ? err.message : 'Failed to load courses')
+        setError(errorMessage(err))
         setCourses([])
       } finally {
         if (active) setLoading(false)

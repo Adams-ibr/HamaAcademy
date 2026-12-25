@@ -31,6 +31,20 @@ const rows = async (sql: string, params: unknown[] = []) => (await db.query<Row>
 let brokenTable = ''
 let beforePatch: (() => Promise<unknown>) | undefined
 
+/** An or=(...) list, split the way PostgREST does: a quoted value is one token, and * means %. */
+function anyOf(list: string, bind: (v: unknown) => string): string {
+  const inner = list.replace(/^\(|\)$/g, '')
+  const term = /(\w+)\.(\w+)\.(?:"((?:[^"\\]|\\.)*)"|([^,()"]*))(?:,|$)/sy
+  const terms: string[] = []
+  while (term.lastIndex < inner.length) {
+    const m = term.exec(inner)
+    if (!m) throw Object.assign(new Error('failed to parse logic tree'), { code: 'PGRST100' })
+    const value = m[3] === undefined ? m[4] : m[3].replace(/\\(.)/gs, '$1')
+    terms.push(m[2] === 'ilike' ? `${m[1]}::text ilike ${bind(value.replaceAll('*', '%'))}` : `${m[1]}::text = ${bind(value)}`)
+  }
+  return `(${terms.join(' or ')})`
+}
+
 /** The subset of PostgREST these handlers use. Embedded relations are dropped, except order_items. */
 async function rest(req: Request, url: URL): Promise<Response> {
   const name = url.pathname.split('/').at(-1)!
@@ -49,11 +63,13 @@ async function rest(req: Request, url: URL): Promise<Response> {
     const where: string[] = []
     let tail = ''
     for (const [key, value] of url.searchParams) {
-      if (['select', 'columns'].includes(key)) continue
+      if (['select', 'columns', 'offset'].includes(key)) continue
+      if (key === 'or') { where.push(anyOf(value, bind)); continue }
       if (key === 'order') { tail += ' order by ' + value.split(',').map(o => o.replace('.', ' ')).join(); continue }
       if (key === 'limit') { tail += ` limit ${Number(value)}`; continue }
       const [, op, operand] = /^(\w+)\.(.*)$/s.exec(value)!
       if (op === 'in') where.push(`${key}::text = any(${bind(operand.slice(1, -1).split(',').map(v => v.replace(/^"|"$/g, '')))})`)
+      else if (op === 'ilike') where.push(`${key} ilike ${bind(operand.replaceAll('*', '%'))}`)
       else where.push(`${key} ${({ eq: '=', neq: '<>', gt: '>' } as Row)[op]} ${bind(operand)}`)
     }
     const filter = where.length ? ` where ${where.join(' and ')}` : ''
@@ -84,13 +100,14 @@ async function rest(req: Request, url: URL): Promise<Response> {
 
 /** Every payment succeeds and every refund is accepted. */
 const charges = new Map<string, Row>()
+let refundReply: (() => Response) | undefined
 async function paystack(url: URL, req: Request): Promise<Response> {
   if (url.pathname === '/transaction/initialize') {
     const { reference, amount, currency } = await req.json()
     charges.set(reference, { status: 'success', reference, amount, currency })
     return Response.json({ status: true, data: { authorization_url: `https://checkout.paystack.com/${reference}` } })
   }
-  if (url.pathname === '/refund') return Response.json({ status: true })
+  if (url.pathname === '/refund') return refundReply?.() ?? Response.json({ status: true })
   return Response.json({ status: true, data: charges.get(url.pathname.split('/').at(-1)!) })
 }
 
@@ -415,6 +432,151 @@ test('a refunded learner loses the course, its progress and its certificate, pub
   }
 })
 
+/** Sends a webhook event, signed with the given key. */
+async function webhook(event: string, data: Row, secret = 'test-only') {
+  const body = JSON.stringify({ event, data })
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-512' }, false, ['sign'])
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))
+  const signature = [...mac].map(b => b.toString(16).padStart(2, '0')).join('')
+  const lines: string[] = [], log = console.error
+  console.error = (...args) => { lines.push(args.join(' ')) }
+  try {
+    const res = await handleRequest(new Request(`${HOST}/auth/webhook/paystack`, { method: 'POST', body, headers: { 'x-paystack-signature': signature } }))
+    await res.body?.cancel()
+    return { status: res.status, lines }
+  } finally { console.error = log }
+}
+const orderRow = async (id: string) => (await rows('select * from orders where id=$1', [id]))[0]
+const opens = async (who: { token: string }, course: string) => (await call('GET', `/courses/${course}/full`, undefined, who)).status
+const refundData = (order: Row, extra: Row = {}) => ({
+  transaction_reference: order.payment_reference, refund_reference: 'R1', amount: String(order.total * 100), currency: 'NGN', ...extra
+})
+
+test('refund webhooks settle a refund, or give access back when it fails', async () => {
+  const { id, lesson } = await paidCourse()
+  const learner = await person('student')
+  const orderId = await buy(learner, id)
+  equal((await call('PATCH', `/me/enrollments/${id}`, { completedLessons: [lesson] }, learner)).status, 200, 'progress')
+  const before = await rows('select * from enrollments where user_id=$1', [learner.id])
+  const refunded = await call('POST', `/admin/orders/${orderId}/refund`, {}, admin)
+  equal([refunded.status, refunded.body.order.status, refunded.body.order.refundStatus], [200, 'refunded', 'pending'], 'request')
+  const order = await orderRow(orderId)
+  const summary = async () => { const { body } = await call('GET', '/admin/payments', undefined, admin); return [body.refundPendingCount, body.refundFailedCount, body.needsAttentionCount] }
+  const listed = async () => { const o = (await call('GET', '/admin/orders', undefined, admin)).body.orders.find((o: Row) => o.id === orderId); return [o.status, o.refundStatus, o.needsAttention] }
+  const [pending, failed, attention] = await summary()
+  equal(await listed(), ['refunded', 'pending', false], 'listed as pending')
+
+  for (const event of ['refund.failed', 'refund.processed', 'charge.success']) {
+    equal((await webhook(event, refundData(order), 'wrong key')).status, 401, `${event}: bad signature`)
+  }
+  equal([await orderRow(orderId), await opens(learner, id)], [order, 403], 'nothing changed')
+
+  brokenTable = 'apply_refund_event'
+  const outage = await webhook('refund.failed', refundData(order))
+  brokenTable = ''
+  equal([outage.status, await opens(learner, id)], [500, 403], 'Paystack is asked to retry')
+
+  const failure = await webhook('refund.failed', refundData(order))
+  equal([failure.status, failure.lines.map(l => JSON.parse(l))], [200, [{ event: 'refund_failed', orderId, userId: learner.id,
+    reference: order.payment_reference, refundReference: 'R1', accessRestored: true }]], 'failure is logged')
+  equal([await opens(learner, id), await rows('select * from enrollments where user_id=$1', [learner.id])], [200, before], 'access and progress')
+  equal([await listed(), await summary()], [['completed', 'failed', true], [pending - 1, failed + 1, attention + 1]], 'flagged')
+  equal(await webhook('refund.failed', refundData(order)), { status: 200, lines: [] }, 'repeated')
+
+  equal((await call('POST', `/admin/orders/${orderId}/refund`, {}, admin)).status, 200, 'second request')
+  equal([(await webhook('refund.processed', refundData(order, { refund_reference: 'R2' }))).status, await opens(learner, id)], [200, 403], 'settled')
+  equal([await listed(), await summary()], [['refunded', 'processed', false], [pending - 1, failed, attention]], 'finished')
+  equal((await webhook('charge.success', { status: 'success', reference: order.payment_reference, amount: order.total * 100, currency: 'NGN' })).status, 200, 'late charge')
+  equal(await opens(learner, id), 403, 'still refunded')
+  const contradiction = await webhook('refund.failed', refundData(order, { refund_reference: 'R3' }))
+  equal([JSON.parse(contradiction.lines[0]).event, await listed()], ['refund_failed_after_processed', ['refunded', 'processed', true]], 'failure after settlement')
+})
+
+test('refunds and disputes that start at Paystack reach the order', async () => {
+  const { id } = await paidCourse()
+  const [full, partial, disputed] = [await person('student'), await person('student'), await person('student')]
+  const [a, b, c] = [await orderRow(await buy(full, id)), await orderRow(await buy(partial, id)), await orderRow(await buy(disputed, id))]
+  equal([(await webhook('refund.pending', refundData(a, { refund_reference: null }))).lines, await opens(full, id)], [[], 200], 'pending')
+  await webhook('refund.processed', refundData(a))
+  equal([(await orderRow(a.id)).status, await opens(full, id)], ['refunded', 403], 'full')
+  const part = await webhook('refund.processed', refundData(b, { amount: 100 }))
+  equal([JSON.parse(part.lines[0]).event, (await orderRow(b.id)).refund_status, await opens(partial, id)], ['refund_partial', 'partial', 200], 'partial')
+  const claim = { id: 9, resolution: null, transaction: { reference: c.payment_reference }, transaction_reference: null }
+  equal(JSON.parse((await webhook('charge.dispute.create', claim)).lines[0]).event, 'dispute_open', 'dispute')
+  const find = async (order: Row) => (await call('GET', '/admin/orders', undefined, admin)).body.orders.find((o: Row) => o.id === order.id)
+  equal([(await find(c)).disputes[0].status, (await find(c)).needsAttention, (await find(b)).needsAttention], ['open', true, true], 'flagged')
+  await webhook('charge.dispute.resolve', { ...claim, resolution: 'declined' })
+  equal([(await find(c)).needsAttention, await opens(disputed, id)], [false, 200], 'won')
+  equal(await webhook('refund.processed', refundData({ payment_reference: 'other', total: 1 })), { status: 200, lines: ['{"event":"refund_unknown_payment","reference":"other"}'] }, 'unknown payment')
+  for (const [name, data, keys] of [['refund.failed', { customer: { email: 'private@x.co' } }, ['customer']], ['charge.dispute.create', { id: 1 }, ['id']], ['refund.new', refundData(b), Object.keys(refundData(b))]] as const) {
+    const odd = await webhook(name, data)
+    equal([odd.status, odd.lines.map(l => JSON.parse(l))], [200, [{ event: 'webhook_unreadable', name, keys }]], 'unreadable')
+  }
+})
+
+test('the webhook completes a superseded order and flags a double payment', async () => {
+  for (const twice of [false, true]) {
+    const { id } = await paidCourse(), learner = await person('student')
+    const reference = (await call('POST', '/checkout', { courseIds: [id] }, learner)).body.reference
+    await rows("update orders set status='failed' where payment_reference=$1", [reference])
+    if (twice) await buy(learner, id)
+    const sent = await webhook('charge.success', charges.get(reference)!)
+    const [order] = await rows('select * from orders where payment_reference=$1', [reference])
+    equal([sent.status, order.status, order.duplicate_course_ids, await opens(learner, id)], [200, 'completed', twice ? [id] : [], 200], `twice: ${twice}`)
+    equal(sent.lines.map(l => JSON.parse(l).event), twice ? ['duplicate_charge'] : [], 'log')
+  }
+})
+
+test('admin payout totals keep the share of each sale and match the instructors', async () => {
+  const { id } = await paidCourse()
+  await buy(await person('student'), id)
+  const [{ instructor_share: old }] = await rows('select instructor_share from platform_settings')
+  const totals = async () => [(await call('GET', '/admin/payments', undefined, admin)).body.instructorPayouts, (await call('GET', '/admin/reports', undefined, admin)).body.revenue.payouts]
+  const before = await totals()
+  await rows('update platform_settings set instructor_share=40')
+  try {
+    equal([before[0] > 0, await totals()], [true, before], 'past sales keep their share')
+    await buy(await person('student'), id)
+    equal(await totals(), before.map(n => n + 20), 'a new sale of 50 uses the new one')
+    const [{ earned }] = await rows("select sum((s->>'earnings')::numeric)::float as earned from profiles p, jsonb_array_elements(teaching_report(p.id)->'sales') s where p.role='instructor'")
+    equal((await totals())[0], earned, 'same as the instructors see')
+    equal((await call('GET', '/admin/payments', undefined, admin)).body.instructorShare, 40, 'current rate')
+  } finally { await rows('update platform_settings set instructor_share=$1', [old]) }
+})
+
+test('a refused repeat of a refund does not settle it; a later failure still restores access', async () => {
+  const { id } = await paidCourse(), learner = await person('student')
+  const order = await orderRow(await buy(learner, id))
+  const refund = () => call('POST', `/admin/orders/${order.id}/refund`, {}, admin)
+  brokenTable = 'request_refund'
+  equal((await refund()).status, 500, 'accepted at Paystack, lost here')
+  brokenTable = ''
+  refundReply = () => { charges.get(order.payment_reference)!.status = 'reversed'; return Response.json({ status: false, message: 'Refused' }, { status: 400 }) }
+  const again = await refund()
+  refundReply = undefined
+  equal([again.status, again.body.order.refundStatus, await opens(learner, id)], [200, 'pending', 403], 'pending, not processed')
+  await webhook('refund.failed', refundData(order))
+  equal(await opens(learner, id), 200, 'restored')
+})
+
+test('admins settle a stuck refund by hand', async () => {
+  const { id } = await paidCourse(), learner = await person('student')
+  const order = await orderRow(await buy(learner, id))
+  const resolve = (body: unknown, who = admin, target = order.id) => call('POST', `/admin/orders/${target}/refund/resolve`, body, who)
+  const failed = { outcome: 'failed', note: 'Seen in the dashboard' }
+  equal([(await resolve(failed)).status, (await resolve(failed, admin, crypto.randomUUID())).status, (await resolve(failed, admin, 'x')).status], [409, 404, 404], 'nothing to settle')
+  equal((await call('POST', `/admin/orders/${order.id}/refund`, {}, admin)).status, 200, 'refund')
+  await rows("update orders set refund_status_at=now()-interval '15 days' where id=$1", [order.id])
+  const listed = (await call('GET', '/admin/orders', undefined, admin)).body.orders.find((o: Row) => o.id === order.id)
+  equal([listed.refundOverdue, listed.needsAttention, (await call('GET', '/admin/payments', undefined, admin)).body.refundOverdueCount], [true, true, 1], 'overdue')
+  equal([(await resolve(failed, learner)).status, (await resolve(failed, teacher)).status], [403, 403], 'admins only')
+  for (const body of [{ outcome: 'failed' }, { outcome: 'failed', note: ' ' }, { outcome: 'x', note: 'n' }, { outcome: 'failed', note: 'n'.repeat(1001) }]) equal((await resolve(body)).status, 422, JSON.stringify(body).slice(0, 40))
+  equal([(await resolve({ ...failed, outcome: 'dismissed' })).status, await opens(learner, id)], [409, 403], 'still open')
+  const done = (await resolve(failed)).body.order
+  equal([done.status, done.refundStatus, done.needsAttention, done.refundNotes[0].by, done.refundNotes[0].note, await opens(learner, id)],
+    ['completed', 'failed', false, admin.id, failed.note, 200], 'restored')
+})
+
 test('registration, sign-in and checkout limits are independent', async () => {
   const ip = '203.0.113.77', email = `${crypto.randomUUID()}@x.co`
   const { id } = await paidCourse()
@@ -444,4 +606,248 @@ test('database errors stay on the server, and a missing throttle does not stop s
   brokenTable = 'throttle_hit'
   equal((await login(teacher.email, PASSWORD)).status, 200, 'fails open')
   brokenTable = ''
+})
+
+test('the instructor routes act only on instructors', async () => {
+  for (const role of ['admin', 'support', 'student']) {
+    const p = await person(role)
+    const before = await profile(p.email)
+    equal([(await call('PATCH', `/admin/instructors/${p.id}`, { isActive: false, name: 'X' }, admin)).status,
+      (await call('DELETE', `/admin/instructors/${p.id}`, undefined, admin)).status, await profile(p.email)], [409, 409, before], role)
+  }
+  for (const id of [admin.id, admin.id.toUpperCase()]) {
+    equal([(await call('PATCH', `/admin/instructors/${id}`, { is_active: false }, admin)).status,
+      (await call('DELETE', `/admin/instructors/${id}`, undefined, admin)).status], [409, 409], 'self')
+  }
+  const nobody = `/admin/instructors/${crypto.randomUUID()}`
+  equal([(await call('PATCH', nobody, { name: 'X' }, admin)).status, (await call('DELETE', nobody, undefined, admin)).status], [404, 404], 'unknown')
+
+  for (const [method, body] of [['PATCH', { isActive: false }], ['DELETE', undefined]] as const) {
+    const raced = await person('instructor')
+    beforePatch = () => rows("update profiles set role='admin' where id=$1", [raced.id])
+    const r = await call(method, `/admin/instructors/${raced.id}`, body, admin)
+    const now = await profile(raced.email)
+    equal([r.status, now.role, now.is_active], [409, 'admin', true], `${method}: promoted meanwhile`)
+  }
+
+  const leaving = await person('instructor')
+  const path = `/admin/instructors/${leaving.id}`
+  const { id: course } = await newCourse(leaving.token)
+  await call('PATCH', `/admin/courses/${course}`, { status: 'published' }, admin)
+  equal((await call('PATCH', path, {}, admin)).status, 422, 'nothing to update')
+  equal((await call('PATCH', path, { title: 'Dr' }, admin)).body.instructor.title, 'Dr', 'edit')
+  const kept = await call('DELETE', path, undefined, admin)
+  equal([kept.status, kept.body.code, (await profile(leaving.email)).role, (await call('GET', '/me', undefined, leaving)).status],
+    [409, 'USER_OWNS_COURSES', 'instructor', 200], 'still owns a course')
+  equal((await call('PATCH', `/admin/courses/${course}`, { instructorId: teacher.id }, admin)).status, 200, 'reassign')
+  const removed = await call('DELETE', path, undefined, admin)
+  equal([removed.status, removed.body.profile.role, removed.body.profile.isActive], [200, 'student', false], 'removed')
+  equal((await call('GET', '/me', undefined, leaving)).status, 401, 'signed out')
+  equal((await rows('select is_revoked from user_sessions where user_id=$1', [leaving.id]))[0].is_revoked, true, 'session revoked')
+  equal((await call('DELETE', path, undefined, admin)).status, 409, 'twice')
+})
+
+test('admins cannot lock themselves out, whatever the case of the id', async () => {
+  const boss = await person('admin')
+  for (const id of [boss.id, boss.id.toUpperCase()]) {
+    const path = `/admin/users/${id}`
+    equal([(await call('PATCH', path, { is_active: false }, boss)).status, (await call('PATCH', path, { role: 'student' }, boss)).status,
+      (await call('DELETE', path, undefined, boss)).status], [400, 400, 400], id)
+  }
+  // Leave two admins, then let each act on the other at the same moment.
+  await rows("update profiles set role='support' where role='admin' and id<>all($1)", [[admin.id, boss.id]])
+  try {
+    for (const patch of [{ role: 'student' }, { is_active: false }]) {
+      beforePatch = () => rows('update profiles set is_active=false where id=$1', [admin.id])
+      const r = await call('PATCH', `/admin/users/${boss.id}`, patch, admin)
+      const left = await profile(boss.email)
+      equal([r.status, left.role, left.is_active], [409, 'admin', true], JSON.stringify(patch))
+      await rows('update profiles set is_active=true where id=$1', [admin.id])
+      await rows('update user_sessions set is_revoked=false where user_id=$1', [admin.id])
+    }
+    equal((await call('PATCH', `/admin/users/${admin.id}`, { role: 'support' }, boss)).status, 200, 'one of two')
+    equal((await call('DELETE', '/account', undefined, boss)).status, 409, 'last admin deletes own account')
+  } finally {
+    await rows("update profiles set role='admin' where id=$1", [admin.id])
+  }
+  equal((await call('DELETE', `/admin/users/${boss.id}`, undefined, admin)).status, 204, 'another admin can be deleted')
+})
+
+test('course owners offered are those who can edit courses', async () => {
+  const people = [await person('instructor'), await person('admin'), await person('support'), await person('student')]
+  const offered = (await call('GET', '/admin/instructors', undefined, admin)).body.instructors.map((p: Row) => p.id)
+  equal(people.map(p => offered.includes(p.id)), [true, true, false, false], 'roles')
+})
+
+test('a refused email change says how long to wait', async () => {
+  const target = `${crypto.randomUUID()}@x.co`
+  const recent = await sha256Hex(`mail-recent:change\n${target}`)
+  const change = async () => call('POST', '/me/email', { newEmail: target, password: PASSWORD }, await person('student'))
+  equal((await change()).status, 200, 'first')
+  await rows("update auth_throttle set expires_at=now()+interval '30 seconds' where key=$1", [recent])
+  const soon = await change()
+  equal([soon.status, soon.retry > 0 && soon.retry <= 30, soon.body.retryAfter === soon.retry], [429, true, true], 'cooldown')
+  for (let i = 0; i < 4; i++) {
+    await rows("update auth_throttle set expires_at=now()-interval '1 second' where key=$1", [recent])
+    equal((await change()).status, 200, `sent ${i + 2}`)
+  }
+  const both = await change()
+  equal([both.status, both.retry > 3500 && both.retry <= 3600], [429, true], 'the cooldown would end first, the hourly limit would not')
+  await rows("update auth_throttle set expires_at=now()-interval '1 second' where key=$1", [recent])
+  const hourly = await change()
+  equal([hourly.status, hourly.retry > 3500 && hourly.retry <= 3600], [429, true], 'hourly limit')
+})
+
+test('deleting a course owner is refused with a reason, and nothing is deleted', async () => {
+  const owner = await person('instructor')
+  const { id } = await newCourse(owner.token)
+  const path = `/admin/users/${owner.id}`
+  const r = await call('DELETE', path, undefined, admin)
+  equal([r.status, r.body.code, !!await profile(owner.email), await status(id)], [409, 'USER_OWNS_COURSES', true, 'draft'], 'refused')
+  equal((await call('PATCH', `/admin/courses/${id}`, { instructorId: teacher.id }, admin)).status, 200, 'reassign')
+  equal((await call('DELETE', path, undefined, admin)).status, 204, 'then deleted')
+})
+
+test('account searches take the text literally', async () => {
+  const mark = crypto.randomUUID().slice(0, 8)
+  const names = ['a,role.eq.admin', '50%', 'x)y', 'say "hi"', 'back\\slash', 'under_score', 'st*r', 'plain'].map(n => `${mark} ${n}`)
+  for (const name of names) await person('instructor', { name })
+  for (const [route, list] of [['/admin/users', 'users'], ['/admin/instructors/detailed', 'instructors']]) {
+    const find = async (search: string) => {
+      const r = await call('GET', `${route}?search=${encodeURIComponent(search)}`, undefined, admin)
+      equal(r.status, 200, `${route} ${search}`)
+      return r.body[list].map((u: Row) => u.name).sort()
+    }
+    for (const name of names) equal(await find(name.toUpperCase()), [name], `${route} ${name}`)
+    equal(await find(mark), [...names].sort(), 'substring')
+    for (const hostile of ['a,role.eq.admin', '%', ')', '"', '\\', '_']) {
+      equal((await find(hostile)).filter((n: string) => !n.toLowerCase().includes(hostile)), [], `${route} ${hostile}`)
+    }
+    for (const hostile of ['nobody,role.eq.admin', 'nobody"),role.eq.admin', 'nobody%",role.eq.admin,name.ilike."', 'no\0body']) {
+      equal(await find(hostile), [], `${route} ${hostile}`)
+    }
+    equal(await find(`${mark} plain`.padEnd(5000, '*')), [], 'overlong')
+  }
+})
+
+test('an instructor cannot be given a blank name', async () => {
+  const p = await person('instructor')
+  for (const name of ['', '  \t', null, 5]) {
+    equal([(await call('PATCH', `/admin/instructors/${p.id}`, { name }, admin)).status, (await profile(p.email)).name], [422, 'instructor'], JSON.stringify(name))
+  }
+  equal((await call('PATCH', `/admin/instructors/${p.id}`, { name: ' New ' }, admin)).body.instructor.name, 'New', 'trimmed')
+})
+
+test('only accounts that can edit courses are offered or accepted as owners', async () => {
+  const good = [await person('instructor'), await person('admin')]
+  const bad = [await person('support'), await person('student'), await person('instructor', { is_active: false }),
+    await person('admin', { is_active: false }), await person('instructor', { email_confirmed: false })]
+  const offered = (await call('GET', '/admin/instructors', undefined, admin)).body.instructors.map((p: Row) => p.id)
+  const { id } = await newCourse(teacher.token)
+  const owner = async () => (await rows('select instructor_id from courses where id=$1', [id]))[0].instructor_id
+  const create = async (instructorId: string) => (await call('POST', '/admin/courses', { title: 'T', categoryId: category.id, instructorId }, admin)).status
+  const assign = async (instructorId: string, who = admin) => (await call('PATCH', `/admin/courses/${id}`, { instructorId }, who)).status
+  for (const p of bad) equal([offered.includes(p.id), await create(p.id), await assign(p.id), await owner()], [false, 422, 422, teacher.id], p.email)
+  for (const other of [crypto.randomUUID(), 'junk']) equal([await create(other), await assign(other)], [422, 422], other)
+  for (const p of good) equal([offered.includes(p.id), await create(p.id), await assign(p.id), await owner()], [true, 201, 200, p.id], p.email)
+
+  await rows('update profiles set is_active=false where id=$1', [good[1].id])
+  equal((await call('PATCH', `/admin/courses/${id}`, { instructorId: good[1].id, title: 'Kept' }, admin)).status, 200, 'unchanged owner')
+  equal(await assign(teacher.id), 200, 'back')
+
+  // Instructors cannot choose an owner: not by the admin route, on create, or on save.
+  equal([await assign(good[0].id, teacher), await owner()], [403, teacher.id], 'admin route')
+  const made = await call('POST', '/me/courses', { title: 'T', categoryId: category.id, instructorId: good[0].id }, teacher)
+  equal(made.body.course.instructorId, teacher.id, 'create')
+  equal([(await call('PUT', `/me/courses/${id}/content`, { ...content(), instructorId: good[0].id }, teacher)).status, await owner()], [200, teacher.id], 'save')
+})
+
+test('the instructors list holds only instructors', async () => {
+  const listed = (await call('GET', '/admin/instructors/detailed', undefined, admin)).body.instructors
+  equal([listed.some((p: Row) => p.id === teacher.id), listed.every((p: Row) => p.role === 'instructor')], [true, true], 'roles')
+})
+
+test('an email change refused by the cooldown does not use the hourly allowance', async () => {
+  const user = await person('student')
+  const change = (newEmail: string) => call('POST', '/me/email', { newEmail, password: PASSWORD }, user)
+  equal((await change('first@allow.co')).status, 200, 'first')
+  for (let i = 0; i < 8; i++) {
+    const r = await change('first@allow.co')
+    equal([r.status, r.retry > 0 && r.retry <= 120], [429, true], 'cooldown')
+  }
+  for (let i = 0; i < 4; i++) equal((await change(`other${i}@allow.co`)).status, 200, `allowed ${i + 2}`)
+  const over = await change('sixth@allow.co')
+  equal([over.status, over.retry > 3500], [429, true], 'five sent, sixth refused')
+})
+
+test('course searches and slugs are taken literally', async () => {
+  const mark = crypto.randomUUID().slice(0, 8)
+  const titles = [`${mark} a,status.eq.draft`, `${mark} 50%`, `${mark} x)y "q"`, `${mark} plain`]
+  const slug = `${mark}-Open`
+  for (const [i, title] of titles.entries()) {
+    await rows("insert into courses(title,slug,instructor_id,category_id,status) values($1,$2,$3,$4,'published')",
+      [title, i === 3 ? slug : crypto.randomUUID(), teacher.id, category.id])
+  }
+  const find = async (search: string) => {
+    const r = await call('GET', `/admin/courses?perPage=100&search=${encodeURIComponent(search)}`, undefined, admin)
+    equal(r.status, 200, search)
+    return r.body.courses.map((c: Row) => c.title).sort()
+  }
+  for (const title of titles) equal(await find(title), [title], title)
+  equal(await find(mark), [...titles].sort(), 'substring')
+  equal(await find(slug), [titles[3]], 'by slug')
+  equal((await find('%')).filter((t: string) => !t.includes('%')), [], 'percent')
+  for (const hostile of ['nobody,status.eq.published', 'nobody%",status.eq.published,title.ilike."', 'nobody)']) equal(await find(hostile), [], hostile)
+
+  const open = async (value: string) => (await call('GET', `/courses?slug=${encodeURIComponent(value)}`)).status
+  equal([await open(slug), await open(slug.toLowerCase())], [200, 200], 'any case')
+  equal([await open(`${mark}%`), await open(`${mark}*`), await open(`${mark}_Open`)], [404, 404, 404], 'no wildcards')
+  const listed = async (search: string) => (await call('GET', `/courses?search=${encodeURIComponent(search)}`)).body.courses.map((c: Row) => c.title)
+  equal([await listed(`${mark} plain`), await listed('nobody,status.eq.published'), await listed('%')], [[titles[3]], [], []], 'public search')
+})
+
+test('an instructor who owns courses is told how to delete the account', async () => {
+  const owner = await person('instructor')
+  const { id } = await newCourse(owner.token)
+  const r = await call('DELETE', '/account', undefined, owner)
+  equal([r.status, r.body.code, /admin/.test(r.body.error), !!await profile(owner.email)], [409, 'USER_OWNS_COURSES', true, true], 'refused')
+  await call('PATCH', `/admin/courses/${id}`, { instructorId: teacher.id }, admin)
+  equal((await call('DELETE', '/account', undefined, owner)).status, 204, 'after reassignment')
+})
+
+test('malformed ids are not found, and ids work in any case', async () => {
+  const p = await person('instructor')
+  const { id } = await newCourse(teacher.token)
+  for (const bad of ['junk', `%20${p.id}`, '%00', `{${p.id}}`, `%7B${p.id}%7D`, p.id.replaceAll('-', ''), `${p.id}x`]) {
+    const statuses = []
+    for (const route of ['/admin/users', '/admin/instructors', '/admin/courses']) {
+      statuses.push((await call('PATCH', `${route}/${bad}`, { name: 'X', title: 'X' }, admin)).status, (await call('DELETE', `${route}/${bad}`, undefined, admin)).status)
+    }
+    for (const route of ['/admin/courses', '/me/courses', '/courses']) statuses.push((await call('GET', `${route}/${bad}/full`, undefined, admin)).status)
+    for (const route of ['/admin/courses', '/me/courses']) statuses.push((await call('PUT', `${route}/${bad}/content`, content(), admin)).status)
+    statuses.push((await call('POST', '/me/teaching/status', { id: decodeURIComponent(bad), status: 'draft' }, teacher)).status)
+    statuses.push((await call('POST', `/courses/media?courseId=${bad}`, undefined, teacher)).status)
+    equal(statuses, Array(13).fill(404), bad)
+  }
+  equal((await profile(p.email)).name, 'instructor', 'untouched')
+  for (const query of ['instructor=junk', 'path=junk']) equal(await call('GET', `/courses?${query}`), { status: 200, body: { courses: [] }, retry: 0 }, query)
+  const list = await call('GET', '/admin/courses?category=junk', undefined, admin)
+  equal([list.status, list.body.courses, list.body.total], [200, [], 0], 'category filter')
+  const course = { title: 'T', categoryId: 'junk', instructorId: teacher.id }
+  equal([(await call('POST', '/admin/courses', course, admin)).status, (await call('POST', '/me/courses', course, teacher)).status,
+    (await call('PATCH', `/admin/courses/${id}`, course, admin)).status], [422, 422, 422], 'category in a body')
+
+  equal((await call('PATCH', `/admin/users/${p.id.toUpperCase()}`, { name: 'A' }, admin)).body.user.name, 'A', 'user')
+  equal((await call('PATCH', `/admin/instructors/${p.id.toUpperCase()}`, { name: 'B' }, admin)).body.instructor.name, 'B', 'instructor')
+  equal((await call('GET', `/me/courses/${id.toUpperCase()}/full`, undefined, teacher)).body.course.id, id, 'course')
+})
+
+test('control characters are dropped from a search', async () => {
+  const name = `Nul ${crypto.randomUUID()}`
+  await person('instructor', { name })
+  for (const [route, list] of [['/admin/users?perPage=100', 'users'], ['/admin/instructors/detailed?', 'instructors'], ['/admin/courses?perPage=100', 'courses'], ['/courses?', 'courses']]) {
+    const find = async (search: string) => (await call('GET', `${route}&search=${encodeURIComponent(search)}`, undefined, admin)).body[list].map((r: Row) => r.id)
+    for (const blank of ['\0', '\x01\x02', ' \x7f ']) equal(await find(blank), await find(''), `${route} ${JSON.stringify(blank)}: no search`)
+    if (list !== 'courses') equal((await find(name.replace('Nul', 'N\0u\x01l'))).length, 1, `${route} inside`)
+  }
 })

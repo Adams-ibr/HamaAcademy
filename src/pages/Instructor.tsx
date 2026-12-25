@@ -1,19 +1,19 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Download, Star, TrendingUp, Users, Wallet } from 'lucide-react'
 import { ResponsiveContainer, Tooltip, XAxis, YAxis, Line, LineChart, CartesianGrid } from 'recharts'
 import { useLearning, type TeachingReport } from '../lib/api/learning'
 import { useApp } from '../lib/store'
 import type { AdminCourse } from '../lib/api/auth'
-import { Button, ProgressBar, Rating, StatCard } from '../components/ui'
+import { Button, LoadError, Loading, ProgressBar, Rating, StatCard } from '../components/ui'
 import { formatAmount } from '../lib/utils'
 
 function useInstructor() {
   const { currentUser } = useApp()
   const catalogue = useLearning<{ courses: AdminCourse[] }>('me/courses')
   const courses = catalogue.data?.courses ?? []
-  const { data, error: reportError } = useLearning<TeachingReport>('me/teaching/report')
+  const { data, error: reportError, request: reloadReport } = useLearning<TeachingReport>('me/teaching/report')
   const error = catalogue.error || reportError
   const students = data?.students ?? []
   const sales = data?.sales ?? []
@@ -25,11 +25,12 @@ function useInstructor() {
   }))
   const total = sales.reduce((sum,s) => sum + s.earnings, 0)
   const instructor = currentUser && currentUser.role === 'instructor' ? currentUser : null
-  return { instructor, myCourses, students, sales, total, months, error, loading: !data || !catalogue.data }
+  const reload = () => { void catalogue.request(); void reloadReport() }
+  return { instructor, myCourses, students, sales, total, months, reload, error, loading: !data || !catalogue.data }
 }
 
 export function InstructorDashboard() {
-  const { instructor, myCourses, students, total: revenue, error, loading } = useInstructor()
+  const { instructor, myCourses, students, total: revenue, error, loading, reload } = useInstructor()
   const { t } = useTranslation()
   const nav = useNavigate()
   const safeCourses = myCourses ?? []
@@ -41,8 +42,8 @@ export function InstructorDashboard() {
   }
   const avgRating = safeCourses.length ? safeCourses.reduce((a, c) => a + (c.rating ?? 0), 0) / safeCourses.length : 0
 
-  if (error) return <p role="alert" className="text-danger">{error}</p>
-  if (loading) return <p>Loading…</p>
+  if (error) return <LoadError message={error} onRetry={reload} />
+  if (loading) return <Loading />
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -107,7 +108,7 @@ export function InstructorDashboard() {
 }
 
 export function InstructorStudents() {
-  const { myCourses, students, error, loading } = useInstructor()
+  const { myCourses, students, error, loading, reload } = useInstructor()
   const { t } = useTranslation()
   const [courseId, setCourseId] = useState('all')
   const [search, setSearch] = useState('')
@@ -124,8 +125,8 @@ export function InstructorStudents() {
     URL.revokeObjectURL(link.href)
   }
 
-  if (error) return <p role="alert" className="text-danger">{error}</p>
-  if (loading) return <p>Loading…</p>
+  if (error) return <LoadError message={error} onRetry={reload} />
+  if (loading) return <Loading />
   return (
     <div className="space-y-6">
       <div>
@@ -158,8 +159,8 @@ export function InstructorStudents() {
               <tbody className="divide-y divide-line">
                 {list.map(s => <tr key={s.id}>
                   <td className="px-5 py-3">{s.name}</td><td className="px-5 py-3">{s.title}</td>
-                  <td className="px-5 py-3">{s.progress}%</td><td className="px-5 py-3">{s.status}</td>
-                  <td className="px-5 py-3 text-right"><Link className="text-brand-700 underline" to={`/messages?peer=${s.studentId}`}>Message</Link></td>
+                  <td className="px-5 py-3">{s.progress}%</td><td className="px-5 py-3">{t(s.status === 'completed' ? 'common.completed' : 'common.active')}</td>
+                  <td className="px-5 py-3 text-right"><Link className="text-brand-700 underline" to={`/messages?peer=${s.studentId}`}>{t('instrDash.message')}</Link></td>
                 </tr>)}
               </tbody>
             </table>
@@ -171,10 +172,10 @@ export function InstructorStudents() {
 }
 
 export function InstructorAnalytics() {
-  const { myCourses, months, error, loading } = useInstructor()
+  const { myCourses, months, error, loading, reload } = useInstructor()
   const { t } = useTranslation()
-  if (error) return <p role="alert" className="text-danger">{error}</p>
-  if (loading) return <p>Loading…</p>
+  if (error) return <LoadError message={error} onRetry={reload} />
+  if (loading) return <Loading />
   return (
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-ink">{t('instrDash.analytics')}</h1>
@@ -201,7 +202,7 @@ export function InstructorAnalytics() {
 }
 
 export function InstructorEarnings() {
-  const { myCourses, months, sales, total, error, loading } = useInstructor()
+  const { myCourses, months, sales, total, error, loading, reload } = useInstructor()
   const { t } = useTranslation()
   const thisMonth = months.find(m => m.month === new Date().toISOString().slice(0,7))?.earnings ?? 0
   const rows = [...new Set([...myCourses.map(c => c.id), ...sales.map(s => s.courseId)])].map(id => {
@@ -210,8 +211,8 @@ export function InstructorEarnings() {
     return { id, title: course?.title ?? orders[0]?.title, thumbnail: course?.thumbnail, studentCount: course?.studentCount ?? 0,
       gross: orders.reduce((sum,s) => sum + s.gross,0), earnings: orders.reduce((sum,s) => sum + s.earnings,0) }
   })
-  if (error) return <p role="alert" className="text-danger">{error}</p>
-  if (loading) return <p>Loading…</p>
+  if (error) return <LoadError message={error} onRetry={reload} />
+  if (loading) return <Loading />
   return (
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-ink">{t('instrDash.earnings')}</h1>

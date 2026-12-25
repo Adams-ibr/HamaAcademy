@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Award, Clock } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Badge, LoadError, Loading, ProgressBar, Rating, Tabs } from '../components/ui'
-import { formatAmount, formatDuration, formatPrice, printCertificate } from '../lib/utils'
+import { formatDuration, formatPrice } from '../lib/localFormat'
+import { formatAmount, printCertificate } from '../lib/utils'
 
 export default function MyLearning() {
   const { currentUser, enrollments, studentData, reloadStudentData } = useApp()
@@ -73,7 +74,7 @@ export default function MyLearning() {
 }
 
 export function Wishlist() {
-  const { currentUser, savedCourses: courses, removeFromCart, cart, addToCart, toggleWishlist, toast, enrollments } = useApp()
+  const { currentUser, savedCourses: courses, removeFromCart, cart, addToCart, toggleWishlist, toast, enrollments, listsStatus, reloadLists } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
 
@@ -83,7 +84,7 @@ export function Wishlist() {
         <h1 className="font-display text-2xl font-bold text-ink">{t('wish.title')}</h1>
         <p className="mt-1 text-sm text-muted">{t('wish.saved', { count: courses.length })}</p>
       </div>
-      {courses.length === 0 ? (
+      {courses.length === 0 && listsStatus === 'loading' ? <Loading /> : courses.length === 0 && listsStatus === 'error' ? <LoadError onRetry={() => void reloadLists()} /> : courses.length === 0 ? (
         <div className="card p-12 text-center">
           <p className="font-display text-lg font-semibold text-ink">{t('wish.emptyTitle')}</p>
           <p className="mt-1 text-sm text-muted">{t('wish.emptyMessage')}</p>
@@ -163,7 +164,7 @@ export function Certificates() {
                     <p className="mt-2 text-sm text-brand-200">{t('mycert.awardedTo', { name: currentUser!.name })}</p>
                   </div>
                   <div className="mt-8 flex items-center justify-between text-[11px] text-brand-200">
-                    <span>ID: {cert.verificationCode || cert.id}</span>
+                    <span>{t('cert.certId')}: {cert.verificationCode || cert.id}</span>
                     <span>{new Date(cert.completionDate).toLocaleDateString()}</span>
                   </div>
                 </div>

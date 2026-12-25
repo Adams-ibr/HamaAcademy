@@ -8,7 +8,8 @@ import { adminApi, type AdminRole, type AdminUser, type AdminUserListResult } fr
 import { getStoredToken } from '../lib/api/auth'
 import { useApp } from '../lib/store'
 import { Avatar, Badge, Button, EmptyState, Modal, Skeleton } from '../components/ui'
-import { cn, formatDate, timeAgo } from '../lib/utils'
+import { timeAgo } from '../lib/localFormat'
+import { cn, formatDate } from '../lib/utils'
 
 const ROLES: AdminRole[] = ['student', 'instructor', 'admin', 'support']
 
@@ -348,7 +349,7 @@ function CreateUserModal({ open, onClose, busy, onCreate }: {
         </div>
         <div>
           <label className="label-base">{t('admin.email')}</label>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="user@example.com" className="input-base" />
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} className="input-base" />
         </div>
         <div>
           <label className="label-base">{t('admin.password')}</label>

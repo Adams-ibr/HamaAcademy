@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorMessage } from '../errorMessage'
 import { getStoredToken } from './auth'
 import { apiFetch, isPublicCatalogue } from './client'
 
@@ -58,7 +59,7 @@ export function useLearning<T>(path: string, interval = 0) {
       setError('')
       return true
     } catch (err) {
-      if (version === sequence.current) setError(err instanceof Error ? err.message : 'Unable to load data.')
+      if (version === sequence.current) setError(errorMessage(err))
       return false
     } finally {
       if (body) setSaving(false)
