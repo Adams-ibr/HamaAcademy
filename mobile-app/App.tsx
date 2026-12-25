@@ -179,7 +179,7 @@ function Academy() {
         <Text accessibilityRole="header" style={s.hero}>{user ? t('home.welcome', { name: user.name.split(' ')[0] }) : t('home.guest')}</Text>
         {(user || !account) && <Button label={t(user ? 'common.continueLearning' : 'home.signIn')} onPress={() => go(user ? 'Learning' : 'Sign in')} />}
         {user && <PendingPayment userId={user.id} go={go} />}
-        {user && <View style={s.row}>{(['Assignments', 'Messages', 'Cart'] as const).map(label =>
+        {user && <View style={[s.row, { flexWrap: 'wrap' }]}>{(['Assignments', 'Messages', 'Cart'] as const).map(label =>
           <Button key={label} secondary label={t(`page.${label}`)} onPress={() => go(label)} />)}</View>}
       </>}
       <Catalogue api={api} home={to.name === 'Home'} go={go} />
@@ -239,14 +239,16 @@ function Academy() {
         {tall(to.name) ? screen : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>{screen}</ScrollView>}
       </Active.Provider></View>
     })}
-    {!keyboard && !tall(route.name) && <View accessibilityRole="tablist" style={[s.row, { backgroundColor: 'white' }]}>
+    {!keyboard && !tall(route.name) && <View accessibilityRole="tablist" style={[s.row, { backgroundColor: 'white', gap: 0 }]}>
       {tabs.map((tab, i) => <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={t(`page.${tab}`)} accessibilityState={{ selected: root === tab }}
         style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center' }} onPress={() => {
           if (tab === route.name) refresh()
           else move({ type: 'reset', tab })
         }}>
         <Ionicons name={icons[i]} size={23} color={root === tab ? green : '#607168'} />
-        <Text style={[s.muted, { fontSize: 12, lineHeight: 16, textAlign: 'center' }]}>{t(`page.${tab}`)}</Text>
+        {/* Kwasa-kwasai has no room to grow with large text, and would break in the middle of the word. */}
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.15}
+          style={[s.muted, { fontSize: 12, lineHeight: 16, textAlign: 'center', alignSelf: 'stretch' }]}>{t(`page.${tab}`)}</Text>
       </Pressable>)}
     </View>}
   </>}</Frame></LeaveGuard.Provider>

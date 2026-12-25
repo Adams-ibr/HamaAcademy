@@ -45,7 +45,7 @@ export function Teaching({ api }: { api: Client }) {
   const [query, setQuery] = useState('')
   return <>
     <Text style={s.hero}>{t('teach.title')}</Text>
-    <View style={s.row}>{(['Roster', 'Earnings', 'Coursework'] as const).map(label =>
+    <View style={[s.row, { flexWrap: 'wrap' }]}>{(['Roster', 'Earnings', 'Coursework'] as const).map(label =>
       <Button key={label} label={t(`teach.${label}`)} selected={label === section} secondary={label !== section} onPress={() => select(label)} />)}</View>
     {section === 'Coursework' ? <Coursework api={api} /> : <>
       <Status resource={report} />
