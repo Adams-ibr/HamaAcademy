@@ -11,7 +11,8 @@ test('the edit dialog reassigns a course, and keeps a suspended owner unless cha
   for (const key of added) Object.defineProperty(globalThis, key, { value: key === 'window' ? window : window[key], configurable: true, writable: true })
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   window.localStorage.setItem('dha:token', 'admin')
-  const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
+  // Vite must pick the same react-router build that Node does, or the page cannot see this router.
+  const vite = await createServer({ ssr: { resolve: { externalConditions: ['node', 'module-sync'] } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } })
 
   const course = { id: 'c1', title: 'Course', categoryId: 'k', instructorId: 'gone', instructorName: 'Gone', price: 0, duration: 1, rating: 0, studentCount: 0, level: 'Beginner', status: 'draft' }
   const patches = []
@@ -26,7 +27,7 @@ test('the edit dialog reassigns a course, and keeps a suspended owner unless cha
   })
 
   const { createRoot } = await import('react-dom/client')
-  const { MemoryRouter } = await import('react-router-dom')
+  const { MemoryRouter } = await import('react-router')
   const { AppProvider } = await vite.ssrLoadModule('/src/lib/store.tsx')
   const { default: AdminCourses } = await vite.ssrLoadModule('/src/pages/AdminCourses.tsx')
   const root = createRoot(window.document.getElementById('root'))
