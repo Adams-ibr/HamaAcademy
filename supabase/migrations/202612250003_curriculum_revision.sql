@@ -147,12 +147,14 @@ begin
     select p_id,value->>'q',value->>'a',ordinality-1 from jsonb_array_elements(p_body->'faqs') with ordinality;
 end $$;
 
+-- Any course status is accepted, as in 202612250001: enrolled learners keep
+-- their course after it is unpublished. This file runs later, so it must agree.
 create or replace function public.record_progress(p_user uuid,p_course uuid,p_done text[],p_current uuid)
 returns public.enrollments language plpgsql set search_path = public, pg_temp as $$
 declare
   e enrollments; c courses; valid text[]; finished boolean;
 begin
-  select * into strict c from courses where id=p_course and status='published' for share;
+  select * into strict c from courses where id=p_course for share;
   select * into strict e from enrollments where user_id=p_user and course_id=p_course for update;
   select coalesce(array_agg(l.id::text),'{}') into valid
     from lessons l join course_sections s on s.id=l.section_id where s.course_id=p_course;
