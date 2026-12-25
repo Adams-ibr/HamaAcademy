@@ -1,8 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native'
+import { ActivityIndicator, Alert, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Client } from './api'
+import { t } from './i18n'
 import { isExternal } from './media'
 
 /** False for a screen that is kept underneath another one. */
@@ -71,13 +72,15 @@ export function useLeaveGuard(guard: Guard | false) {
 /** Opens a link in the phone's own browser, mail or dialler app. */
 export async function openExternal(url: string) {
   if (!isExternal(url)) return
-  try { await Linking.openURL(url) } catch { Alert.alert('Could not open this link.') }
+  try { await Linking.openURL(url) } catch { Alert.alert(t('common.cannotOpen'), undefined, [{ text: t('common.close') }]) }
 }
 
-export function Button({ label, onPress, secondary, disabled }: {
+export function Button({ label, onPress, secondary, disabled, selected }: {
   label: string; onPress: () => void; secondary?: boolean; disabled?: boolean
+  /** For one of several choices. */
+  selected?: boolean
 }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, selected }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.button, secondary && s.secondary, { opacity: disabled || pressed ? 0.55 : 1 }]}>
     <Text style={[s.action, secondary && { color: green }]}>{label}</Text>
   </Pressable>
@@ -97,7 +100,7 @@ export function Field({ label, hint, error, password, style, ...input }: FieldPr
       <TextInput accessibilityLabel={label} accessibilityHint={error || hint} placeholderTextColor="#617267" {...input}
         secureTextEntry={password && !visible}
         style={[s.entry, input.multiline && { minHeight: 90, textAlignVertical: 'top' }, style]} />
-      {password && <Pressable accessibilityRole="button" accessibilityLabel={visible ? 'Hide password' : 'Show password'}
+      {password && <Pressable accessibilityRole="button" accessibilityLabel={t(visible ? 'common.hidePassword' : 'common.showPassword')}
         style={s.icon} onPress={() => show(!visible)}><Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} size={22} color={green} /></Pressable>}
     </View>
     {!!(error || hint) && <Text accessibilityLiveRegion={error ? 'polite' : 'none'} style={error ? s.error : s.muted}>{error || hint}</Text>}
@@ -107,8 +110,8 @@ export function Field({ label, hint, error, password, style, ...input }: FieldPr
 export function Status({ resource }: { resource: { busy: boolean; error: string; load: () => Promise<boolean> } }) {
   if (resource.busy) return <ActivityIndicator color={green} />
   if (!resource.error) return null
-  return <View style={s.card} accessibilityLiveRegion="polite"><Text style={s.title}>This did not load</Text><Text style={s.error}>{resource.error}</Text>
-    <Button label="Try again" secondary onPress={() => resource.load()} /></View>
+  return <View style={s.card} accessibilityLiveRegion="polite"><Text style={s.title}>{t('common.loadFailed')}</Text><Text style={s.error}>{resource.error}</Text>
+    <Button label={t('common.retry')} secondary onPress={() => resource.load()} /></View>
 }
 
 /** Loaded, and there is nothing in it. Status covers what could not be loaded. */
@@ -117,8 +120,8 @@ export function Empty({ title, text, children }: { title: string; text?: string;
 }
 
 /**
- * Keeps the app above the keyboard and clear of the system bars. An edge-to-edge Android window is not resized
- * for the keyboard, so the covered height is measured. Must fill the window: the keyboard reports window coordinates.
+ * Keeps the app above the keyboard and clear of the system bars. On Android plugins/window.cjs makes room for the
+ * keyboard. Elsewhere the covered height is measured. Must fill the window: the keyboard reports window coordinates.
  */
 export function Frame({ children }: { children: (keyboard: boolean) => React.ReactNode }) {
   const insets = useSafeAreaInsets()
@@ -129,7 +132,7 @@ export function Frame({ children }: { children: (keyboard: boolean) => React.Rea
     const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(undefined))
     return () => { shown.remove(); hidden.remove() }
   }, [])
-  const covered = keyboard === undefined || !height ? 0 : Math.max(0, height - keyboard)
+  const covered = Platform.OS === 'android' || keyboard === undefined || !height ? 0 : Math.max(0, height - keyboard)
   return <View onLayout={event => setHeight(event.nativeEvent.layout.height)} style={[s.page, {
     paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: Math.max(covered, insets.bottom)
   }]}>{children(keyboard !== undefined)}</View>

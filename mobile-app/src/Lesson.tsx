@@ -6,27 +6,28 @@ import { WebView } from 'react-native-webview'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Client, Lesson } from './api'
 import { studySession } from './course'
+import { t } from './i18n'
 import { articlePage, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, playerPage, resign, unsigned } from './media'
 import type { Go } from './navigation'
 import { CourseCover } from './Cover'
 import { Active, Button, Empty, green, openExternal, s, Status, useResource } from './ui'
 
 const kinds = {
-  video: ['play-circle-outline', 'Video'], audio: ['headset-outline', 'Audio'], article: ['document-text-outline', 'Article'],
-  pdf: ['document-attach-outline', 'PDF'], quiz: ['help-circle-outline', 'Quiz'], exam: ['ribbon-outline', 'Exam'],
-  assignment: ['create-outline', 'Assignment'], project: ['construct-outline', 'Project']
+  video: 'play-circle-outline', audio: 'headset-outline', article: 'document-text-outline', pdf: 'document-attach-outline',
+  quiz: 'help-circle-outline', exam: 'ribbon-outline', assignment: 'create-outline', project: 'construct-outline',
+  lesson: 'document-text-outline'
 } as const
-const kind = (type: string) => kinds[type as keyof typeof kinds] ?? ['document-text-outline', 'Lesson']
-const facts = (lesson: { type: string; duration?: number }) => [kind(lesson.type)[1], minutes(lesson.duration)].filter(Boolean).join(' · ')
+const kind = (type: string) => Object.hasOwn(kinds, type) ? type as keyof typeof kinds : 'lesson'
+const facts = (lesson: { type: string; duration?: number }) => [t(`lesson.${kind(lesson.type)}`), minutes(lesson.duration)].filter(Boolean).join(' · ')
 
 /** One line of a syllabus. It opens the lesson only when it is given somewhere to go. */
 export function LessonFacts({ lesson, done, current, onPress }: {
   lesson: { title: string; type: string; duration?: number }; done?: boolean; current?: boolean; onPress?: () => void
 }) {
-  const label = [lesson.title, facts(lesson), done && 'completed', current && 'last opened'].filter(Boolean).join(', ')
+  const label = [lesson.title, facts(lesson), done && t('lesson.isDone'), current && t('lesson.lastOpened')].filter(Boolean).join(', ')
   return <Pressable accessible accessibilityLabel={label} accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress}
     style={({ pressed }) => [s.row, { minHeight: 52, justifyContent: 'flex-start', gap: 12, opacity: pressed ? 0.6 : 1 }]}>
-    <Ionicons name={done ? 'checkmark-circle' : kind(lesson.type)[0]} size={24} color={green} />
+    <Ionicons name={done ? 'checkmark-circle' : kinds[kind(lesson.type)]} size={24} color={green} />
     <View style={{ flex: 1 }}>
       <Text style={[s.text, { color: '#233A2E', fontWeight: current ? '800' : '600' }]}>{lesson.title}</Text>
       <Text style={s.muted}>{facts(lesson)}</Text>
@@ -49,14 +50,15 @@ function useStudy(api: Client, id: string, force: boolean) {
     const sub = AppState.addEventListener('change', next => { if (next === 'active') void session.load() })
     return () => { clearInterval(timer); sub.remove() }
   }, [session, active])
-  return { session, ...state, status: { busy: state.loading && !state.course, error: state.error, load: () => session.load(true) } }
+  return { session, ...state, status: { busy: state.loading && !state.course, error: state.error && state.closed ? t('lesson.closed') : state.error, load: () => session.load(true) } }
 }
 
 function Unsaved({ study }: { study: ReturnType<typeof useStudy> }) {
+  if (study.closed) return <Text accessibilityLiveRegion="polite" style={s.error}>{t('lesson.closed')}</Text>
   if (!study.unsaved) return null
   return <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
-    <Text style={s.error}>Your progress is not saved yet. {study.unsaved}</Text>
-    <Button secondary label="Save progress again" onPress={() => study.session.save()} />
+    <Text style={s.error}>{t('lesson.unsaved')} {study.unsaved}</Text>
+    <Button secondary label={t('lesson.saveAgain')} onPress={() => study.session.save()} />
   </View>
 }
 
@@ -69,7 +71,7 @@ export function Contents({ api, go, id, force }: Props) {
   useEffect(() => { if (active) void study.session.renew() }, [active, study.session])
   const quizzes = useResource<{ assessments: { id: string; courseId: string; title: string; passed: boolean }[] }>(api, 'me/assessments')
   if (!course) return <><Status resource={study.status} />
-    {!!study.error && <Button secondary label="View course details" onPress={() => go({ name: 'Course', id })} />}</>
+    {!!study.error && <Button secondary label={t('lesson.viewCourse')} onPress={() => go({ name: 'Course', id })} />}</>
   const lessons = study.session.lessons()
   const current = lessons.find(l => l.id === enrollment?.currentLessonId)
   const next = current && !done.includes(current.id) ? current : lessons.find(l => !done.includes(l.id)) ?? lessons[0]
@@ -78,23 +80,23 @@ export function Contents({ api, go, id, force }: Props) {
   return <>
     <CourseCover course={course} />
     <Text accessibilityRole="header" style={s.hero}>{course.title}</Text>
-    <Text style={s.muted}>{progress}% complete · {done.length} of {lessons.length} lessons</Text>
+    <Text style={s.muted}>{t('lesson.percent', { percent: progress })} · {t('lesson.count', { done: done.length, total: lessons.length })}</Text>
     <View accessible={false} style={{ height: 8, borderRadius: 4, backgroundColor: '#E1E7E0' }}>
       <View style={{ height: 8, borderRadius: 4, width: `${Math.min(100, progress)}%`, backgroundColor: green }} /></View>
     <Unsaved study={study} />
-    {next ? <Button label={`${progress >= 100 ? 'Review' : done.length || current ? 'Continue' : 'Start'}: ${next.title}`}
+    {next ? <Button label={t(progress >= 100 ? 'lesson.review' : done.length || current ? 'lesson.continue' : 'lesson.start', { title: next.title })}
       onPress={() => go({ name: 'Lesson', id, lesson: next.id })} /> :
-      <Empty title="No lessons yet" text="The instructor has not added lessons to this course." />}
-    {enrollment?.certificateIssued && <Button secondary label="View certificate" onPress={() => go('Certificates')} />}
+      <Empty title={t('lesson.none')} text={t('lesson.noneText')} />}
+    {enrollment?.certificateIssued && <Button secondary label={t('lesson.viewCertificate')} onPress={() => go('Certificates')} />}
     {course.sections.map(section => <View key={section.id} style={s.card}>
       <Text style={s.title}>{section.title}</Text>
       {section.lessons.map(l => <LessonFacts key={l.id} lesson={l} done={done.includes(l.id)} current={current?.id === l.id}
         onPress={() => go({ name: 'Lesson', id, lesson: l.id })} />)}
     </View>)}
-    {!!mine.length && <View style={s.card}><Text style={s.title}>Assessments</Text>
+    {!!mine.length && <View style={s.card}><Text style={s.title}>{t('page.Assessments')}</Text>
       {mine.map(a => <Button key={a.id} secondary label={a.passed ? `✓ ${a.title}` : a.title} onPress={() => go('Assessments')} />)}</View>}
-    <Button label="Assignments" secondary onPress={() => go('Assignments')} />
-    <Button label="Course discussions" secondary onPress={() => go('Community')} />
+    <Button label={t('page.Assignments')} secondary onPress={() => go('Assignments')} />
+    <Button label={t('lesson.discussions')} secondary onPress={() => go('Community')} />
   </>
 }
 
@@ -136,8 +138,8 @@ const screen = { width: '100%', aspectRatio: 16 / 9, backgroundColor: 'black' } 
 function Problem({ text, url, retry }: { text: string; url?: string; retry?: () => void }) {
   return <View style={{ padding: 18, gap: 8 }}>
     <Text accessibilityLiveRegion="polite" style={s.error}>{text}</Text>
-    {!!retry && <Button label="Try again" onPress={retry} />}
-    {!!url && <Button secondary label="Open in browser" onPress={() => openExternal(url)} />}
+    {!!retry && <Button label={t('common.retry')} onPress={retry} />}
+    {!!url && <Button secondary label={t('lesson.openBrowser')} onPress={() => openExternal(url)} />}
   </View>
 }
 
@@ -163,20 +165,20 @@ function Media({ url, renew }: { url: string; renew: () => Promise<string | unde
     void retry()
   })
   useEffect(() => { if (!active) player.pause() }, [active, player])
-  if (failed) return <Problem text="This media could not be played." url={source} retry={async () => {
+  if (failed) return <Problem text={t('lesson.mediaFailed')} url={source} retry={async () => {
     const next = await renew()
     setFailed(false)
     if (next && next !== source) setSource(next)
     else player.replace(source)
   }} />
-  return <VideoView player={player} nativeControls allowsFullscreen style={screen} />
+  return <VideoView player={player} nativeControls fullscreenOptions={{ enable: true }} style={screen} />
 }
 
 function Player({ url, renew, open }: { url?: string; renew: () => Promise<string | undefined>; open: (url: string) => void }) {
   const video = useMemo(() => parseVideo(url), [url])
   const active = useContext(Active)
   if (video.kind === 'file') return <Media url={video.url} renew={renew} />
-  if (video.kind === 'unsupported') return <Problem text={video.reason} url={video.open} />
+  if (video.kind === 'unsupported') return <Problem text={t(`video.${video.reason}`)} url={video.open} />
   // Taken down while another screen is on top, so that it does not keep talking.
   return <View style={screen}>{active && <LessonPage html={playerPage(video.url)} open={open} />}</View>
 }
@@ -196,8 +198,8 @@ export function LessonScreen({ api, go, id, force, lesson: lessonId }: Props & {
   const contents = () => go({ name: 'Contents', id })
   if (!lesson) return <View style={s.body}>
     <Status resource={study.status} />
-    {course ? <Empty title="Lesson not found" text="The course has changed since you opened it."><Button label="All lessons" onPress={contents} /></Empty> :
-      !!study.error && <Button secondary label="View course details" onPress={() => go({ name: 'Course', id })} />}
+    {course ? <Empty title={t('lesson.notFound')} text={t('lesson.notFoundText')}><Button label={t('lesson.all')} onPress={contents} /></Empty> :
+      !!study.error && <Button secondary label={t('lesson.viewCourse')} onPress={() => go({ name: 'Course', id })} />}
   </View>
   const previous = lessons[index - 1]
   const next = lessons[index + 1]
@@ -206,14 +208,14 @@ export function LessonScreen({ api, go, id, force, lesson: lessonId }: Props & {
   return <View style={{ flex: 1 }}>
     {(!!lesson.videoUrl || lesson.type === 'video' || lesson.type === 'audio') && <Player key={lesson.id} url={lesson.videoUrl} open={open}
       renew={async () => { await session.load(true); return find()?.videoUrl }} />}
-    <Body key={`text-${lesson.id}`} lesson={lesson} go={go} open={open} position={`Lesson ${index + 1} of ${lessons.length}`} />
+    <Body key={`text-${lesson.id}`} lesson={lesson} go={go} open={open} position={t('lesson.position', { number: index + 1, total: lessons.length })} />
     <View style={s.foot}>
       <Unsaved study={study} />
       <View style={s.row}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Previous lesson" accessibilityState={{ disabled: !previous }} disabled={!previous}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('lesson.previous')} accessibilityState={{ disabled: !previous }} disabled={!previous}
           onPress={() => show(previous)} style={[s.icon, { opacity: previous ? 1 : 0.3 }]}><Ionicons name="chevron-back" size={24} color={green} /></Pressable>
-        <View style={{ flex: 1 }}><Button secondary={finished} disabled={finished} label={finished ? '✓ Completed' : 'Mark complete'} onPress={() => session.complete(lesson.id)} /></View>
-        <View style={{ flex: 1 }}><Button secondary={!finished} label={next ? 'Next lesson' : 'All lessons'} onPress={() => next ? show(next) : contents()} /></View>
+        <View style={{ flex: 1 }}><Button secondary={finished} disabled={finished} label={t(finished ? 'lesson.completed' : 'lesson.complete')} onPress={() => session.complete(lesson.id)} /></View>
+        <View style={{ flex: 1 }}><Button secondary={!finished} label={t(next ? 'lesson.next' : 'lesson.all')} onPress={() => next ? show(next) : contents()} /></View>
       </View>
     </View>
   </View>
@@ -229,10 +231,10 @@ function Body({ lesson, position, go, open }: { lesson: Lesson; position: string
     <Text accessibilityRole="header" style={s.title}>{lesson.title}</Text>
   </View>
   const extras = <>
-    {!!lesson.videoUrl && parseVideo(lesson.videoUrl).kind === 'embed' && <Button secondary label="Open video in browser" onPress={() => open(lesson.videoUrl!)} />}
-    {lesson.resourceUrl?.startsWith('https://') && <Button secondary label={lesson.type === 'pdf' ? 'Open the PDF' : 'Open lesson resource'} onPress={() => open(lesson.resourceUrl!)} />}
-    {['quiz', 'exam'].includes(lesson.type) && <Button label="Open assessments" onPress={() => go('Assessments')} />}
-    {['assignment', 'project'].includes(lesson.type) && <Button label="Open assignments" onPress={() => go('Assignments')} />}
+    {!!lesson.videoUrl && parseVideo(lesson.videoUrl).kind === 'embed' && <Button secondary label={t('lesson.openVideo')} onPress={() => open(lesson.videoUrl!)} />}
+    {lesson.resourceUrl?.startsWith('https://') && <Button secondary label={t(lesson.type === 'pdf' ? 'lesson.openPdf' : 'lesson.openResource')} onPress={() => open(lesson.resourceUrl!)} />}
+    {['quiz', 'exam'].includes(lesson.type) && <Button label={t('lesson.openAssessments')} onPress={() => go('Assessments')} />}
+    {['assignment', 'project'].includes(lesson.type) && <Button label={t('lesson.openAssignments')} onPress={() => go('Assignments')} />}
   </>
   if (html) return <View style={{ flex: 1 }}>
     <View style={{ padding: 18, paddingBottom: 6 }}>{heading}</View>
@@ -243,7 +245,7 @@ function Body({ lesson, position, go, open }: { lesson: Lesson; position: string
   return <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body}>
     {heading}
     {text.map((paragraph, i) => <Text key={i} selectable style={s.reading}>{paragraph}</Text>)}
-    {!text.length && lesson.type === 'article' && <Text style={s.text}>This lesson has no text yet.</Text>}
+    {!text.length && lesson.type === 'article' && <Text style={s.text}>{t('lesson.noText')}</Text>}
     {extras}
   </ScrollView>
 }

@@ -1,3 +1,5 @@
+import { t, worded, type Wording } from './i18n.ts'
+
 export const origin = (process.env.EXPO_PUBLIC_API_URL || 'https://www.hamaacademy.com').replace(/\/+$/, '')
 export type User = { id: string; name: string; email: string; role: string }
 export type Session = { user: User; token: string }
@@ -21,20 +23,21 @@ export class RequestError extends Error {
   status: number
   /** What the server sent with the error: a `code`, and for payments a `reference` and `authorizationUrl`. */
   details: Record<string, unknown>
-  constructor(status: number, message: string, details: Record<string, unknown> = {}) {
-    super(message)
+  /** The message in a form that follows a change of language. The server's own text stays as it came. */
+  wording: Wording
+  constructor(status: number, wording: Wording, details: Record<string, unknown> = {}) {
+    super(worded(wording))
+    this.wording = wording
     this.status = status
     this.details = details
   }
 }
 
-/** Retry-After is seconds or a date. Without one the server's own message is better. */
-export function waitMessage(retryAfter: string | null) {
-  if (!retryAfter) return ''
+/** Retry-After is seconds or a date. Without one this is 0, and the server's own message is better. */
+export function waitMinutes(retryAfter: string | null) {
+  if (!retryAfter) return 0
   const seconds = /^\d+$/.test(retryAfter) ? Number(retryAfter) : (Date.parse(retryAfter) - Date.now()) / 1000
-  if (!Number.isFinite(seconds)) return ''
-  const minutes = Math.max(1, Math.ceil(seconds / 60))
-  return `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
+  return Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds / 60)) : 0
 }
 
 export function client(token?: string, expired?: () => void): Client {
@@ -53,12 +56,15 @@ export function client(token?: string, expired?: () => void): Client {
       if (response.status === 401 && token) expired?.()
       const raw = await response.text()
       const data = raw ? JSON.parse(raw) : undefined
-      if (!response.ok) throw new RequestError(response.status, (response.status === 429 && waitMessage(response.headers.get('Retry-After'))) ||
-        data?.error || data?.message || `Request failed (${response.status})`, data ?? {})
+      if (!response.ok) {
+        const minutes = response.status === 429 ? waitMinutes(response.headers.get('Retry-After')) : 0
+        throw new RequestError(response.status, minutes ? { key: 'network.rateLimited', params: { minutes } } :
+          data?.error || data?.message || { key: 'network.failed', params: { status: response.status } }, data ?? {})
+      }
       return data as T
     } catch (error) {
       if (error instanceof RequestError) throw error
-      throw new RequestError(0, 'Unable to reach Hama Academy. Check your connection and try again.')
+      throw new RequestError(0, { key: 'network.offline' })
     } finally {
       clearTimeout(timer)
     }
@@ -66,7 +72,7 @@ export function client(token?: string, expired?: () => void): Client {
 }
 
 export const price = (course: Course) => course.discountPrice ?? course.price
-export const money = (value: number) => value === 0 ? 'Free' : `₦${Number(value).toLocaleString('en-NG')}`
+export const money = (value: number) => value === 0 ? t('common.free') : `₦${Number(value).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
 export const checkoutHost = (url: string) => /^https:\/\/checkout\.paystack\.com\/[a-z0-9_-]+$/i.test(url)
 
 /** Payment pages open only on Paystack, or on the local mock API that a debug build is pointed at. */
@@ -88,7 +94,7 @@ export type Payment =
   | { kind: 'paid'; courseIds: string[] }
   | { kind: 'pay'; url: string; reference: string }
   /** Money may be on its way. Only checking again is safe. */
-  | { kind: 'pending'; message: string; reference?: string; url?: string }
+  | { kind: 'pending'; message?: string; reference?: string; url?: string }
   /** No payment arrived. The reference is kept, because a slow one still can. */
   | { kind: 'unpaid'; url?: string }
   /** An older server says only that it is not paid. It may still be on its way, so nothing here may lead to a second payment. */
@@ -101,11 +107,7 @@ export type Payment =
   | { kind: 'unknown'; message: string }
 
 const text = (value: unknown) => typeof value === 'string' && value ? value : undefined
-const ended: Record<string, string> = {
-  payment_failed: 'The payment did not go through. You have not been enrolled.',
-  payment_reversed: 'The payment was reversed, so you have not been enrolled.',
-  order_refunded: 'This order was refunded.'
-}
+const ended = { payment_failed: 'pay.failed', payment_reversed: 'pay.reversed', order_refunded: 'pay.refunded' } as const
 
 /** Reads an answer from checkout or checkout/verify. Only a completed order counts as paid, whatever the status code. */
 export function paymentAnswer(data: unknown): Payment {
@@ -113,8 +115,8 @@ export function paymentAnswer(data: unknown): Payment {
   if (body.order?.status === 'completed') return { kind: 'paid', courseIds: (body.order.items ?? body.enrollments ?? []).map(item => item.courseId) }
   const url = text(body.authorizationUrl), reference = text(body.reference)
   if (url && reference) return paymentPage(url) ? { kind: 'pay', url, reference } :
-    { kind: 'unknown', message: 'The payment link was not valid. You have not been charged.' }
-  return { kind: 'pending', reference, message: 'Your payment is not confirmed yet.' }
+    { kind: 'unknown', message: t('pay.badLink') }
+  return { kind: 'pending', reference }
 }
 
 /** Newer servers explain a refusal with a code. Older ones answer 400 for every payment that is not successful. */
@@ -123,10 +125,10 @@ export function paymentRefusal(error: unknown): Payment {
   const code = text(details.code) ?? ''
   const link = text(details.authorizationUrl)
   const url = link && paymentPage(link) ? link : undefined
-  if (Object.hasOwn(ended, code)) return { kind: 'failed', message: ended[code] }
-  if (code === 'payment_in_progress') return { kind: 'pending', reference: text(details.reference), url, message: 'You already started a payment for this order.' }
-  if (code === 'payment_pending') return { kind: 'pending', reference: text(details.reference), message: 'Your payment is not confirmed yet.' }
-  if (code === 'payment_not_finalized') return { kind: 'pending', message: 'Your payment is still being added to your account.' }
+  if (Object.hasOwn(ended, code)) return { kind: 'failed', message: t(ended[code as keyof typeof ended]) }
+  if (code === 'payment_in_progress') return { kind: 'pending', reference: text(details.reference), url, message: t('pay.inProgress') }
+  if (code === 'payment_pending') return { kind: 'pending', reference: text(details.reference) }
+  if (code === 'payment_not_finalized') return { kind: 'pending', message: t('pay.finalizing') }
   if (code === 'payment_mismatch') return { kind: 'mismatch' }
   if (code === 'payment_abandoned') return { kind: 'unpaid', url }
   if (status === 400 && !code) return { kind: 'unsure', message }
@@ -152,3 +154,37 @@ export function inTurn() {
     try { return await current } finally { running = undefined }
   }
 }
+
+/**
+ * Asks the server about a payment, one question at a time. A quiet question runs while the payment page is open: it
+ * changes nothing unless the order is paid, and is dropped when another one is running. A return from Paystack that
+ * arrives during a quiet question waits for it, and is not lost.
+ */
+export function paymentChecks({ api, asking, answered, failed }: {
+  api: Client
+  asking: (path: string) => void
+  answered: (answer: Payment) => Promise<void>
+  failed: (message: string) => void
+}) {
+  const turn = inTurn()
+  let settled = false
+  return (path: 'checkout' | 'checkout/verify', body: () => object, quiet = false) => turn(async () => {
+    if (settled) return
+    if (!quiet) asking(path)
+    try {
+      const answer = await api(path, body()).then(paymentAnswer, paymentRefusal)
+      settled = answer.kind === 'paid'
+      if (!quiet || settled) await answered(answer)
+      return answer.kind
+    } catch (e) { if (!quiet) failed((e as Error).message) }
+  }, quiet)
+}
+
+export const supportFallback = 'info@hamaacademy.com'
+/** The address set by the academy, unless it could not be used in a mail link. */
+export function supportAddress(data: unknown) {
+  const email = (data as { settings?: { supportEmail?: unknown } } | undefined)?.settings?.supportEmail
+  return typeof email === 'string' && /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/.test(email.trim()) ? email.trim() : supportFallback
+}
+export const supportLink = (address: string, reference: string | null) =>
+  `mailto:${address}?subject=${encodeURIComponent(t('pay.supportSubject', { reference: reference ?? '' }).trim())}`

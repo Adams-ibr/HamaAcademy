@@ -1,4 +1,5 @@
 import type { Client, Course, Enrollment, Lesson } from './api'
+import type { ProgressStore } from './progress'
 
 export type Full = Course & { sections: { id: string; title: string; lessons: Lesson[] }[] }
 /** Uploaded media links from the server work for an hour, so older content is fetched again. */
@@ -12,10 +13,13 @@ export type Study = {
   loading: boolean
   /** Why finished lessons have not reached the server. They stay here until a retry succeeds. */
   unsaved: string
+  /** The server no longer lets this student into the course, such as after a refund. Nothing more can be saved. */
+  closed: boolean
   done: string[]
 }
 
 type Failure = { status?: number; message: string }
+const minute = 60000
 
 /** One enrolled course: its content, and progress that is saved in the background. */
 export class StudySession {
@@ -25,13 +29,29 @@ export class StudySession {
   private loading?: Promise<boolean>
   private saving?: Promise<void>
   private pending = new Set<string>()
+  private store?: ProgressStore
+  /** Set until lessons finished before the app was last closed have been read. */
+  private restoring?: Promise<void>
   private place?: string
+  private failures = 0
+  private retryAt = 0
   private listeners = new Set<() => void>()
-  state: Study = { error: '', loading: false, unsaved: '', done: [] }
+  state: Study = { error: '', loading: false, unsaved: '', closed: false, done: [] }
 
-  constructor(api: Client, id: string) {
+  constructor(api: Client, id: string, store?: ProgressStore) {
     this.api = api
     this.id = id
+    this.store = store
+    this.restoring = store?.read(id).then(lessons => {
+      lessons.forEach(lesson => this.pending.add(lesson))
+      if (lessons.length) this.set({})
+    }).catch(() => {}).finally(() => { this.restoring = undefined })
+  }
+
+  /** Waits for the older lessons, which would otherwise be overwritten. */
+  private async keep() {
+    await this.restoring
+    await this.store?.write(this.id, [...this.pending]).catch(() => {})
   }
 
   subscribe = (listener: () => void) => {
@@ -68,10 +88,11 @@ export class StudySession {
       this.at = Date.now()
       // An answer that a save has overtaken is older than what is shown.
       const latest = this.state.enrollment === before ? enrollments.find(e => e.courseId === this.id) : undefined
-      this.set({ course, enrollment: latest ?? this.state.enrollment })
+      this.set({ course, closed: false, enrollment: latest ?? this.state.enrollment })
       return true
     } catch (e) {
-      if (!this.state.course) this.set({ error: (e as Failure).message })
+      const { status, message } = e as Failure
+      this.set({ closed: status === 403 || status === 404, ...(this.state.course ? {} : { error: message }) })
       return false
     }
   }
@@ -97,6 +118,7 @@ export class StudySession {
   complete = (lesson: string) => {
     this.pending.add(lesson)
     this.set({})
+    void this.keep()
     void this.save()
   }
 
@@ -106,7 +128,14 @@ export class StudySession {
     return this.saving
   }
 
+  /** Lessons that the server does not have yet. */
+  get waiting() { return this.pending.size > 0 }
+
+  /** For tries that the student did not ask for. After a refusal they wait 1, 2, 4… minutes, up to an hour. */
+  retry = (): Promise<void> => Date.now() < this.retryAt ? Promise.resolve() : this.save()
+
   private async flush() {
+    if (this.restoring) await this.restoring
     let refetched = false
     while (this.pending.size || this.place) {
       const done = [...this.pending]
@@ -117,31 +146,70 @@ export class StudySession {
         }, 'PATCH')
         done.forEach(lesson => this.pending.delete(lesson))
         if (this.place === place) this.place = undefined
-        this.set({ enrollment, unsaved: '' })
+        if (done.length) void this.keep()
+        this.failures = this.retryAt = 0
+        this.set({ enrollment, unsaved: '', closed: false })
       } catch (e) {
+        const { status, message } = e as Failure
         // 422: the instructor changed the course. Forget lessons it no longer has and try once more.
-        if ((e as Failure).status === 422 && !refetched && await this.load(true)) {
+        if (status === 422 && !refetched) {
           refetched = true
+          const loaded = await this.load(true)
+          if (!loaded && this.state.closed) {
+            this.pending.clear()
+            this.place = undefined
+            void this.keep()
+            this.set({ unsaved: '' })
+            return
+          }
+          if (!loaded) { this.failed(status, message); return }
           const known = new Set(this.lessons().map(lesson => lesson.id))
           this.pending.forEach(lesson => { if (!known.has(lesson)) this.pending.delete(lesson) })
           if (this.place && !known.has(this.place)) this.place = undefined
+          void this.keep()
           this.set({ unsaved: '' })
           continue
         }
-        this.set({ unsaved: (e as Failure).message })
+        this.failed(status, message)
         return
       }
     }
   }
+
+  private failed(status: number | undefined, message: string) {
+    // Without a connection nothing reaches the server, and it should hear as soon as there is one.
+    if (status) this.retryAt = Date.now() + Math.min(60, 2 ** this.failures++) * minute
+    this.set({ unsaved: message })
+  }
 }
 
 const sessions = new WeakMap<Client, Map<string, StudySession>>()
+const stores = new WeakMap<Client, ProgressStore>()
+
+/** Call this before the first course is opened with this client. */
+export const keepProgress = (api: Client, store: ProgressStore) => { stores.set(api, store) }
+
+/** Sends what is waiting, also for courses that have not been opened since the app started. */
+export async function sendProgress(api: Client, now = false) {
+  const stored = await stores.get(api)?.courses().catch(() => []) ?? []
+  // A phone that could not store a lesson still has it here.
+  const open = [...sessions.get(api) ?? []].filter(([, study]) => study.waiting).map(([id]) => id)
+  await Promise.all([...new Set([...stored, ...open])].map(id => now ? studySession(api, id).save() : studySession(api, id).retry()))
+}
+
+/** Before signing out: sends what is waiting, and tells whether something is left. A slow connection does not hold it up. */
+export async function unsentProgress(api: Client, patience = 8000) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([sendProgress(api, true), new Promise(resolve => { timer = setTimeout(resolve, patience) })])
+  clearTimeout(timer)
+  return [...sessions.get(api)?.values() ?? []].some(study => study.waiting)
+}
 
 /** Kept per signed-in client, so another account never sees them. */
 export function studySession(api: Client, id: string) {
   const mine = sessions.get(api) ?? new Map<string, StudySession>()
   sessions.set(api, mine)
-  const found = mine.get(id) ?? new StudySession(api, id)
+  const found = mine.get(id) ?? new StudySession(api, id, stores.get(api))
   mine.set(id, found)
   return found
 }

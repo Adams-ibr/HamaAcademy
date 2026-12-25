@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, BackHandler, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { ActivityIndicator, Alert, AppState, BackHandler, I18nManager, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as SecureStore from 'expo-secure-store'
 import { StatusBar } from 'expo-status-bar'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { client, RequestError, type Session, type User } from './src/api'
+import { keepProgress, sendProgress, unsentProgress } from './src/course'
+import { known, language, languageKey, languages, pickLanguage, setLanguage, subscribeLanguage, t } from './src/i18n'
 import { canGoBack, navigate, start, tabs, tools, top, type Go, type NavAction, type Route } from './src/navigation'
 import { Active, Button, Empty, Frame, green, type Guard, LeaveGuard, s } from './src/ui'
 import { Catalogue, CourseDetail, PendingPayment, Saved, Purchases } from './src/Catalogue'
@@ -15,6 +17,7 @@ import { Login } from './src/Login'
 import { Library, Certificates, Assessments, Attempt } from './src/Study'
 import { Assignments, Discussions, Messages } from './src/Community'
 import { Teaching, Updates } from './src/Portal'
+import { ProgressStore } from './src/progress'
 
 const tokenKey = 'hama.session'
 const userKey = 'hama.user'
@@ -22,14 +25,34 @@ const legacyKey = '@hama/mobile-token'
 const icons = ['home-outline', 'grid-outline', 'play-circle-outline', 'person-outline'] as const
 
 export default function App() {
-  return <SafeAreaProvider><StatusBar style="dark" /><Academy /></SafeAreaProvider>
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    // Not Intl: on Android it says English on a Hausa phone. Android puts the first language that the app declares in front,
+    // so app.json declares the other Nigerian languages too. Otherwise [Yoruba, English] would arrive here as English.
+    const device = I18nManager.getConstants().localeIdentifier ?? undefined
+    AsyncStorage.getItem(languageKey).catch(() => null).then(saved => { setLanguage(pickLanguage(saved, device)); setReady(true) })
+  }, [])
+  return <SafeAreaProvider><StatusBar style="dark" />{ready && <Academy />}</SafeAreaProvider>
+}
+
+function LanguageSwitch() {
+  return <View style={s.card}>
+    <Text accessibilityRole="header" style={s.label}>{t('account.language')}</Text>
+    <View style={s.row}>{languages.map(({ code, name }) => <View key={code} style={{ flex: 1 }}>
+      <Button label={name} selected={code === language()} secondary={code !== language()} onPress={() => {
+        setLanguage(code)
+        AsyncStorage.setItem(languageKey, code).catch(() => {})
+      }} /></View>)}</View>
+  </View>
 }
 
 function Academy() {
+  // Everything below is drawn again when the language changes.
+  useSyncExternalStore(subscribeLanguage, language)
   const [session, setSession] = useState<Session>()
   const [ready, setReady] = useState(false)
   const [restoring, setRestoring] = useState(false)
-  const [restoreError, setRestoreError] = useState('')
+  const [restoreError, setRestoreError] = useState<'account.restoreFailed' | 'account.signOutFailed'>()
   const [nav, dispatch] = useReducer(navigate, start)
   const [revisions, setRevisions] = useState<Record<number, number>>({})
   const guard = useRef<Guard | null>(null)
@@ -75,7 +98,7 @@ function Academy() {
   const adopt = useCallback((next: Session) => {
     active.current = next.token
     setSession(next)
-    setRestoreError('')
+    setRestoreError(undefined)
     const { id, name, email, role } = next.user
     SecureStore.setItemAsync(userKey, JSON.stringify({ id, name, email, role })).catch(() => {})
   }, [])
@@ -83,21 +106,54 @@ function Academy() {
     active.current = undefined
     guard.current = null
     setSession(undefined)
-    setRestoreError('')
+    setRestoreError(undefined)
     dispatch({ type: 'reset', tab: 'Home' })
     try {
       await Promise.all([SecureStore.deleteItemAsync(tokenKey), SecureStore.deleteItemAsync(userKey), AsyncStorage.removeItem(legacyKey)])
-    } catch { setRestoreError('Unable to clear the stored session. Retry sign out.') }
+    } catch { setRestoreError('account.signOutFailed') }
   }, [])
   const token = session?.token
-  const api = useMemo(() => client(token, () => {
-    // Ignore an expired response from an account that has already signed out.
-    if (token && active.current === token) void forget()
-  }), [token, forget])
+  const userId = session?.user.id
+  const { api, progress } = useMemo(() => {
+    const api = client(token, () => {
+      // Ignore an expired response from an account that has already signed out.
+      if (token && active.current === token) void forget()
+    })
+    const progress = userId ? new ProgressStore(AsyncStorage, userId) : undefined
+    if (progress) keepProgress(api, progress)
+    return { api, progress }
+  }, [token, userId, forget])
+  /** An expired sign-in keeps unsent lessons for the next one. Signing out does not. */
+  const [leaving, setLeaving] = useState(false)
+  const signOut = async () => {
+    setLeaving(true)
+    const unsent = await unsentProgress(api).finally(() => setLeaving(false))
+    const finish = () => {
+      // The sign-in may have expired meanwhile.
+      if (!token || active.current !== token) return
+      void progress?.clear().catch(() => {})
+      void api('logout', {}).catch(() => {})
+      void forget()
+    }
+    if (!unsent) return finish()
+    if (active.current === token) Alert.alert(t('account.unsentTitle'), t('account.unsentText'), [
+      { text: t('account.stay'), style: 'cancel' },
+      { text: t('common.signOut'), style: 'destructive', onPress: finish }
+    ])
+  }
+  useEffect(() => {
+    if (!progress) return
+    // Nothing tells the app that it is online again, so what is waiting is tried once a minute.
+    const send = () => void sendProgress(api)
+    send()
+    const timer = setInterval(send, 60000)
+    const state = AppState.addEventListener('change', next => { if (next === 'active') send() })
+    return () => { clearInterval(timer); state.remove() }
+  }, [api, progress])
 
   /** The saved user is shown at once, so the app also opens offline. The server then has the last word. */
   const restore = useCallback(async () => {
-    setRestoreError('')
+    setRestoreError(undefined)
     setRestoring(true)
     let saved: string | null = null
     let known = false
@@ -115,7 +171,7 @@ function Academy() {
     } catch (error) {
       if (saved && active.current !== saved) return
       if (error instanceof RequestError && error.status === 401) await forget()
-      else if (!known) setRestoreError('Unable to restore your account. Your sign-in has been kept.')
+      else if (!known) setRestoreError('account.restoreFailed')
     } finally { setReady(true); setRestoring(false) }
   }, [forget, adopt])
   useEffect(() => { void restore() }, [restore])
@@ -123,37 +179,37 @@ function Academy() {
   if (!ready) return <ActivityIndicator style={{ flex: 1 }} color={green} />
 
   const user = session?.user
-  const account = !session && (restoreError ? <View style={s.card}><Text style={s.error}>{restoreError}</Text>
-    <Button label="Retry" onPress={restore} />
-    <Button secondary label="Sign out" onPress={forget} /></View> :
-    restoring && <Empty title="Restoring your account…"><ActivityIndicator color={green} /></Empty>)
+  const account = !session && (restoreError ? <View style={s.card}><Text style={s.error}>{t(restoreError)}</Text>
+    <Button label={t('common.retry')} onPress={restore} />
+    <Button secondary label={t('common.signOut')} onPress={forget} /></View> :
+    restoring && <Empty title={t('account.restoring')}><ActivityIndicator color={green} /></Empty>)
 
   const render = (to: Route, revision: number) => {
     const force = revision > 0
     if (to.name === 'Home' || to.name === 'Courses') return <>
       {account}
       {to.name === 'Home' && <>
-        <Text accessibilityRole="header" style={s.hero}>{user ? `Welcome, ${user.name.split(' ')[0]}` : 'Your learning, on the go.'}</Text>
-        {(user || !account) && <Button label={user ? 'Continue learning' : 'Sign in or create account'} onPress={() => go(user ? 'Learning' : 'Sign in')} />}
+        <Text accessibilityRole="header" style={s.hero}>{user ? t('home.welcome', { name: user.name.split(' ')[0] }) : t('home.guest')}</Text>
+        {(user || !account) && <Button label={t(user ? 'common.continueLearning' : 'home.signIn')} onPress={() => go(user ? 'Learning' : 'Sign in')} />}
         {user && <PendingPayment userId={user.id} go={go} />}
-        {user && <View style={s.row}>{(['Assignments', 'Messages', 'Cart'] as const).map(label =>
-          <Button key={label} secondary label={label} onPress={() => go(label)} />)}</View>}
+        {user && <View style={[s.row, { flexWrap: 'wrap' }]}>{(['Assignments', 'Messages', 'Cart'] as const).map(label =>
+          <Button key={label} secondary label={t(`page.${label}`)} onPress={() => go(label)} />)}</View>}
       </>}
       <Catalogue api={api} home={to.name === 'Home'} go={go} />
     </>
     if (to.name === 'Course') return <CourseDetail api={api} id={to.id} signedIn={!!user} go={go} />
-    if (!session) return account || <Login success={async next => {
+    if (!session) return account || <><Login success={async next => {
       await SecureStore.setItemAsync(tokenKey, next.token)
       adopt(next)
       dispatch({ type: 'signedIn' })
-    }} />
+    }} /><LanguageSwitch /></>
     switch (to.name) {
       case 'Contents': return <Contents api={api} go={go} id={to.id} force={force} />
       case 'Lesson': return <LessonScreen api={api} go={go} id={to.id} lesson={to.lesson} force={force} />
       case 'Quiz': return <Attempt api={api} id={to.id} exit={back} />
       case 'Checkout': return <Checkout api={api} ids={to.ids} userId={session.user.id} go={go} back={back} paid={ids => dispatch({
         type: 'reset', tab: 'Learning', routes: ids.length === 1 ? [{ name: 'Contents', id: ids[0] }] : [],
-        notice: 'Payment confirmed. You are enrolled.'
+        notice: t('pay.confirmed')
       })} />
       case 'Updates': return <Updates api={api} />
       case 'Teaching': return <Teaching api={api} />
@@ -167,10 +223,11 @@ function Academy() {
       case 'Messages': return <Messages api={api} userId={session.user.id} />
       default: return <>
         <Text accessibilityRole="header" style={s.hero}>{session.user.name}</Text>
-        <Text style={s.text}>{session.user.email} · {session.user.role}</Text>
-        {['admin', 'instructor'].includes(session.user.role) && <Button label="Teaching dashboard" onPress={() => go('Teaching')} />}
-        {tools.map(label => <Button key={label} label={label} secondary onPress={() => go(label)} />)}
-        <Button label="Sign out" onPress={() => { void api('logout', {}).catch(() => {}); void forget() }} />
+        <Text style={s.text}>{session.user.email} · {known('role', session.user.role)}</Text>
+        <LanguageSwitch />
+        {['admin', 'instructor'].includes(session.user.role) && <Button label={t('account.teaching')} onPress={() => go('Teaching')} />}
+        {tools.map(label => <Button key={label} label={t(`page.${label}`)} secondary onPress={() => go(label)} />)}
+        <Button label={t(leaving ? 'common.wait' : 'common.signOut')} disabled={leaving} onPress={signOut} />
       </>
     }
   }
@@ -179,13 +236,13 @@ function Academy() {
   const root = nav.stack[0].route.name
   return <LeaveGuard.Provider value={guard}><Frame>{keyboard => <>
     <View style={[s.row, { paddingHorizontal: 6, height: 56 }]}>
-      {nav.stack.length > 1 ? <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.icon} onPress={back}><Ionicons name="arrow-back" size={24} color={green} /></Pressable> : <View style={s.icon} />}
+      {nav.stack.length > 1 ? <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} style={s.icon} onPress={back}><Ionicons name="arrow-back" size={24} color={green} /></Pressable> : <View style={s.icon} />}
       <Image source={require('./assets/hama-logo.png')} accessibilityLabel="Hama Academy" resizeMode="contain" style={{ width: 134, height: 52 }} />
       {route.name === 'Checkout' ? <View style={s.icon} /> :
-        <Pressable accessibilityRole="button" accessibilityLabel="Refresh" style={s.icon} onPress={refresh}><Ionicons name="refresh" size={23} color={green} /></Pressable>}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common.refresh')} style={s.icon} onPress={refresh}><Ionicons name="refresh" size={23} color={green} /></Pressable>}
     </View>
     {!!nav.notice && <View accessibilityLiveRegion="polite" style={s.notice}><Text style={[s.text, { flex: 1 }]}>{nav.notice}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" style={s.icon} onPress={() => dispatch({ type: 'dismiss' })}><Ionicons name="close" size={22} color={green} /></Pressable></View>}
+      <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} style={s.icon} onPress={() => dispatch({ type: 'dismiss' })}><Ionicons name="close" size={22} color={green} /></Pressable></View>}
     {/* Screens underneath are kept, so Back returns to the same search and scroll position. */}
     {nav.stack.map(({ key, route: to }, i) => {
       const revision = revisions[key] ?? 0
@@ -195,14 +252,16 @@ function Academy() {
         {tall(to.name) ? screen : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>{screen}</ScrollView>}
       </Active.Provider></View>
     })}
-    {!keyboard && !tall(route.name) && <View accessibilityRole="tablist" style={[s.row, { backgroundColor: 'white' }]}>
-      {tabs.map((tab, i) => <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={tab} accessibilityState={{ selected: root === tab }}
+    {!keyboard && !tall(route.name) && <View accessibilityRole="tablist" style={[s.row, { backgroundColor: 'white', gap: 0 }]}>
+      {tabs.map((tab, i) => <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={t(`page.${tab}`)} accessibilityState={{ selected: root === tab }}
         style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center' }} onPress={() => {
           if (tab === route.name) refresh()
           else move({ type: 'reset', tab })
         }}>
         <Ionicons name={icons[i]} size={23} color={root === tab ? green : '#607168'} />
-        <Text style={s.muted}>{tab}</Text>
+        {/* Kwasa-kwasai has no room to grow with large text, and would break in the middle of the word. */}
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.15}
+          style={[s.muted, { fontSize: 12, lineHeight: 16, textAlign: 'center', alignSelf: 'stretch' }]}>{t(`page.${tab}`)}</Text>
       </Pressable>)}
     </View>}
   </>}</Frame></LeaveGuard.Provider>

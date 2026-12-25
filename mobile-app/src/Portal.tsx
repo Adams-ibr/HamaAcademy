@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Text, View } from 'react-native'
 import { Client, Course, money } from './api'
+import { dateTime, t } from './i18n'
 import { Button, Empty, Field, s, Status, useResource } from './ui'
 
 export function Updates({ api }: { api: Client }) {
@@ -10,20 +11,20 @@ export function Updates({ api }: { api: Client }) {
   const posts = useResource<{ announcements: Announcement[] }>(api, 'me/announcements')
   const [error, setError] = useState('')
   return <>
-    <Text style={s.hero}>Notifications</Text>
+    <Text style={s.hero}>{t('page.Updates')}</Text>
     <Status resource={notices} />
     {!!error && <Text style={s.error}>{error}</Text>}
-    {notices.data?.notifications.some(n => !n.read) && <Button label="Mark all read" onPress={async () => {
+    {notices.data?.notifications.some(n => !n.read) && <Button label={t('notice.markRead')} onPress={async () => {
       try { await api('me/notifications/read', {}); setError(''); await notices.load() }
       catch (e) { setError((e as Error).message) }
     }} />}
-    {notices.data?.notifications.length === 0 && <Empty title="No notifications" />}
+    {notices.data?.notifications.length === 0 && <Empty title={t('notice.empty')} />}
     {notices.data?.notifications.map(n => <View style={s.card} key={n.id}>
       <Text style={s.title}>{!n.read && '● '}{n.title}</Text><Text style={s.text}>{n.message}</Text>
     </View>)}
-    <Text style={s.title}>Announcements</Text>
+    <Text style={s.title}>{t('notice.announcements')}</Text>
     <Status resource={posts} />
-    {posts.data?.announcements.length === 0 && <Empty title="No announcements" />}
+    {posts.data?.announcements.length === 0 && <Empty title={t('notice.noAnnouncements')} />}
     {posts.data?.announcements.map(a => <View key={a.id} style={s.card}>
       <Text style={s.title}>{a.title}</Text><Text style={s.muted}>{a.authorName}</Text>
       <Text style={s.text}>{a.body}</Text>
@@ -43,18 +44,18 @@ export function Teaching({ api }: { api: Client }) {
   const report = useResource<Report>(api, 'me/teaching/report')
   const [query, setQuery] = useState('')
   return <>
-    <Text style={s.hero}>Teaching</Text>
-    <View style={s.row}>{(['Roster', 'Earnings', 'Coursework'] as const).map(label =>
-      <Button key={label} label={label} secondary={label !== section} onPress={() => select(label)} />)}</View>
+    <Text style={s.hero}>{t('teach.title')}</Text>
+    <View style={[s.row, { flexWrap: 'wrap' }]}>{(['Roster', 'Earnings', 'Coursework'] as const).map(label =>
+      <Button key={label} label={t(`teach.${label}`)} selected={label === section} secondary={label !== section} onPress={() => select(label)} />)}</View>
     {section === 'Coursework' ? <Coursework api={api} /> : <>
       <Status resource={report} />
       {report.data && (section === 'Roster' ? <>
-        <Field label="Search students and courses" placeholder="Name or course title" value={query} onChangeText={setQuery} />
-        <Text style={s.text}>{report.data.students.length} enrollments</Text>
+        <Field label={t('teach.search')} placeholder={t('teach.searchPlaceholder')} value={query} onChangeText={setQuery} />
+        <Text style={s.text}>{t('teach.enrollments', { count: report.data.students.length })}</Text>
         {report.data.students.filter(r => `${r.name} ${r.title}`.toLowerCase().includes(query.toLowerCase())).map(r =>
           <View key={r.id} style={s.card}><Text style={s.title}>{r.name}</Text><Text style={s.text}>{r.title} · {r.progress}%</Text></View>)}
       </> : <>
-        <Text style={s.title}>Total: ₦{report.data.sales.reduce((sum, row) => sum + row.earnings, 0).toLocaleString('en-NG')}</Text>
+        <Text style={s.title}>{t('teach.total', { amount: `₦${report.data.sales.reduce((sum, row) => sum + row.earnings, 0).toLocaleString('en-NG')}` })}</Text>
         {report.data.sales.map(row => <View key={`${row.month}-${row.courseId}-${row.title}`} style={s.card}>
           <Text style={s.title}>{row.title}</Text><Text style={s.text}>{row.month} · {money(row.earnings)}</Text>
         </View>)}
@@ -75,15 +76,15 @@ function Coursework({ api }: { api: Client }) {
   return <>
     <Status resource={courses} />
     <View style={s.card}>
-      <Text style={s.title}>Create assignment</Text>
+      <Text style={s.title}>{t('teach.createTitle')}</Text>
       {courses.data?.courses.map(c => <Button key={c.id} label={c.title} secondary={courseId !== c.id} onPress={() => select(c.id)} />)}
-      <Field label="Title" placeholder="Week 1 exercise" value={title} onChangeText={setTitle} />
-      <Field multiline label="Instructions" placeholder="What should students do?" value={description} onChangeText={setDescription} />
-      <Field keyboardType="numeric" label="Points" placeholder="100" hint="From 1 to 10,000." value={points} onChangeText={setPoints} />
-      <Field label="Due date (optional)" placeholder="2027-01-31T17:00" hint="Year-month-day, then T and the time." autoCapitalize="characters"
-        error={due && isNaN(due.getTime()) ? 'Use the form 2027-01-31T17:00.' : ''} value={deadline} onChangeText={setDeadline} />
-      {due && !isNaN(due.getTime()) && <Text style={s.muted}>{due.toLocaleString()}</Text>}
-      <Button label="Create" disabled={!courseId || !title.trim() || !points || assignments.busy || (!!due && isNaN(due.getTime()))}
+      <Field label={t('teach.name')} placeholder={t('teach.namePlaceholder')} value={title} onChangeText={setTitle} />
+      <Field multiline label={t('teach.instructions')} placeholder={t('teach.instructionsPlaceholder')} value={description} onChangeText={setDescription} />
+      <Field keyboardType="numeric" label={t('teach.points')} placeholder="100" hint={t('teach.pointsHint')} value={points} onChangeText={setPoints} />
+      <Field label={t('teach.due')} placeholder="2027-01-31T17:00" hint={t('teach.dueHint')} autoCapitalize="characters"
+        error={due && isNaN(due.getTime()) ? t('teach.dueInvalid') : ''} value={deadline} onChangeText={setDeadline} />
+      {due && !isNaN(due.getTime()) && <Text style={s.muted}>{dateTime(due)}</Text>}
+      <Button label={t('teach.create')} disabled={!courseId || !title.trim() || !points || assignments.busy || (!!due && isNaN(due.getTime()))}
         onPress={async () => {
           if (await assignments.load({ action: 'create', courseId, title, description, points, deadline: due?.toISOString() })) {
             setTitle(''); setDescription(''); setDeadline('')
@@ -92,8 +93,8 @@ function Coursework({ api }: { api: Client }) {
     </View>
     <Status resource={assignments} />
     {assignments.data?.map(a => <View style={s.card} key={a.id}>
-      <Text style={s.muted}>{a.course}</Text><Text style={s.title}>{a.title} · {a.points} points</Text>
-      {!a.submissions.length && <Text style={s.text}>No submissions yet.</Text>}
+      <Text style={s.muted}>{a.course}</Text><Text style={s.title}>{a.title} · {t('teach.pointsCount', { count: a.points })}</Text>
+      {!a.submissions.length && <Text style={s.text}>{t('teach.noSubmissions')}</Text>}
       {a.submissions.map(sub => <Grade key={sub.id} item={sub} busy={assignments.busy} save={assignments.load} />)}
     </View>)}
   </>
@@ -103,10 +104,10 @@ function Grade({ item, busy, save }: { item: Submission; busy: boolean; save: (b
   const [grade, setGrade] = useState(String(item.grade ?? ''))
   const [feedback, setFeedback] = useState(item.feedback ?? '')
   return <View style={s.card}>
-    <Text style={s.title}>{item.name} · {item.grade ?? 'Ungraded'}</Text>
+    <Text style={s.title}>{item.name} · {item.grade ?? t('teach.ungraded')}</Text>
     <Text selectable style={s.text}>{item.text} {item.link}</Text>
-    <Field label="Grade" placeholder="0" keyboardType="numeric" value={grade} onChangeText={setGrade} />
-    <Field label="Feedback" placeholder="What went well, what to improve" value={feedback} onChangeText={setFeedback} />
-    <Button disabled={busy || !grade} label="Save grade" onPress={() => save({ action: 'grade', submissionId: item.id, grade, feedback })} />
+    <Field label={t('teach.grade')} placeholder="0" keyboardType="numeric" value={grade} onChangeText={setGrade} />
+    <Field label={t('teach.feedback')} placeholder={t('teach.feedbackPlaceholder')} value={feedback} onChangeText={setFeedback} />
+    <Button disabled={busy || !grade} label={t('teach.saveGrade')} onPress={() => save({ action: 'grade', submissionId: item.id, grade, feedback })} />
   </View>
 }
