@@ -580,11 +580,11 @@ test('mobile starts in the chosen language, then English on an English phone, th
   assert.equal(pickLanguage(null, 'en_NG'), 'en')
   assert.equal(pickLanguage('ha', 'en-US'), 'ha')
   assert.equal(pickLanguage('en', 'ha-NG'), 'en')
-  for (const device of ['ha-NG', 'ha_NG', 'fr-FR', 'yo', 'yo_NG', 'ig_NG', 'pcm_NG', '', undefined]) assert.equal(pickLanguage(null, device), 'ha', device)
+  for (const device of ['ha-NG', 'ha_NG', 'fr-FR', 'yo', 'yo_NG', 'ig_NG', 'pcm_NG', 'ff_NG', 'kr_NG', '', undefined]) assert.equal(pickLanguage(null, device), 'ha', device)
   assert.equal(pickLanguage('nonsense', 'en-GB'), 'en')
   // Android skips languages that the app does not declare, and would report the next one, which is often English.
   const { locales } = JSON.parse(readFileSync(new URL('../mobile-app/app.json', import.meta.url), 'utf8')).expo
-  for (const code of ['ha', 'yo', 'ig', 'pcm']) assert.ok(JSON.parse(readFileSync(new URL(`../mobile-app/${locales[code]}`, import.meta.url), 'utf8')).android.app_name, code)
+  for (const code of ['ha', 'yo', 'ig', 'pcm', 'ff', 'kr']) assert.ok(JSON.parse(readFileSync(new URL(`../mobile-app/${locales[code]}`, import.meta.url), 'utf8')).android.app_name, code)
   assert.equal('en' in locales, false)
   let changes = 0
   const stop = subscribeLanguage(() => changes++)

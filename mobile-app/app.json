@@ -11,7 +11,9 @@
       "ha": "./src/locales/native.json",
       "yo": "./src/locales/native.json",
       "ig": "./src/locales/native.json",
-      "pcm": "./src/locales/native.json"
+      "pcm": "./src/locales/native.json",
+      "ff": "./src/locales/native.json",
+      "kr": "./src/locales/native.json"
     },
     "android": {
       "package": "com.hamaacademy.mobile",
