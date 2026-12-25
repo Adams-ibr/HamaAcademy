@@ -1,6 +1,5 @@
-import { SUPABASE_URL, corsHeaders, errorResponse, json, readBody, supabase } from './runtime.ts'
+import { SUPABASE_URL, clientIp, corsHeaders, errorResponse, failure, json, readBody, supabase, tooManyRequests } from './runtime.ts'
 import {
-  EMAIL_TOKEN_TTL_MS,
   SESSION_TTL_MS,
   authUser,
   bearerToken,
@@ -12,36 +11,73 @@ import {
   isEmail,
   mapProfile,
   sha256Hex,
+  throttleClear,
+  throttleHit,
+  throttleKey,
   verifyPassword
 } from './identity.ts'
-import { generateAndEmailLink } from './email.ts'
+import { emailLinkWithCooldown } from './email.ts'
+
+const LOGIN_WINDOW_S = 15 * 60
+const LOGIN_FAILURES = 10
+const SLOW_AFTER_FAILURES = 20
+const REGISTRATIONS_PER_HOUR = 60 // generous: classrooms and mobile carriers share addresses
+
+/**
+ * Guards a password check. The attempt is counted first, so parallel guesses
+ * cannot outrun the limit, and forgotten unless the password proves wrong.
+ * Blocking is per IP + email, so guessing from elsewhere never locks the owner
+ * out; many failures on one email from anywhere only slow it down.
+ */
+async function guardPassword(req: Request, email: string): Promise<{ blocked?: Response; forget: () => Promise<void> }> {
+  const ip = clientIp(req)
+  const perEmail = await throttleKey('login-email', email)
+  const keys = [perEmail]
+  if (ip) {
+    const pair = await throttleKey('login', ip, email)
+    const { hits, retryAfter } = await throttleHit(pair, LOGIN_WINDOW_S)
+    if (hits > LOGIN_FAILURES) return { blocked: tooManyRequests(retryAfter), forget: async () => {} }
+    keys.push(pair)
+  }
+  if ((await throttleHit(perEmail, LOGIN_WINDOW_S)).hits > SLOW_AFTER_FAILURES) {
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+  }
+  return { forget: () => throttleClear(...keys) }
+}
 
 export async function handleResend(req: Request) {
   const { email, password } = await readBody(req)
   if (!isEmail(email) || typeof password !== 'string') return errorResponse(422, 'Enter email and password.')
+  const guard = await guardPassword(req, email)
+  if (guard.blocked) return guard.blocked
   const profile = await findProfileByEmail(email)
   if (!profile?.is_active || profile.email_confirmed || !await verifyPassword(password, profile.password_hash ?? '')) {
     return errorResponse(400, 'Check your credentials or sign in if already verified.')
   }
-  const expiry = Date.parse(profile.confirmation_token_expires_at ?? '')
-  if (expiry > Date.now() + EMAIL_TOKEN_TTL_MS - 60000) return errorResponse(429, 'Wait one minute before resending.')
+  await guard.forget()
   try {
-    await generateAndEmailLink('signup', profile.email)
+    // During the cooldown the answer is the same; the link already sent still works.
+    await emailLinkWithCooldown('signup', profile.email)
     return json({ message: 'Confirmation email sent.' })
-  } catch {
-    return errorResponse(503, 'Could not send email. Please retry in a minute.')
+  } catch (e) {
+    return failure(503, 'EMAIL_FAILED', 'Could not send email. Please retry in a minute.', e)
   }
 }
 
 export async function handleRegister(req: Request): Promise<Response> {
-  const { name, email, password, role } = await readBody(req)
+  // Any role in the body is ignored: only an admin can make someone an instructor.
+  const { name, email, password } = await readBody(req)
 
   if (typeof name !== 'string' || !name.trim()) return errorResponse(422, 'Name is required.')
   if (!isEmail(email)) return errorResponse(422, 'A valid email is required.')
   if (typeof password !== 'string' || password.length < 8) return errorResponse(422, 'Password must be at least 8 characters.')
-  if (role !== undefined && role !== 'student' && role !== 'instructor') return errorResponse(422, 'Role must be "student" or "instructor".')
 
-  const chosenRole: 'student' | 'instructor' = role === 'instructor' ? 'instructor' : 'student'
+  const ip = clientIp(req)
+  if (ip) {
+    const { hits, retryAfter } = await throttleHit(await throttleKey('register', ip), 3600)
+    if (hits > REGISTRATIONS_PER_HOUR) return tooManyRequests(retryAfter)
+  }
+
   const normalizedEmail = email.toLowerCase()
 
   const existing = await findProfileByEmail(normalizedEmail)
@@ -54,18 +90,17 @@ export async function handleRegister(req: Request): Promise<Response> {
     id,
     name: name.trim(),
     email: normalizedEmail,
-    role: chosenRole,
+    role: 'student',
     password_hash: passwordHash
   })
-  if (profileError) return errorResponse(500, 'Failed to create account: ' + profileError.message)
+  if (profileError?.code === '23505') return errorResponse(409, 'An account with this email already exists.')
+  if (profileError) return failure(500, 'REGISTER_FAILED', 'Failed to create account.', profileError)
 
   // Store a confirmation token and deliver the confirmation email via Zoho SMTP.
   try {
-    await generateAndEmailLink('signup', normalizedEmail, {
-      data: { name: name.trim(), role: chosenRole }
-    })
+    await emailLinkWithCooldown('signup', normalizedEmail)
   } catch (e) {
-    return errorResponse(503, 'Account created. Use Resend confirmation on the login page to retry email delivery.')
+    return failure(503, 'EMAIL_FAILED', 'Account created. Use Resend confirmation on the login page to retry email delivery.', e)
   }
 
   const profile = await getProfile(id)
@@ -79,13 +114,17 @@ export async function handleLogin(req: Request): Promise<Response> {
   if (!isEmail(email) || typeof password !== 'string' || !password) return errorResponse(422, 'Email and password are required.')
 
   const profile = await findProfileByEmail(email)
-  if (!profile) return errorResponse(401, 'Invalid email or password.')
+  // Refused without looking at the password, so these are not counted as guesses.
+  if (profile?.email_confirmed === false) return errorResponse(403, 'Please confirm your email address before signing in.')
+  if (profile && !profile.is_active) return errorResponse(403, 'This account has been disabled.')
 
-  if (profile.email_confirmed === false) return errorResponse(403, 'Please confirm your email address before signing in.')
-  if (!profile.is_active) return errorResponse(403, 'This account has been disabled.')
+  const guard = await guardPassword(req, email)
+  if (guard.blocked) return guard.blocked
+  if (!profile) return errorResponse(401, 'Invalid email or password.')
 
   const ok = await verifyPassword(password, profile.password_hash ?? '')
   if (!ok) return errorResponse(401, 'Invalid email or password.')
+  await guard.forget()
 
   const token = await createSession(req, profile.id)
   await supabase.from('profiles').update({ last_sign_in_at: new Date().toISOString() }).eq('id', profile.id)
@@ -145,7 +184,7 @@ export async function handleProfile(req: Request): Promise<Response> {
 
   if (Object.keys(patch).length > 0) {
     const { error } = await supabase.from('profiles').update(patch).eq('id', user.id)
-    if (error) return errorResponse(400, error.message)
+    if (error) return failure(400, 'PROFILE_UPDATE_FAILED', 'Could not update your profile.', error)
   }
 
   const profile = await getProfile(user.id)
@@ -172,7 +211,7 @@ export async function handleChangePassword(req: Request): Promise<Response> {
 
   const passwordHash = await hashPassword(newPassword)
   const { error } = await supabase.from('profiles').update({ password_hash: passwordHash }).eq('id', user.id)
-  if (error) return errorResponse(400, error.message)
+  if (error) return failure(400, 'PASSWORD_UPDATE_FAILED', 'Could not update your password.', error)
 
   return json({ message: 'Password updated.' })
 }
@@ -182,7 +221,7 @@ export async function handleDeleteAccount(req: Request): Promise<Response> {
   if (!user) return errorResponse(401, 'Not authenticated.')
 
   const { error } = await supabase.from('profiles').delete().eq('id', user.id)
-  if (error) return errorResponse(400, error.message)
+  if (error) return failure(400, 'ACCOUNT_DELETE_FAILED', 'Could not delete your account. Contact support if this continues.', error)
 
   return new Response(null, { status: 204, headers: corsHeaders })
 }
@@ -210,7 +249,7 @@ export async function handleMyPreferences(req: Request): Promise<Response> {
     .select('*')
     .eq('user_id', user.id)
     .maybeSingle()
-  if (error) return errorResponse(500, 'Failed to load preferences: ' + error.message)
+  if (error) return failure(500, 'PREFERENCES_LOAD_FAILED', 'Failed to load preferences.', error)
 
   return json({
     preferences: {
@@ -245,7 +284,7 @@ export async function handleUpdateMyPreferences(req: Request): Promise<Response>
     .upsert({ user_id: user.id, ...patch }, { onConflict: 'user_id' })
     .select('*')
     .single()
-  if (error) return errorResponse(500, 'Failed to save preferences: ' + error.message)
+  if (error) return failure(500, 'PREFERENCES_SAVE_FAILED', 'Failed to save preferences.', error)
 
   return json({
     preferences: {
@@ -281,10 +320,19 @@ export async function handleChangeEmail(req: Request): Promise<Response> {
   const dup = await findProfileByEmail(newEmail)
   if (dup && dup.id !== user.id) return errorResponse(409, 'An account with this email already exists.')
 
-  const { error: updateError } = await supabase.from('profiles').update({ email: newEmail.toLowerCase() }).eq('id', user.id)
-  if (updateError) return errorResponse(400, updateError.message)
+  // The current address stays in force until the new one is verified by link.
+  const pendingEmail = newEmail.toLowerCase()
+  let sent: boolean
+  try {
+    sent = await emailLinkWithCooldown('change', profile.email, pendingEmail)
+  } catch (e) {
+    return failure(503, 'EMAIL_FAILED', 'Could not send the confirmation email. Your email has not changed; please try again.', e)
+  }
+  if (!sent) return tooManyRequests(120)
 
-  return json({ message: 'Email updated.', email: newEmail.toLowerCase() })
+  return json({
+    message: 'Check your new inbox for a link to finish changing your email.', email: profile.email, pendingEmail
+  })
 }
 
 export async function handleUploadAvatar(req: Request): Promise<Response> {
@@ -305,11 +353,11 @@ export async function handleUploadAvatar(req: Request): Promise<Response> {
     contentType: `image/${ext === 'jpg' ? 'jpeg' : ext}`,
     upsert: true
   })
-  if (uploadError) return errorResponse(500, 'Failed to upload avatar: ' + uploadError.message)
+  if (uploadError) return failure(500, 'AVATAR_UPLOAD_FAILED', 'Failed to upload avatar.', uploadError)
 
   const avatar = `${SUPABASE_URL}/storage/v1/object/public/avatars/${path}`
   const { error: profileError } = await supabase.from('profiles').update({ avatar }).eq('id', user.id)
-  if (profileError) return errorResponse(500, 'Failed to update avatar: ' + profileError.message)
+  if (profileError) return failure(500, 'AVATAR_UPDATE_FAILED', 'Failed to update avatar.', profileError)
 
   return json({ avatar })
 }
@@ -325,7 +373,7 @@ export async function handleMySessions(req: Request): Promise<Response> {
     .eq('user_id', user.id)
     .order('last_seen_at', { ascending: false })
     .limit(50)
-  if (error) return errorResponse(500, 'Failed to load sessions: ' + error.message)
+  if (error) return failure(500, 'SESSIONS_LOAD_FAILED', 'Failed to load sessions.', error)
 
   const sessions = (data ?? []).map((s) => ({
     id: s.id,
@@ -351,7 +399,7 @@ export async function handleRevokeSessions(req: Request): Promise<Response> {
       .update({ is_revoked: true })
       .eq('user_id', user.id)
       .neq('token_hash', currentHash)
-    if (error) return errorResponse(500, 'Failed to revoke sessions: ' + error.message)
+    if (error) return failure(500, 'SESSIONS_REVOKE_FAILED', 'Failed to revoke sessions.', error)
   }
 
   return json({ message: 'Other sessions signed out.' })
@@ -363,9 +411,11 @@ export async function handleForgotPassword(req: Request): Promise<Response> {
 
   // Do not leak whether the account exists — same response either way.
   try {
-    await generateAndEmailLink('recovery', email)
-  } catch {
-    // Account may not exist, or send failed — respond identically either way.
+    // Limited per address whether or not it has an account.
+    await emailLinkWithCooldown('recovery', email)
+  } catch (e) {
+    // Respond identically, but leave a trace for operators.
+    console.error('[EMAIL_FAILED]', (e as Error).message)
   }
 
   return json({ message: 'If that email exists, a reset link has been sent.' })
@@ -405,7 +455,7 @@ export async function handleVerifyEmail(req: Request): Promise<Response> {
   const tokenHash = await sha256Hex(token)
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, confirmation_token_hash, confirmation_token_expires_at')
+    .select('id, pending_email, confirmation_token_hash, confirmation_token_expires_at')
     .eq('confirmation_token_hash', tokenHash)
     .maybeSingle()
   if (error || !data) return errorResponse(400, 'Invalid or expired verification token.')
@@ -415,9 +465,16 @@ export async function handleVerifyEmail(req: Request): Promise<Response> {
 
   const { error: updError } = await supabase
     .from('profiles')
-    .update({ email_confirmed: true, confirmation_token_hash: null, confirmation_token_expires_at: null })
+    .update({
+      email_confirmed: true, confirmation_token_hash: null, confirmation_token_expires_at: null,
+      // Finishing an email change also voids reset links sent to the old address.
+      ...(data.pending_email && {
+        email: data.pending_email, pending_email: null, reset_token_hash: null, reset_token_expires_at: null
+      })
+    })
     .eq('id', data.id).eq('confirmation_token_hash', tokenHash)
     .gt('confirmation_token_expires_at', new Date().toISOString()).select('id').single()
+  if (updError?.code === '23505') return errorResponse(409, 'An account with this email already exists.')
   if (updError) return errorResponse(400, 'This link is no longer valid.')
 
   return json({ message: 'Email verified.' })

@@ -38,6 +38,11 @@ export async function hashPassword(password: string): Promise<string> {
   return `pbkdf2$${iterations}$${toB64(salt)}$${toB64(new Uint8Array(bits))}`
 }
 
+/** For accounts whose owner has yet to choose a password: verifyPassword rejects every input. */
+export function unusablePassword(): string {
+  return 'unusable$' + randomHex(32)
+}
+
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   if (!stored) return false
   const [scheme, iterStr, saltB64, hashB64] = stored.split('$')
@@ -102,6 +107,7 @@ export interface ProfileRow {
   email_confirmed?: boolean
   confirmation_token_hash?: string | null
   confirmation_token_expires_at?: string | null
+  pending_email?: string | null
   reset_token_hash?: string | null
   reset_token_expires_at?: string | null
   last_sign_in_at?: string | null
@@ -178,4 +184,27 @@ export async function requireUser(req: Request): Promise<{ profile: ProfileRow }
   const profile = await getProfile(user.id)
   if (!profile) return errorResponse(401, 'No profile found for this account.')
   return { profile }
+}
+
+// ---------------------------------------------------------------------------
+// Rate limiting (shared across function instances through auth_throttle)
+// ---------------------------------------------------------------------------
+
+export function throttleKey(kind: string, ...parts: string[]): Promise<string> {
+  return sha256Hex([kind, ...parts].join('\n').toLowerCase())
+}
+
+/** Counts a hit. If the counter is unavailable, requests are let through: sign-in must not depend on it. */
+export async function throttleHit(key: string, windowSeconds: number): Promise<{ hits: number; retryAfter: number }> {
+  const { data, error } = await supabase.rpc('throttle_hit', { p_key: key, p_window_seconds: windowSeconds })
+  if (error) {
+    console.error('[THROTTLE_UNAVAILABLE]', error.message)
+    return { hits: 0, retryAfter: 0 }
+  }
+  return { hits: data.hits, retryAfter: data.retry_after }
+}
+
+export async function throttleClear(...keys: string[]): Promise<void> {
+  const { error } = await supabase.from('auth_throttle').delete().in('key', keys)
+  if (error) console.error('[THROTTLE_UNAVAILABLE]', error.message)
 }

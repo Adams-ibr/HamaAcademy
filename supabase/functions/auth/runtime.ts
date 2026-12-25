@@ -1,4 +1,5 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { ipBucket } from './rules.ts'
 
 export const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -63,6 +64,38 @@ export function json(body: unknown, status = 200): Response {
 
 export function errorResponse(status: number, message: string): Response {
   return json({ error: message }, status)
+}
+
+/** A failure the client cannot act on: log the detail, return a generic message and a short code. */
+export function failure(status: number, code: string, message: string, detail: unknown): Response {
+  const e = detail as { message?: string; code?: string } | null
+  console.error(`[${code}]`, e?.code ?? '', e?.message ?? detail)
+  return json({ error: message, code }, status)
+}
+
+export function tooManyRequests(retryAfter: number): Response {
+  const response = json({
+    error: `Too many attempts. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`, code: 'RATE_LIMITED', retryAfter
+  }, 429)
+  response.headers.set('Retry-After', String(retryAfter))
+  return response
+}
+
+/**
+ * Address to rate-limit by, or null when unknown.
+ *
+ * Browsers and the mobile app arrive as client -> Vercel rewrite -> Supabase.
+ * Vercel overwrites X-Forwarded-For with the client's address and later proxies
+ * append theirs, so the client is the first entry. cf-connecting-ip and the last
+ * entry would name Vercel's shared egress, lumping all visitors together.
+ *
+ * The function URL is also public, and a direct caller can invent the first
+ * entry. So IP limits only raise the cost of abuse; they are never the sole
+ * defence (logins also slow down per email). Callers must cope with null rather
+ * than share one "unknown" bucket, which would let anyone lock out everyone.
+ */
+export function clientIp(req: Request): string | null {
+  return ipBucket(req.headers.get('x-forwarded-for')?.split(',')[0] ?? '')
 }
 
 export async function readBody(req: Request): Promise<Record<string, unknown>> {

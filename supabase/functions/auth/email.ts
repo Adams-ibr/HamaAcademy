@@ -1,5 +1,5 @@
 import { FRONTEND_URL, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_SENDER_NAME, SMTP_USER, supabase } from './runtime.ts'
-import { EMAIL_TOKEN_TTL_MS, randomHex, sha256Hex } from './identity.ts'
+import { EMAIL_TOKEN_TTL_MS, randomHex, sha256Hex, throttleClear, throttleHit, throttleKey } from './identity.ts'
 
 // ---------------------------------------------------------------------------
 // Email delivery via SMTP (Zoho)
@@ -124,7 +124,7 @@ function emailShell(
 </td></tr></table></body></html>`
 }
 
-type EmailKind = 'signup' | 'recovery'
+type EmailKind = 'signup' | 'recovery' | 'setup' | 'change'
 
 function buildEmail(kind: EmailKind, link: string): { subject: string; html: string } {
   if (kind === 'signup') {
@@ -135,7 +135,31 @@ function buildEmail(kind: EmailKind, link: string): { subject: string; html: str
         'Thanks for signing up. Please confirm your email address to activate your account and start learning.',
         'Confirm email address',
         link,
-        'This link expires in 30 minutes. If you didn\'t create a Hama Academy account, you can safely ignore this email.'
+        'This link expires in 24 hours. If you didn\'t create a Hama Academy account, you can safely ignore this email.'
+      )
+    }
+  }
+  if (kind === 'setup') {
+    return {
+      subject: 'Set your password for Hama Academy',
+      html: emailShell(
+        'Your instructor account is ready',
+        'An administrator has set you up as an instructor at Hama Academy. Choose a password to sign in and start building courses.',
+        'Set your password',
+        link,
+        'This link expires in 24 hours. After that, use "Forgot password" on the sign-in page to get a new one.'
+      )
+    }
+  }
+  if (kind === 'change') {
+    return {
+      subject: 'Confirm your new email for Hama Academy',
+      html: emailShell(
+        'Confirm your new email',
+        'A Hama Academy account asked to use this address. Confirm it to finish the change. Until then the account keeps its current email.',
+        'Confirm new email',
+        link,
+        'This link expires in 24 hours. If you didn\'t request this, ignore this email and nothing will change.'
       )
     }
   }
@@ -146,33 +170,55 @@ function buildEmail(kind: EmailKind, link: string): { subject: string; html: str
       'We received a request to reset the password for your Hama Academy account. Click below to choose a new one.',
       'Reset password',
       link,
-      'This link expires in 30 minutes. If you didn\'t request this, you can safely ignore this email.'
+      'This link expires in 24 hours. If you didn\'t request this, you can safely ignore this email.'
     )
   }
 }
 
-/** Generate a signup/recovery link using our own token store, then deliver it via SMTP. */
-export async function generateAndEmailLink(kind: EmailKind, email: string, extra: Record<string, unknown> = {}): Promise<void> {
+/**
+ * Store a fresh token on the account and email its link. signup and change share
+ * the confirmation token (/verify-email); recovery and setup the reset token
+ * (/reset-password). A 'change' goes to newEmail, which becomes the account's
+ * address only once verified.
+ */
+export async function generateAndEmailLink(kind: Exclude<EmailKind, 'change'>, email: string): Promise<void>
+export async function generateAndEmailLink(kind: 'change', email: string, newEmail: string): Promise<void>
+export async function generateAndEmailLink(kind: EmailKind, email: string, newEmail?: string): Promise<void> {
   const rawToken = randomHex(32)
   const tokenHash = await sha256Hex(rawToken)
   const expiresAt = new Date(Date.now() + EMAIL_TOKEN_TTL_MS).toISOString()
+  const verifies = kind === 'signup' || kind === 'change'
 
-  const patch: Record<string, unknown> = {}
-  if (kind === 'signup') {
-    patch.confirmation_token_hash = tokenHash
-    patch.confirmation_token_expires_at = expiresAt
-  } else {
-    patch.reset_token_hash = tokenHash
-    patch.reset_token_expires_at = expiresAt
-  }
+  const patch = verifies
+    ? { confirmation_token_hash: tokenHash, confirmation_token_expires_at: expiresAt, pending_email: newEmail ?? null }
+    : { reset_token_hash: tokenHash, reset_token_expires_at: expiresAt }
   const { data, error } = await supabase.from('profiles').update(patch).eq('email', email.toLowerCase()).select('id').maybeSingle()
   if (!data && !error) return
   if (error) throw new Error('Failed to store email token: ' + error.message)
 
-  const link = kind === 'signup'
-    ? `${FRONTEND_URL}/verify-email?token=${encodeURIComponent(rawToken)}`
-    : `${FRONTEND_URL}/reset-password?token=${encodeURIComponent(rawToken)}`
-
+  const link = `${FRONTEND_URL}/${verifies ? 'verify-email' : 'reset-password'}?token=${encodeURIComponent(rawToken)}`
   const mail = buildEmail(kind, link)
-  await smtpSend(email, mail.subject, mail.html)
+  await smtpSend(newEmail ?? email, mail.subject, mail.html)
+}
+
+/**
+ * Same, but at most once per address every 2 minutes and 5 times an hour. When
+ * over, nothing is sent and the token already emailed keeps working. Returns
+ * whether it went ahead; callers decide if the user may know.
+ */
+export async function emailLinkWithCooldown(kind: 'signup' | 'recovery', email: string): Promise<boolean>
+export async function emailLinkWithCooldown(kind: 'change', email: string, newEmail: string): Promise<boolean>
+export async function emailLinkWithCooldown(kind: EmailKind, email: string, newEmail?: string): Promise<boolean> {
+  const to = newEmail ?? email
+  const recent = await throttleKey(`mail-recent:${kind}`, to)
+  if ((await throttleHit(recent, 120)).hits > 1) return false
+  if ((await throttleHit(await throttleKey(`mail-hour:${kind}`, to), 3600)).hits > 5) return false
+  try {
+    if (kind === 'change') await generateAndEmailLink(kind, email, newEmail!)
+    else await generateAndEmailLink(kind, email)
+    return true
+  } catch (e) {
+    await throttleClear(recent) // nothing was delivered: allow an immediate retry
+    throw e
+  }
 }
