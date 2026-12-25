@@ -1,7 +1,7 @@
 # Supabase Edge Function: `auth`
 
-Implements the HamaAcademy auth API contract (`AUTH_API.md`) as a Supabase Edge
-Function (Deno). The Vercel frontend proxies `/api/auth/*` to it via `vercel.json`
+The whole Hama Academy API, not only auth, as one Supabase Edge Function (Deno).
+Routes are listed in [`AUTH_API.md`](../../../AUTH_API.md). The Vercel frontend proxies `/api/auth/*` to it via `vercel.json`
 rewrites, so `VITE_API_URL` stays `https://www.hamaacademy.com`.
 
 ## Structure and checks
@@ -26,12 +26,6 @@ The bundle budget includes the web entry and its static imports. Route chunks
 and optional translations load separately. The web client shares anonymous
 catalogue reads in memory for up to 30 seconds (48 entries). Successful writes
 clear this cache. Authenticated requests always bypass it.
-
-## Why not the Express server?
-
-The frontend (Vercel) calls `/api/auth/*`. Rewriting that path on Vercel to this
-Edge Function keeps everything on Supabase (Auth + Postgres) with no extra host.
-The legacy Express server in `server/` uses different sessions and does not implement the LMS API.
 
 ## Deploy
 
@@ -82,9 +76,10 @@ after adding it. No `VITE_API_URL` change needed.
 ```bash
 curl -X POST https://firbojtflhjdkhnjvgwd.supabase.co/functions/v1/auth/register \
   -H 'Content-Type: application/json' \
-  -d '{"name":"Test","email":"test@example.com","password":"password123","role":"student"}'
+  -d '{"name":"Test","email":"test@example.com","password":"<PASSWORD>","role":"student"}'
 ```
 
+This creates a real account and sends a real email, so use an address you own.
 Expected: `201` with `{ "user": ..., "pendingConfirmation": true }`.
 
 ## Notes
