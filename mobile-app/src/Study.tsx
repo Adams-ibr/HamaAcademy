@@ -5,7 +5,7 @@ import { CourseLine } from './Catalogue'
 import { date, t } from './i18n'
 import { minutes } from './media'
 import type { Go } from './navigation'
-import { type Answers, type AnswerStore, attemptOver, secondsLeft } from './quiz'
+import { type Answers, type AnswerStore, attemptOver, DraftSync, endedResult, finishAttempt, secondsLeft } from './quiz'
 import { Button, Empty, Failed, Field, openExternal, s, Status, useLeaveGuard, useResource } from './ui'
 
 export function Library({ api, go }: { api: Client; go: Go }) {
@@ -51,10 +51,10 @@ type Assessment = {
   id: string; title: string; courseTitle: string; timeLimit: number; passingScore: number
   attemptCount: number; retakeLimit: number; bestScore: number | null; passed: boolean; awaitingReview?: boolean
   /** The attempt in progress. It is not part of attemptCount. */
-  attempt?: { id: string; remainingSeconds: number | null } | null
+  attempt?: { id: string; remainingSeconds: number | null; /** The draft on the server, when starting. */ answers?: Answers } | null
 }
 type Question = { id: string; type: string; question: string; options: string[] }
-type Result = { score: number; passed: boolean; awaitingReview?: boolean; correct: number; total: number }
+type Result = { score: number; passed: boolean; awaitingReview?: boolean; fromDraft?: boolean; correct: number; total: number }
 
 export function Assessments({ api, go }: { api: Client; go: Go }) {
   const list = useResource<{ assessments: Assessment[] }>(api, 'me/assessments')
@@ -85,52 +85,86 @@ export function Attempt({ api, id, exit, store }: { api: Client; id: string; exi
   const [busy, setBusy] = useState(false)
   const [remaining, setRemaining] = useState<number>()
   const submitted = useRef(false)
-  /** Starts an attempt, or goes on with the one in progress. */
-  const begin = async () => {
+  const sync = useRef<DraftSync>(undefined)
+  /** The attempt has ended. Shows what it was worth, or the start page with the reason. */
+  const showEnd = (attempt: string, e: unknown) => {
+    void store?.drop(attempt).catch(() => {})
+    sync.current?.stop()
+    const ended = endedResult<Result>(e)
+    if (ended) return setResult(ended)
+    setError(t(attemptOver(e) ?? 'quiz.over'))
+    setRunning(undefined)
+    void info.refresh()
+  }
+  /** Goes on with the given attempt, or starts one. Only the student's own tap may start one. */
+  const begin = async (resume?: string) => {
     setBusy(true)
     setError('')
     try {
-      const { assessment } = await api<{ assessment: Assessment & { questions: Question[] } }>(`${path}/start`, {})
-      const { id: attempt, remainingSeconds: left } = assessment.attempt!
+      const { assessment } = await api<{ assessment: Assessment & { questions: Question[] } }>(`${path}/start`, { attemptId: resume })
+      const { id: attempt, remainingSeconds: left, answers: draft = {} } = assessment.attempt!
       const deadline = left === null ? undefined : Date.now() + left * 1000
-      setAnswers(await store?.read(attempt).catch(() => ({})) ?? {})
+      const kept = await store?.read(attempt).catch(() => ({})) ?? {}
+      if (!alive.current) return
+      sync.current?.stop()
+      sync.current = new DraftSync({
+        draft, kept, send: next => api(`${path}/attempt/draft`, { attemptId: attempt, answers: next }, 'PUT'),
+        local: { keep: next => void store?.keep(attempt, next).catch(() => {}), drop: () => void store?.drop(attempt).catch(() => {}) },
+        // Another device handed it in: ask for the result.
+        ended: () => void latestSubmit.current(true)
+      })
+      setAnswers(sync.current.answers)
       submitted.current = false
       setRemaining(deadline && secondsLeft(deadline))
       setRunning({ id: attempt, questions: assessment.questions, deadline })
     } catch (e) {
       const over = attemptOver(e)
-      setError(over ? t(over) : (e as Error).message)
+      if (resume && over) showEnd(resume, e)
+      else setError(over ? t(over) : (e as Error).message)
     } finally { setBusy(false) }
   }
-  // The clock is running, so go straight back to the questions. Only once: a later one would start a new attempt.
+  // The clock is running, so go straight back to the questions.
   const resumed = useRef(false)
   useEffect(() => {
     if (!item || resumed.current) return
     resumed.current = true
-    if (item.attempt) void begin()
+    if (item.attempt) void begin(item.attempt.id)
   }, [item])
-  const submit = async () => {
-    if (submitted.current || !running) return
+  /** With `auto` nobody pressed the button: the time is up, or another device ended the attempt. */
+  const submit = async (auto = false) => {
+    const drafts = sync.current
+    if (submitted.current || !running || !drafts) return
     submitted.current = true
     setBusy(true)
     setError('')
+    const send = (body: object) => api<{ result: Result }>(`${path}/attempt`, { attemptId: running.id, ...body })
     try {
-      setResult((await api<{ result: Result }>(`${path}/attempt`, { attemptId: running.id, answers })).result)
+      const done = auto ? await finishAttempt({
+        sync: drafts, send, active: () => alive.current,
+        failed: note => setError(note ? t(note === 'saved' ? 'quiz.retrySaved' : 'quiz.retryUnsaved') : '')
+      }) : await send({ answers: drafts.answers })
+      if (!done) return
+      drafts.stop()
+      setError('')
+      setResult(done.result)
       void store?.drop(running.id).catch(() => {})
     } catch (e) {
-      const over = attemptOver(e)
-      setError(over ? t(over) : (e as Error).message)
-      if (over) {
-        // Sending it again cannot help. The start page shows what is left.
-        void store?.drop(running.id).catch(() => {})
-        setRunning(undefined)
-        void info.refresh()
-      } else submitted.current = false
+      if (attemptOver(e)) showEnd(running.id, e)
+      else { setError((e as Error).message); submitted.current = false }
     } finally { setBusy(false) }
   }
+  const latestSubmit = useRef(submit)
+  latestSubmit.current = submit
+  const alive = useRef(true)
+  // Leaving sends what is left. The server scores it if nobody comes back in time.
   useEffect(() => {
-    if (running && Object.keys(answers).length) void store?.keep(running.id, answers).catch(() => {})
-  }, [running, answers, store])
+    alive.current = true
+    return () => {
+      alive.current = false
+      void sync.current?.flush()
+      sync.current?.stop()
+    }
+  }, [])
   useEffect(() => {
     const deadline = running?.deadline
     if (!deadline || result) return
@@ -138,14 +172,15 @@ export function Attempt({ api, id, exit, store }: { api: Client; id: string; exi
     return () => clearInterval(timer)
   }, [running, result])
   useEffect(() => {
-    if (running && remaining === 0 && !error && !result) void submit()
-  }, [running, remaining, error, result])
+    if (running && remaining === 0 && !result) void latestSubmit.current(true)
+  }, [running, remaining === 0, result])
   const answered = Object.values(answers).some(value => value.length)
   useLeaveGuard(answered && !!running && !result && {
     title: t('quiz.leaveTitle'), message: t('quiz.leaveText'), leave: t('common.leave'), stay: t('quiz.stay')
   })
   if (result) return <ScrollView contentContainerStyle={s.body}>
     <Text accessibilityRole="header" style={s.hero}>{result.awaitingReview ? t('quiz.awaiting') : `${t(result.passed ? 'quiz.passed' : 'quiz.notPassed')} · ${result.score}%`}</Text>
+    {result.fromDraft && <Text style={s.text}>{t('quiz.fromDraft')}</Text>}
     <Text style={s.text}>{result.awaitingReview ? t('quiz.awaitingText') : t('quiz.correct', { correct: result.correct, total: result.total })}</Text>
     {!result.awaitingReview && running?.questions.some(q => q.type === 'essay') && <Text style={s.text}>{t('quiz.essay')}</Text>}
     <Button label={t('quiz.back')} onPress={exit} />
@@ -160,7 +195,7 @@ export function Attempt({ api, id, exit, store }: { api: Client; id: string; exi
       {item.timeLimit > 0 && !item.attempt && item.attemptCount < item.retakeLimit && <Text style={s.text}>{t('quiz.clockNote')}</Text>}
       <Failed error={error} />
       {(item.attempt || item.attemptCount < item.retakeLimit) &&
-        <Button label={t(busy ? 'common.wait' : item.attempt ? 'quiz.resume' : 'quiz.start')} disabled={busy} onPress={begin} />}
+        <Button label={t(busy ? 'common.wait' : item.attempt ? 'quiz.resume' : 'quiz.start')} disabled={busy} onPress={() => begin(item.attempt?.id)} />}
     </>}
     <Button label={t('quiz.back')} secondary onPress={exit} />
   </ScrollView>
@@ -175,7 +210,11 @@ export function Attempt({ api, id, exit, store }: { api: Client; id: string; exi
     <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
       {running.questions.map(q => {
         const answer = answers[q.id]
-        const set = (value: string | string[]) => setAnswers(prev => ({ ...prev, [q.id]: value }))
+        const set = (value: string | string[]) => {
+          const next = { ...answers, [q.id]: value }
+          setAnswers(next)
+          sync.current?.edit(next)
+        }
         return <View key={q.id} style={s.card}>
           <Text style={s.title}>{q.question}</Text>
           {['mc','multi','truefalse'].includes(q.type) ? q.options.map((option, i) => {
@@ -190,8 +229,8 @@ export function Attempt({ api, id, exit, store }: { api: Client; id: string; exi
             hint={q.type === 'essay' ? t('quiz.essay') : undefined} value={String(answer ?? '')} onChangeText={set} />}
         </View>
       })}
-      <Button label={t('quiz.submit')} disabled={busy} onPress={submit} />
-      <Button label={t('quiz.leave')} secondary disabled={busy} onPress={exit} />
+      <Button label={t('quiz.submit')} disabled={busy} onPress={() => submit(remaining === 0)} />
+      <Button label={t('quiz.leave')} secondary disabled={busy && remaining !== 0} onPress={exit} />
     </ScrollView>
   </>
 }

@@ -9,7 +9,7 @@ import { useApp } from '../lib/store'
 import { getStoredToken, studentApi } from '../lib/api/auth'
 import { ApiError } from '../lib/api/client'
 import { errorMessage } from '../lib/errorMessage'
-import { attemptOver, dropAnswers, keepAnswers, loadAnswers } from '../lib/attempt'
+import { attemptOver, DraftSync, dropAnswers, endedResult, finishAttempt, keepAnswers, loadAnswers } from '../lib/attempt'
 import type { StudentAssessment, StudentAssessmentFull, AssessmentResult } from '../lib/api/auth'
 import { Badge, Button, EmptyState, FormError, LoadError, ProgressBar } from '../components/ui'
 import { cn } from '../lib/utils'
@@ -180,7 +180,8 @@ export function AssessmentPlayer() {
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<AssessmentResult | null>(null)
 
-  const { refreshCertificates } = useApp()
+  const { refreshCertificates, currentUser } = useApp()
+  const userId = currentUser?.id
   // A time limit of 0 (or none) means the assessment is untimed.
   const timeLimit = assessment?.timeLimit ?? 0
   const timed = timeLimit > 0
@@ -192,68 +193,114 @@ export function AssessmentPlayer() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   // True from the moment an attempt is sent until it fails, so one attempt is never sent twice.
   const submittedRef = useRef(false)
+  const syncRef = useRef<DraftSync | null>(null)
 
-  /** Starts an attempt, or goes on with the one in progress. */
-  const start = useCallback(async () => {
+  /** The attempt has ended. Shows what it was worth, or the start page with the reason. */
+  const showEnd = useCallback((err: unknown) => {
+    const ended = endedResult<AssessmentResult>(err)
+    syncRef.current?.stop()
+    setAssessment(prev => prev && { ...prev, attempt: null })
+    if (ended) {
+      setResult(ended)
+      setPhase('result')
+    } else {
+      setSubmitError(t(attemptOver(err) === 'expired' ? 'assess.expired' : 'assess.attemptOver'))
+      setPhase('briefing')
+      setLoadAttempt((n) => n + 1)
+    }
+  }, [t])
+
+  /** Goes on with the given attempt, or starts one. Only the learner's own click may start one. */
+  const start = useCallback(async (resume?: string) => {
     const token = getStoredToken()
-    if (!id || !token) return
+    if (!id || !token || !userId) return
     setStarting(true)
     setSubmitError(null)
     try {
-      const { assessment: started } = await studentApi.startAssessment(token, id)
+      const { assessment: started } = await studentApi.startAssessment(token, id, resume)
       const running = started.attempt!
       const left = running.remainingSeconds
+      syncRef.current?.stop()
+      const sync = new DraftSync({
+        draft: running.answers ?? {}, kept: loadAnswers(userId, running.id),
+        send: async (next) => {
+          const current = getStoredToken()
+          if (!current) throw new Error('Signed out')
+          return studentApi.saveDraft(current, id, running.id, next)
+        },
+        local: { keep: (next) => keepAnswers(userId, running.id, next), drop: () => dropAnswers(userId, running.id) },
+        // Another device handed it in: ask for the result.
+        ended: () => void submitRef.current(true)
+      })
+      syncRef.current = sync
       submittedRef.current = false
       setAssessment(started)
-      setAnswers(loadAnswers(running.id))
+      setAnswers(sync.answers)
       setCurrent(0)
       setResult(null)
       setDeadline(left === null ? null : Date.now() + left * 1000)
       setSecondsLeft(left ?? 0)
       setPhase('playing')
     } catch (err) {
-      setSubmitError(attemptOver(err) ? t('assess.attemptOver') : errorMessage(err))
+      if (resume && attemptOver(err)) {
+        dropAnswers(userId, resume)
+        showEnd(err)
+      } else setSubmitError(attemptOver(err) ? t('assess.attemptOver') : errorMessage(err))
     } finally {
       setStarting(false)
     }
-  }, [id, t])
+  }, [id, userId, t, showEnd])
   const startRef = useRef(start)
   startRef.current = start
 
-  const handleSubmit = useCallback(async () => {
+  /** With `auto` nobody pressed the button: the time is up, or another device ended the attempt. */
+  const handleSubmit = useCallback(async (auto = false) => {
     const token = getStoredToken()
-    if (!id || !token || !attemptId || submittedRef.current) return
+    const sync = syncRef.current
+    if (!id || !token || !userId || !attemptId || !sync || submittedRef.current) return
     submittedRef.current = true
     setSubmitting(true)
     setSubmitError(null)
+    const send = (body: Parameters<typeof studentApi.submitAssessment>[3]) => studentApi.submitAssessment(token, id, attemptId, body)
     try {
-      const res = await studentApi.submitAssessment(token, id, attemptId, answers)
-      dropAnswers(attemptId)
+      const res = auto
+        ? await finishAttempt({
+          sync, send, active: () => syncRef.current === sync,
+          failed: (note) => setSubmitError(note ? t(note === 'saved' ? 'assess.retrySaved' : 'assess.retryUnsaved') : null)
+        })
+        : await send({ answers: sync.answers })
+      if (!res || syncRef.current !== sync) return
+      sync.stop()
+      dropAnswers(userId, attemptId)
       if (res.result.certificateIssued) await refreshCertificates()
+      setSubmitError(null)
       setAssessment(prev => prev && { ...prev, attempt: null, attemptCount: prev.attemptCount + 1 })
       setResult(res.result)
       setPhase('result')
     } catch (err: unknown) {
-      const over = attemptOver(err)
-      if (over) {
-        // Sending it again cannot help. The start page shows what is left.
-        dropAnswers(attemptId)
-        setPhase('briefing')
-        setSubmitError(t(over === 'expired' ? 'assess.expired' : 'assess.attemptOver'))
-        setLoadAttempt((n) => n + 1)
+      if (syncRef.current !== sync) return
+      if (attemptOver(err)) {
+        // Sending it again cannot help.
+        dropAnswers(userId, attemptId)
+        showEnd(err)
         return
       }
       // The answers stay on screen so they can be sent again.
       submittedRef.current = false
-      setSubmitError(errorMessage(err))
+      setSubmitError(`${t('assess.submitFailed')} (${errorMessage(err)})`)
     } finally {
       setSubmitting(false)
     }
-  }, [id, attemptId, answers, t, refreshCertificates])
+  }, [id, userId, attemptId, t, refreshCertificates, showEnd])
+  const submitRef = useRef(handleSubmit)
+  submitRef.current = handleSubmit
 
-  useEffect(() => {
-    if (phase === 'playing' && attemptId && Object.keys(answers).length) keepAnswers(attemptId, answers)
-  }, [phase, attemptId, answers])
+  // Leaving the page sends what is left. The server scores it if nobody comes back in time.
+  useEffect(() => () => {
+    void syncRef.current?.flush()
+    syncRef.current?.stop()
+    syncRef.current = null
+  }, [id])
 
   useEffect(() => {
     if (phase !== 'playing' || deadline === null) return
@@ -268,10 +315,8 @@ export function AssessmentPlayer() {
 
   // Submit once when time runs out, with the answers as they are at that moment.
   const timeUp = phase === 'playing' && deadline !== null && secondsLeft === 0
-  const autoSubmitRef = useRef(handleSubmit)
-  autoSubmitRef.current = handleSubmit
   useEffect(() => {
-    if (timeUp) void autoSubmitRef.current()
+    if (timeUp) void submitRef.current(true)
   }, [timeUp])
 
   useEffect(() => {
@@ -284,7 +329,7 @@ export function AssessmentPlayer() {
       .then((res) => {
         setAssessment(res.assessment)
         // The clock is running, so go straight back to the questions.
-        if (res.assessment.attempt) return startRef.current()
+        if (res.assessment.attempt) return startRef.current(res.assessment.attempt.id)
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 404) setNotFound(true)
@@ -373,7 +418,7 @@ export function AssessmentPlayer() {
             <Button variant="primary"
               className="mt-6 w-full py-2.5"
               disabled={starting}
-              onClick={() => void start()}
+              onClick={() => void start(assessment.attempt?.id)}
             >
               {assessment.attempt ? t('assess.resume') : assessment.attemptCount === 0 ? t('assess.start') : t('assess.retake')}
             </Button>
@@ -403,6 +448,7 @@ export function AssessmentPlayer() {
           <h1 className="mt-5 font-display text-2xl font-bold text-ink">
             {result.awaitingReview ? t('assess.awaitingReview') : result.passed ? t('assess.passed') : t('assess.keepPracticing')}
           </h1>
+          {result.fromDraft && <p className="mt-2 text-sm text-muted">{t('assess.fromDraft')}</p>}
           {result.awaitingReview ? <p className="mt-2 text-sm text-muted">{t('assess.awaitingReviewDesc')}</p> : <>
           <p className="mt-1 text-4xl font-bold text-ink">{pct}%</p>
           <p className="mt-1 text-sm text-muted">
@@ -510,7 +556,9 @@ export function AssessmentPlayer() {
 
   const setAnswer = (val: string | string[]) => {
     if (timeUp || submitting) return
-    setAnswers((prev) => ({ ...prev, [q.id]: val }))
+    const next = { ...answers, [q.id]: val }
+    setAnswers(next)
+    syncRef.current?.edit(next)
   }
 
   const toggleMulti = (option: string) => {
@@ -544,8 +592,8 @@ export function AssessmentPlayer() {
 
       {submitError && (
         <div className="space-y-2">
-          <FormError>{t('assess.submitFailed')} ({submitError})</FormError>
-          <Button variant="primary" disabled={submitting} onClick={() => handleSubmit()}>{t('common.retry')}</Button>
+          <FormError>{submitError}</FormError>
+          {!submitting && <Button variant="primary" onClick={() => void handleSubmit(timeUp)}>{t('common.retry')}</Button>}
         </div>
       )}
 

@@ -56,7 +56,7 @@ Apply them in number order.
 | `202612260002_admin_guard_and_forum` | Keeps the last active admin; enrolled learners keep the forum of an unpublished course | In number order. It does not depend on `202612260001` or on the function |
 | `202612270001_legacy_refund_failures` | A refund from before `202612260001` that fails waits for an admin; restored access always belongs to its order; an admin's decision is checked against the current refund | After `202612260001`, three of whose functions it replaces. **If `202612260001` is ever run again, run this again after it**. Before the new function, which needs `settle_refund` |
 | `202612270002_course_owner_role` | Only instructors and admins can own courses | Before the new function, which relies on it. It does not depend on the other files dated `20261226` and `20261227` |
-| `202612280001_assessment_attempts` | Stores an attempt when it starts, with its deadline. Assessments with only essays no longer block certificates | After `202612250003`, whose `record_progress` it replaces. **If `202612250003` is ever run again, run this again after it.** Before the new function, which needs `start_attempt` |
+| `202612280001_assessment_attempts` | Stores an attempt when it starts, with its deadline, and the learner's answers so far, which are scored if the time runs out. Assessments with only essays, or without questions, no longer block certificates | After `202612250003`, whose `record_progress` it replaces. **If `202612250003` is ever run again, run this again after it.** Before the new function, which needs `start_attempt` |
 | `202612280002_effective_price` | Price after discount, for the catalogue's filters and order | Before the new function, which sorts by it. Rewrites the `courses` table, which blocks it for a moment |
 
 In this table and in [Roll back](#10-roll-back), `…0001` to `…0006` mean the `20261225` files.
@@ -129,7 +129,7 @@ select
     and to_regprocedure('public.settle_refund(uuid,uuid,text,text,text,boolean)') is not null as legacy_refunds,
   (select count(*) = 2 from pg_trigger where tgname in ('keep_course_owner_role', 'courses_owner_is_author')
     and tgenabled <> 'D') as course_owners,
-  to_regprocedure('public.start_attempt(uuid,uuid)') is not null
+  to_regprocedure('public.start_attempt(uuid,uuid,uuid)') is not null
     and pg_get_functiondef('public.record_progress(uuid,uuid,text[],uuid)'::regprocedure)
       like '%needs_review%' as assessment_attempts,
   exists (select from information_schema.columns where table_schema = 'public'
@@ -165,6 +165,7 @@ Until the new web app is live, and in every app installed before this release, a
 - An essay-only assessment can be submitted, but shows as *not passed, 0%*. The certificate is issued all the same.
 - A learner who started on the new web app and submits from an older app ends that same attempt.
 - The catalogue shows the newest 100 courses.
+- Older clients save no drafts. An attempt started on the new web app keeps the draft saved there.
 
 So the time limit can be avoided until nobody needs an older app. Then require the start:
 
@@ -426,7 +427,7 @@ The footer hides its social icons until their addresses are filled in under `SOC
 | `202612280001` | Adds columns, an index and functions. Replaces `record_progress` and `record_attempt` |
 | `202612280002` | Adds a column that the database fills in |
 
-The replaced functions keep their signatures, so the old Edge Function can still call them. `record_attempt` has three more parameters, all optional.
+The replaced functions keep their signatures, so the old Edge Function can still call them. `record_attempt` has four more parameters, all optional.
 
 To go back, deploy the function from the commit you noted in step 2, and choose the earlier deployment in Vercel (**confirm** how).
 
@@ -435,7 +436,7 @@ What the old function, at `3ce7424`, does on the new database:
 - It ignores the new columns. Saving a course works, without the check for other people's changes. Authors still cannot publish by saving, because the database enforces that.
 - **The security fixes in the function are gone.** People can register as instructors again, instructors can create published courses, the default password returns, and there are no rate limits.
 - Refunds leave access in place again, and refund and dispute events are ignored. Paystack is still told they arrived, so it does not send them again. After you return to the new function, repeat both refund queries in step 7 and check disputes and dashboard refunds from that time in Paystack.
-- Assessments are timed only by the learner's device again. Attempts in progress count as used, with a score of 0, until they are submitted. The new web app cannot start an assessment on the old function, so roll both back.
+- Assessments are timed only by the learner's device again. Attempts in progress count as used, with a score of 0, until they are submitted, and drafts are not scored. The new web app cannot start an assessment on the old function, so roll both back. **Neither can the new Android app, which cannot be rolled back on phones where it is installed:** its users cannot take assessments until the new function returns. Its catalogue falls back to the old list.
 - Refusing to remove the last admin still works, because the database does it, but the message is a general error.
 - A buyer who left a payment unfinished gets a general `409` for that course every time, because the old function never clears pending orders. A late payment on an order marked `failed` is taken but not completed. Look for these in Paystack's dashboard.
 - An email change that was waiting is not finished. The link only confirms the account, and the old address stays.

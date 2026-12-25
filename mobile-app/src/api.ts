@@ -78,6 +78,13 @@ export const price = (course: Course) => course.discountPrice ?? course.price
 export const naira = (value: number) => `₦${Number(value).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
 export const money = (value: number) => value === 0 ? t('common.free') : naira(value)
 
+/** An older server neither pages nor says so. It is asked for its whole list instead, or courses after the first page would be missing. */
+export const pagedCatalogue = (api: Client): Client => async <T>(path: string, body?: object, method?: string) => {
+  const page = await api<T>(path, body, method)
+  const whole = path.replace(/([?&])limit=20&?/, '$1')
+  return (page as CoursePage).hasMore === undefined && whole !== path ? api<T>(whole, body, method) : page
+}
+
 /** Adds a page to the courses on screen. One published meanwhile moves the pages along, so a course can come twice. */
 export function joinPages(known: Course[], page: CoursePage) {
   const fresh = page.courses.filter(course => !known.some(other => other.id === course.id))

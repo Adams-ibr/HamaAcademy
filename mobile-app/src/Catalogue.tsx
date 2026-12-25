@@ -1,7 +1,7 @@
-import React, { useContext, useEffect, useRef, useState } from 'react'
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { Client, Course, CoursePage, Enrollment, joinPages, Lists, money, Outline, price } from './api'
+import { Client, Course, CoursePage, Enrollment, joinPages, Lists, money, Outline, pagedCatalogue, price } from './api'
 import { date, known, t } from './i18n'
 import { minutes } from './media'
 import type { Go } from './navigation'
@@ -20,7 +20,7 @@ export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
     return () => clearTimeout(timer)
   }, [query])
   const path = home ? 'courses?limit=4' : `courses?limit=20&search=${encodeURIComponent(term)}`
-  const catalogue = useResource<CoursePage>(api, path)
+  const catalogue = useResource<CoursePage>(useMemo(() => pagedCatalogue(api), [api]), path)
   // The pages after the first one, for the search on screen.
   const [rest, setRest] = useState({ path, courses: [] as Course[], hasMore: false, busy: false, error: '' })
   const more = rest.path === path ? rest : undefined

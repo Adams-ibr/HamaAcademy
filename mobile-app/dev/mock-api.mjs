@@ -137,8 +137,23 @@ function findAssessment(user, id) {
   const item = course.assessments.find(a => a.id === id)
   const mine = attempts.filter(t => t.assessmentId === id && t.userId === user.id)
   // expire_attempts, with its 30 seconds for a slow network
-  mine.forEach(t => { if (t.status === 'open' && t.deadline && t.deadline + 30000 < Date.now()) t.status = 'expired' })
+  mine.forEach(t => {
+    if (t.status !== 'open' || !t.deadline || t.deadline + 30000 >= Date.now()) return
+    if (t.draft) submitAttempt(user, course, item, t, t.draft, true)
+    else t.status = 'expired'
+  })
   return { course, item, mine }
+}
+/** The end of record_attempt */
+function submitAttempt(user, course, item, attempt, answers, fromDraft = false) {
+  const right = item.questions.filter(q => q.type !== 'essay' && correct(q, answers[q.id])).length
+  const total = item.questions.filter(q => q.type !== 'essay').length
+  const score = total ? Math.round(100 * right / total) : 0
+  const needsReview = !total && item.questions.some(q => String(answers[q.id] ?? '').trim())
+  Object.assign(attempt, { status: 'submitted', score, needsReview, passed: !needsReview && score >= item.passingScore, at: new Date().toISOString() })
+  const { certificateId, certificateIssued } = recordProgress(user, course.id)
+  attempt.result = { attemptId: attempt.id, score, passed: attempt.passed, awaitingReview: needsReview, fromDraft, correct: right, total,
+    passingScore: item.passingScore, attemptedAt: attempt.at, gradedAnswers: {}, certificateIssued, certificateId }
 }
 const running = mine => mine.find(t => t.status === 'open')
 const askQuestions = item => item.questions.map(q => ({
@@ -293,12 +308,24 @@ function api(request) {
   match = /^POST \/me\/assessments\/([^/]+)\/start$/.exec(key)
   if (match) {
     const { item, mine } = findAssessment(user, match[1])
-    if (!running(mine)) {
+    if (body.attemptId) {
+      const known = mine.find(t => t.id === body.attemptId) ?? fail(409, 'Start the assessment before you submit it.', { code: 'attempt_not_started' })
+      if (known.status !== 'open') fail(409, 'This attempt is over.', { code: known.result && !known.result.fromDraft ? 'attempt_submitted' : 'attempt_expired', result: known.result })
+    } else if (!running(mine)) {
       if (mine.length >= item.retakeLimit) fail(409, 'You have used all your attempts for this assessment.', { code: 'attempts_used' })
       attempts.push({ id: randomUUID(), assessmentId: item.id, userId: user.id, status: 'open', score: 0, passed: false, at: new Date().toISOString(),
         deadline: item.timeLimit > 0 ? Date.now() + item.timeLimit * 60000 : null })
     }
-    return [200, { assessment: { ...mapAssessment(findAssessment(user, match[1])), questionCount: item.questions.length, questions: askQuestions(item) } }]
+    const view = mapAssessment(findAssessment(user, match[1]))
+    return [200, { assessment: { ...view, attempt: { ...view.attempt, answers: attempts.find(t => t.id === view.attempt.id).draft ?? {} },
+      questionCount: item.questions.length, questions: askQuestions(item) } }]
+  }
+  match = /^PUT \/me\/assessments\/([^/]+)\/attempt\/draft$/.exec(key)
+  if (match) {
+    const open = running(findAssessment(user, match[1]).mine)
+    if (!open || open.id !== body.attemptId) fail(409, 'This attempt has ended, so its answers can no longer be changed.', { code: 'attempt_ended' })
+    open.draft = body.answers
+    return [200, { ok: true }]
   }
   match = /^POST \/me\/assessments\/([^/]+)\/attempt$/.exec(key)
   if (match) {
@@ -307,15 +334,9 @@ function api(request) {
     if (attempt?.status === 'expired') fail(409, 'The time for this attempt is over, so it was not scored.', { code: 'attempt_expired' })
     if (attempt?.result) return [200, { result: attempt.result }]
     if (!attempt && mine.length >= item.retakeLimit) fail(409, 'You have used all your attempts for this assessment.', { code: 'attempts_used' })
-    const right = item.questions.filter(q => q.type !== 'essay' && correct(q, body.answers?.[q.id])).length
-    const total = item.questions.filter(q => q.type !== 'essay').length
-    const score = total ? Math.round(100 * right / total) : 0
-    const needsReview = !total && item.questions.some(q => String(body.answers?.[q.id] ?? '').trim())
+    if (body.fromDraft && !(attempt?.draft && attempt.deadline && attempt.deadline <= Date.now())) fail(409, 'This attempt is still running.', { code: 'attempt_running' })
     if (!attempt) attempts.push(attempt = { id: randomUUID(), assessmentId: item.id, userId: user.id })
-    Object.assign(attempt, { status: 'submitted', score, needsReview, passed: !needsReview && score >= item.passingScore, at: new Date().toISOString() })
-    const { certificateId, certificateIssued } = recordProgress(user, course.id)
-    attempt.result = { attemptId: attempt.id, score, passed: attempt.passed, awaitingReview: needsReview, correct: right, total,
-      passingScore: item.passingScore, attemptedAt: attempt.at, gradedAnswers: {}, certificateIssued, certificateId }
+    submitAttempt(user, course, item, attempt, body.fromDraft ? attempt.draft : body.answers ?? {}, !!body.fromDraft)
     return [200, { result: attempt.result }]
   }
   return fail(404, 'API endpoint not found.')

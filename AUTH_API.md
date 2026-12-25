@@ -135,7 +135,8 @@ A course published between two requests moves the pages along, so a client shoul
 | GET | `/me/assessments` | user | Assessments for enrolled courses, with best score and the attempt in progress |
 | GET | `/me/assessments/:id` | user, enrolled | One assessment, without answers. Does not start it |
 | POST | `/me/assessments/:id/start` | user, enrolled | Start an attempt, or return the one in progress; see [below](#taking-an-assessment) |
-| POST | `/me/assessments/:id/attempt` | user, enrolled | Submit `answers` for `attemptId`, get the graded result |
+| PUT | `/me/assessments/:id/attempt/draft` | user, enrolled | Save the `answers` so far for `attemptId` |
+| POST | `/me/assessments/:id/attempt` | user, enrolled | Submit `answers` for `attemptId`, or `fromDraft: true`, get the graded result |
 | GET | `/me/assignments` | user | Assignments for the user's courses |
 | POST | `/me/assignments` | user, enrolled | `action: "submit"` with `assignmentId` and `text` or `link` |
 | GET | `/me/certificates` | user | The user's certificates |
@@ -148,21 +149,31 @@ A completed enrolment stays completed when lessons are added to the course later
 
 ### Taking an assessment
 
-`POST …/start` returns `assessment` with its `questions` and `attempt`: `id`, `startedAt`, `deadline` and `remainingSeconds`. The last two are `null` without a time limit. A client should count down from `remainingSeconds`, because the device's clock can be wrong. Starting again, also on another device, returns the same attempt with the time that is left.
+`POST …/start` returns `assessment` with its `questions` and `attempt`: `id`, `startedAt`, `deadline`, `remainingSeconds` and the saved `answers`. `deadline` and `remainingSeconds` are `null` without a time limit. A client should count down from `remainingSeconds`, because the device's clock can be wrong. Starting again, also on another device, returns the same attempt with the time that is left.
+
+**To resume, send the known `attemptId`.** Then nothing new is started: if that attempt has ended, the reply is `409` with its `result`, if it was scored. Start without `attemptId` only when the learner asks for a new attempt.
 
 - **An attempt is used when it starts**, except that `attemptCount` leaves out the one in progress. An attempt without a time limit stays open until it is submitted.
-- A submission is accepted until 30 seconds after the deadline. After that the attempt has expired: score 0, not passed, and used. Late answers are stored but not scored.
+- A submission is accepted until 30 seconds after the deadline. After that **the last draft is scored** as if it had been submitted, and the result has `fromDraft: true`. Without a draft the attempt has expired: score 0, not passed, and used. Late answers are then stored but not scored. This happens at the next request that reads the learner's attempts, not at the deadline itself.
+- `PUT …/attempt/draft` replaces the draft, up to the same 30 seconds after the deadline. The last device to write wins, so one without changes should not write. Drafts give no score back.
+- `fromDraft: true` instead of `answers` submits the stored draft once the deadline has passed. A device whose clock runs out without newer answers should use it, so that it cannot replace the answers from another device.
 - Submitting the same `attemptId` again returns the stored result.
 - **Older clients** submit without `attemptId`. That ends the attempt in progress, or else stores a new one without checking the time. With `ASSESSMENT_START_REQUIRED=true` it is refused, and `GET /me/assessments/:id` has no `questions` until the attempt has started (`questionCount` is always there).
 
 | Status | `code` | Meaning |
 | --- | --- | --- |
 | `409` | `attempts_used` | No attempts left |
-| `409` | `attempt_expired` | The time was over. Sending it again does not help |
+| `409` | `attempt_expired` | The time was over. Has the `result` if a draft was scored. Sending it again does not help |
+| `409` | `attempt_submitted` | On start with `attemptId`: already submitted. Has the `result` |
+| `409` | `attempt_ended` | On saving a draft: the attempt is submitted or over |
+| `409` | `attempt_running` | On `fromDraft`: before the deadline, or there is no draft |
+| `413` | `answers_too_large` | A draft over 100,000 characters |
 | `409` | `attempt_not_started` | Unknown `attemptId`, or a start is required |
 | `422` | none | The assessment has no questions |
 
 **Essays are never graded**, and nobody but the learner sees them in the product. In a mixed assessment the score covers the other questions only. An assessment with only essays, at least one of them written, is stored with `awaitingReview: true`, `passed: false` and `total: 0`. It does not hold back the certificate. If every essay is blank, it counts as not passed.
+
+An assessment without questions can be saved but not taken, and does not hold back the certificate.
 
 ## Messages and notifications
 

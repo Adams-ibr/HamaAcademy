@@ -6,6 +6,7 @@ import { uid } from './utils'
 import i18n from './i18n'
 import { ApiError, onUnauthorized } from './api/client'
 import { errorMessage } from './errorMessage'
+import { clearAnswers } from './attempt'
 import { checkoutOutcome, type CheckoutOutcome } from './checkoutOutcome'
 import { authApi, getStoredToken, storeToken, clearStoredToken, studentApi } from './api/auth'
 import type { StudentEnrollment, StudentOrder, UserPreferences } from './api/auth'
@@ -280,6 +281,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     const token = getStoredToken()
+    clearAnswers()
     clearSession()
     if (token) {
       try {

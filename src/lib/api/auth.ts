@@ -656,7 +656,9 @@ export interface StudentAssessment {
   awaitingReview: boolean
   lastAttemptAt: string | null
   /** The attempt in progress. It is not part of attemptCount. remainingSeconds is null without a time limit. */
-  attempt: { id: string; startedAt: string; deadline: string | null; remainingSeconds: number | null } | null
+  attempt: { id: string; startedAt: string; deadline: string | null; remainingSeconds: number | null
+    /** The draft on the server. Only when starting. */
+    answers?: Record<string, string | string[]> } | null
 }
 
 export interface StudentAssessmentQuestion {
@@ -677,6 +679,8 @@ export interface AssessmentResult {
   score: number
   passed: boolean
   awaitingReview: boolean
+  /** The time ran out, and the last saved answers were scored. */
+  fromDraft: boolean
   correct: number
   total: number
   passingScore: number
@@ -850,13 +854,17 @@ export const studentApi = {
     return apiFetch<{ assessment: StudentAssessmentFull }>(`/api/auth/me/assessments/${id}`, { token })
   },
 
-  /** Starts the clock, or returns the attempt that is already running. */
-  startAssessment(token: string, id: string): Promise<{ assessment: StudentAssessmentFull }> {
-    return apiFetch<{ assessment: StudentAssessmentFull }>(`/api/auth/me/assessments/${id}/start`, { method: 'POST', body: {}, token })
+  /** Starts the clock, or returns the attempt that is already running. With an attemptId it only goes on with that one. */
+  startAssessment(token: string, id: string, attemptId?: string): Promise<{ assessment: StudentAssessmentFull }> {
+    return apiFetch<{ assessment: StudentAssessmentFull }>(`/api/auth/me/assessments/${id}/start`, { method: 'POST', body: { attemptId }, token })
   },
 
-  submitAssessment(token: string, id: string, attemptId: string, answers: Record<string, string | string[]>): Promise<{ result: AssessmentResult }> {
-    return apiFetch<{ result: AssessmentResult }>(`/api/auth/me/assessments/${id}/attempt`, { method: 'POST', body: { attemptId, answers }, token })
+  saveDraft(token: string, id: string, attemptId: string, answers: Record<string, string | string[]>): Promise<{ ok: boolean }> {
+    return apiFetch<{ ok: boolean }>(`/api/auth/me/assessments/${id}/attempt/draft`, { method: 'PUT', body: { attemptId, answers }, token })
+  },
+
+  submitAssessment(token: string, id: string, attemptId: string, answers: { answers: Record<string, string | string[]> } | { fromDraft: true }): Promise<{ result: AssessmentResult }> {
+    return apiFetch<{ result: AssessmentResult }>(`/api/auth/me/assessments/${id}/attempt`, { method: 'POST', body: { attemptId, ...answers }, token })
   }
 }
 

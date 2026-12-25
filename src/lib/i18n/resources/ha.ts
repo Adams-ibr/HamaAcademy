@@ -485,6 +485,9 @@ export default {
   },
 
   assess: {
+    fromDraft: "Lokaci ya ƙare, don haka an ba da maki ga amsoshin ƙarshe da suka iso gare mu.",
+    retrySaved: "Lokaci ya ƙare. Amsoshinka suna adane a wurinmu kuma za a ba su maki, ko da ka rufe shafin. Ana karɓo sakamakonka…",
+    retryUnsaved: "Lokaci ya ƙare, amma canje-canjenka na ƙarshe ba su iso gare mu ba tukuna. Ana sake gwadawa. Idan ba su iso kan lokaci ba, amsoshin da muke da su kaɗai za a ba maki.",
     resume: "Ci gaba da jarrabawa",
     clockNote: "Da zarar ka fara, ka yi amfani da gwaji ɗaya. Lokaci zai ci gaba da tafiya ko da ka fita ko ka sake buɗe shafin.",
     expired: "Lokaci ya ƙare kafin amsoshinka su iso gare mu, don haka ba a ba da maki ga wannan gwajin ba.",
@@ -1101,7 +1104,7 @@ export default {
     qtypeTruefalse: 'Gaskiya / Ƙarya',
     qtypeShort: 'Amsa gajere',
     qtypeEssay: 'Maƙala',
-    essayNote: "Ana adana dogayen amsoshi amma ba a ba su maki: babu hanyar yin haka a nan tukuna. Ba sa cikin maki ko sharuɗan Shaidar Kammalawa.",
+    essayNote: "Ana adana dogayen amsoshi, amma babu wanda zai iya ba su maki a nan tukuna, kuma ba sa ƙara maki. Jarrabawar da ta ƙunshi dogayen amsoshi kaɗai ba ta hana Shaidar Kammalawa idan ɗalibi ya rubuta wani abu. Idan ya aika ta babu komai, an yi amfani da gwaji ɗaya kuma bai ci ba.",
     qtypeFill: 'Cika gurbi',
     moveUp: 'Matsa sama',
     moveDown: 'Matsa ƙasa',
