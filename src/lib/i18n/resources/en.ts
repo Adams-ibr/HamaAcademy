@@ -1465,6 +1465,8 @@ export default {
     resolvePrompt: "{{action}}: what did you find in Paystack?",
     resolveSaved: "Decision recorded",
     resolveFailed: "Could not record the decision",
+    notReturnedConfirm: "Paystack reported this refund as processed, then as failed. Continue only if the money was not returned to the customer.",
+    refundChanged: "This refund changed since you loaded the page. Check it again.",
     refundPending: "Refund pending",
     refundFailedRestored: "Refund failed — access restored",
     checkPaystack: "Check this payment in Paystack",

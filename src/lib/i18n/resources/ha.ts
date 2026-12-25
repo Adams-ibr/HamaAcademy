@@ -1466,6 +1466,8 @@ export default {
     resolvePrompt: "{{action}}: me ka gani a Paystack?",
     resolveSaved: "An adana shawarar",
     resolveFailed: "Ba a iya adana shawarar ba",
+    notReturnedConfirm: "Paystack ya ce an mayar da kuɗin, sannan daga baya ya ce ya gaza. Ci gaba kawai idan ba a mayar wa abokin ciniki kuɗin ba.",
+    refundChanged: "Wannan maido kuɗi ya canza tun da ka buɗe shafin. Sake duba shi.",
     refundPending: "Ana jiran maido kuɗi",
     refundFailedRestored: "Maido kuɗi ya gaza — an dawo da damar shiga",
     checkPaystack: "Duba wannan biyan kuɗi a Paystack",

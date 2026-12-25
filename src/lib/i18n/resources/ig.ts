@@ -1465,6 +1465,8 @@ export default {
     resolvePrompt: "{{action}}: gịnị ka ị hụrụ na Paystack?",
     resolveSaved: "E dekọrọ mkpebi ahụ",
     resolveFailed: "Enweghị ike idekọ mkpebi ahụ",
+    notReturnedConfirm: "Paystack kwuru na nkwụghachi a gara nke ọma, mechaa kwuo na ọ dara. Gaa n'ihu naanị ma ọ bụrụ na e nyeghachighị onye ahịa ego ahụ.",
+    refundChanged: "Nkwụghachi a agbanweela kemgbe i mepere ibe a. Lelee ya ọzọ.",
     refundPending: "Nkwụghachi na-eche",
     refundFailedRestored: "Nkwụghachi dara — e weghachiri ohere",
     checkPaystack: "Lelee ụgwọ a na Paystack",

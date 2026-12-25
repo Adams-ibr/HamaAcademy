@@ -47,7 +47,8 @@ test('Academy migrations on a fresh database', async t => {
     'supabase/migrations/202612250001_roles_and_accounts.sql', 'supabase/migrations/202612250002_order_integrity.sql', 'supabase/migrations/202612250003_curriculum_revision.sql',
     'supabase/migrations/202612250004_avatars_bucket.sql', 'supabase/migrations/202612250005_catalog_counters.sql',
     'supabase/migrations/202612250006_author_status_in_save.sql', 'supabase/migrations/202612260001_refund_events.sql',
-    'supabase/migrations/202612260002_admin_guard_and_forum.sql']) {
+    'supabase/migrations/202612260002_admin_guard_and_forum.sql', 'supabase/migrations/202612270001_legacy_refund_failures.sql',
+    'supabase/migrations/202612270002_course_owner_role.sql']) {
     await db.exec(await readFile(file, 'utf8'))
   }
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0]

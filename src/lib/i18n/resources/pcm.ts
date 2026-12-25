@@ -1465,6 +1465,8 @@ export default {
     resolvePrompt: "{{action}}: wetin you see for Paystack?",
     resolveSaved: "We don save am",
     resolveFailed: "We no fit save am",
+    notReturnedConfirm: "Paystack first talk say dis refund don go, later e talk say e no work. Continue only if di money no go back to customer.",
+    refundChanged: "Dis refund don change since you open di page. Check am again.",
     refundPending: "Refund dey wait",
     refundFailedRestored: "Refund no work — access don come back",
     checkPaystack: "Check dis payment for Paystack",

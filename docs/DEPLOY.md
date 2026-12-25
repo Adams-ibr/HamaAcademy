@@ -1,6 +1,6 @@
 # Release runbook: December 2026
 
-How to release what is on `main` at `22d64ba`: database migrations `202612250001` to `202612250006`, `202612260001` and `202612260002`, the `auth` Edge Function, the web app and the Android app.
+How to release what is on `main` at `22d64ba`: database migrations `202612250001` to `202612250006`, `202612260001` and `202612260002`, plus `202612270001` and `202612270002`, which were added after that commit, the `auth` Edge Function, the web app and the Android app.
 
 Statements come from the code in this repository. **Confirm** marks what the code cannot show, such as dashboard settings, CLI behaviour and Paystack's replies.
 
@@ -53,7 +53,9 @@ Apply them in number order.
 | `202612250005_catalog_counters` | **Optional.** Real student and course counts | After `…0002`. Nothing depends on it |
 | `202612250006_author_status_in_save` | An author's save cannot undo an admin's publish | After `…0003`, which installs an older `save_curriculum`. If you ever run `…0003` again, run this again too |
 | `202612260001_refund_events` | Refund status, disputes and admin decisions on orders; keeps the enrolments that a refund removes, so that a failed refund can give them back | After `202612250002`, whose columns it uses and whose `refund_order` it replaces. **If `202612250002` is ever run again, run this again after it**, or refunds delete progress for good. Before the new function |
-| `202612260002_admin_guard_and_forum` | Keeps the last active admin; enrolled learners keep the forum of an unpublished course | Last, in number order. It does not depend on `202612260001` or on the function |
+| `202612260002_admin_guard_and_forum` | Keeps the last active admin; enrolled learners keep the forum of an unpublished course | In number order. It does not depend on `202612260001` or on the function |
+| `202612270001_legacy_refund_failures` | A refund from before `202612260001` that fails waits for an admin; restored access always belongs to its order; an admin's decision is checked against the current refund | After `202612260001`, three of whose functions it replaces. **If `202612260001` is ever run again, run this again after it**. Before the new function, which needs `settle_refund` |
+| `202612270002_course_owner_role` | Only instructors and admins can own courses | Before the new function, which relies on it. It does not depend on the other files dated `20261226` and `20261227` |
 
 In this table and in [Roll back](#10-roll-back), `…0001` to `…0006` mean the `20261225` files.
 
@@ -71,6 +73,16 @@ In this table and in [Roll back](#10-roll-back), `…0001` to `…0006` mean the
   -- restore the data here
   alter table public.profiles enable trigger keep_an_active_admin;
   ```
+
+### The course-owner triggers
+
+`202612270002` adds a trigger to `profiles` and one to `courses`. Existing rows are not checked. From then on, a statement that takes the role `instructor` or `admin` from someone who owns courses fails, and so does one that gives a course to anyone else. Suspending an owner still works. List courses that already break the rule, and give them to someone else:
+
+```sql
+select c.id, c.title, p.email, p.role
+from public.courses c join public.profiles p on p.id = c.instructor_id
+where p.role not in ('instructor', 'admin');
+```
 
 ### Optional: `202612250005`
 
@@ -110,11 +122,16 @@ select
   to_regprocedure('public.resolve_refund(uuid,uuid,text,text)') is not null
     and pg_get_functiondef('public.refund_order(uuid)'::regprocedure)
       like '%revoked_enrollments%' as refund_events,
+  coalesce(pg_get_functiondef(to_regprocedure('public.apply_refund_event(text,text,bigint,text)'))
+    like '%failed_needs_review%', false)
+    and to_regprocedure('public.settle_refund(uuid,uuid,text,text,text,boolean)') is not null as legacy_refunds,
+  (select count(*) = 2 from pg_trigger where tgname in ('keep_course_owner_role', 'courses_owner_is_author')
+    and tgenabled <> 'D') as course_owners,
   exists (select from pg_trigger where tgrelid = 'public.profiles'::regclass
     and tgname = 'keep_an_active_admin' and tgenabled <> 'D') as admin_guard;
 ```
 
-If `refund_events` is `false` although the file was applied, `202612250002` was run after it. Run `202612260001` again.
+If `refund_events` is `false` although the file was applied, `202612250002` was run after it. Run `202612260001` again, then `202612270001`. If only `legacy_refunds` is `false`, run `202612270001`.
 
 Until step 4 is done, the old function still runs on the new database:
 
@@ -296,10 +313,10 @@ order by o.created_at;
 
 Look up each `payment_reference` in Paystack's dashboard:
 
-- **Refund processed:** nothing to do, apart from access left in place (the query above). To record it, send `processed` with a note to the [API route](../AUTH_API.md#post-adminordersidrefundresolve). That does not remove access left in place.
-- **Refund failed:** the buyer is still owed the money. Send `failed` with a note to the same route. The order becomes *completed* and the buyer has the courses again, without earlier progress if it was deleted. Then refund it again under Admin, and repeat the query above: access that predates `202612250002` is not removed by the refund.
+- **Refund processed:** nothing to do, apart from access left in place (the query above). To record it, send `processed` with a note and `expectedStatus` `null` to the [API route](../AUTH_API.md#post-adminordersidrefundresolve). That does not remove access left in place.
+- **Refund failed:** the buyer is still owed the money. Send `failed` with a note and `expectedStatus` `null` to the same route. The order becomes *completed* and the buyer has the courses again, without earlier progress if it was deleted. Then refund it again under Admin, which also removes access that predates `202612250002`.
 
-If Paystack reports one of these refunds as failed later on, the same happens automatically: the order becomes *completed* and the buyer is enrolled again.
+If Paystack reports one of these refunds as failed later on, Admin, Orders flags the order and nothing else changes. Settle it there in the same way.
 
 ### Buyers who paid twice
 
@@ -378,6 +395,8 @@ The footer hides its social icons until their addresses are filled in under `SOC
 | `…0006` | Replaces `save_curriculum` only |
 | `202612260001` | Adds columns, a table and functions. Replaces `refund_order` |
 | `202612260002` | Adds a trigger and its function. Replaces `course_forum` |
+| `202612270001` | Adds `settle_refund`. Replaces `restore_refunded_order`, `apply_refund_event` and `resolve_refund` |
+| `202612270002` | Adds two triggers and their functions |
 
 The replaced functions keep their signatures, so the old Edge Function can still call them.
 

@@ -1,6 +1,7 @@
 import { requireAdmin, requireUser } from './identity.ts'
 import { selectAll } from './paging.ts'
 import { errorResponse, json, supabase } from './runtime.ts'
+import { pathId, uuid } from './users.ts'
 
 // ---------------------------------------------------------------------------
 // Announcements
@@ -43,6 +44,7 @@ export async function handleAdminCreateAnnouncement(req: Request): Promise<Respo
   const title = (body.title ?? '').trim()
   const message = (body.message ?? '').trim()
   if (!title) return errorResponse(422, 'Announcement title is required.')
+  if (body.courseId && !uuid(body.courseId)) return errorResponse(422, 'Course does not exist.')
 
   const { data: announcement, error: insertError } = await supabase
     .from('announcements')
@@ -54,6 +56,7 @@ export async function handleAdminCreateAnnouncement(req: Request): Promise<Respo
     })
     .select('*')
     .single()
+  if (insertError?.code === '23503' && body.courseId) return errorResponse(422, 'Course does not exist.')
   if (insertError || !announcement) {
     return errorResponse(500, 'Failed to create announcement: ' + (insertError?.message ?? 'unknown error'))
   }
@@ -82,12 +85,12 @@ export async function handleAdminDeleteAnnouncement(req: Request): Promise<Respo
   const guard = await requireAdmin(req)
   if (guard instanceof Response) return guard
 
-  const url = new URL(req.url)
-  const id = url.pathname.split('/').filter(Boolean).at(-1) ?? ''
-  if (!id) return errorResponse(422, 'Announcement id is required.')
+  const id = pathId(req)
+  if (!id) return errorResponse(404, 'Announcement not found.')
 
-  const { error } = await supabase.from('announcements').delete().eq('id', id)
+  const { data, error } = await supabase.from('announcements').delete().eq('id', id).select('id')
   if (error) return errorResponse(500, 'Failed to delete announcement: ' + error.message)
+  if (!data.length) return errorResponse(404, 'Announcement not found.')
   return json({ ok: true })
 }
 
