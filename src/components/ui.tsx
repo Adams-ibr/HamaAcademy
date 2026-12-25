@@ -1,8 +1,8 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
-import { Check, Minus, Plus, Search, Star, X } from 'lucide-react'
+import { AlertCircle, Check, Eye, EyeOff, Minus, Plus, Search, Star, X } from 'lucide-react'
 import { cn, initials } from '../lib/utils'
 import { EASE } from '../lib/motion'
 
@@ -10,14 +10,73 @@ export function Button({ className, variant, ...props }: ButtonHTMLAttributes<HT
   return <button className={cn(variant === 'primary' ? 'btn-primary' : variant === 'outline' ? 'btn-outline' : 'btn-ghost', 'active:scale-[0.98]', className)} {...props} />
 }
 
-export function Input({ className, label, error, ...props }: InputHTMLAttributes<HTMLInputElement> & { label?: string; error?: string }) {
+type InputProps = InputHTMLAttributes<HTMLInputElement> & { label?: string; error?: string; trailing?: ReactNode }
+
+export function Input({ className, label, error, trailing, id, ...props }: InputProps) {
+  const autoId = useId()
+  const inputId = id ?? autoId
+  const errorId = `${inputId}-error`
+  const input = (
+    <input
+      id={inputId}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error ? errorId : undefined}
+      className={cn('input-base', error && 'border-danger focus:border-danger focus:ring-danger/20', trailing && 'pr-10', className)}
+      {...props}
+    />
+  )
   return (
     <div>
-      {label && <label className="label-base">{label}</label>}
-      <input className={cn('input-base', error && 'border-danger focus:border-danger focus:ring-danger/20', className)} {...props} />
-      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+      {label && <label htmlFor={inputId} className="label-base">{label}</label>}
+      {trailing ? <div className="relative">{input}{trailing}</div> : input}
+      {error && <p id={errorId} role="alert" className="mt-1 text-xs text-danger">{error}</p>}
     </div>
   )
+}
+
+/** Password field with a show/hide toggle. */
+export function PasswordInput(props: Omit<InputProps, 'type' | 'trailing'>) {
+  const { t } = useTranslation()
+  const [show, setShow] = useState(false)
+  return (
+    <Input
+      {...props}
+      type={show ? 'text' : 'password'}
+      trailing={
+        <button
+          type="button"
+          onClick={() => setShow(!show)}
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
+          aria-label={t('common.showPassword')}
+          aria-pressed={show}
+        >
+          {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        </button>
+      }
+    />
+  )
+}
+
+export function FormError({ children }: { children?: ReactNode }) {
+  if (!children) return null
+  return <p role="alert" className="rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{children}</p>
+}
+
+/** Shown when data could not be loaded, so a failed request is never mistaken for an empty list. */
+export function LoadError({ message, onRetry, className }: { message?: string; onRetry: () => void; className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <div role="alert" className={cn('card flex flex-col items-center gap-3 p-10 text-center', className)}>
+      <AlertCircle className="h-8 w-8 text-danger" />
+      <p className="text-sm text-ink">{message ?? t('common.loadFailed')}</p>
+      <Button variant="outline" onClick={onRetry}>{t('common.retry')}</Button>
+    </div>
+  )
+}
+
+export function Loading() {
+  const { t } = useTranslation()
+  return <p role="status" className="py-16 text-center text-sm text-muted">{t('common.loading')}</p>
 }
 
 const AVATAR_COLORS = ['bg-brand-500', 'bg-[#1E7B4F]', 'bg-[#B7791F]', 'bg-[#16417F]', 'bg-[#5B6472]', 'bg-[#8AADD9]']
@@ -200,7 +259,7 @@ export function SearchInput({ value, onChange, placeholder, className }: { value
   return (
     <div className={cn('relative', className)}>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="input-base pl-9" />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} className="input-base pl-9" />
     </div>
   )
 }

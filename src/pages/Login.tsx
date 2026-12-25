@@ -1,22 +1,21 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Eye, EyeOff, LogIn } from 'lucide-react'
+import { LogIn } from 'lucide-react'
 import { AuthShell } from '../components/AuthShell'
 import { authApi } from '../lib/api/auth'
 import { useApp } from '../lib/store'
-import { Button, Input } from '../components/ui'
-import { homePath } from '../lib/utils'
+import { Button, FormError, Input, PasswordInput } from '../components/ui'
+import { homePath, safeNext, withNext } from '../lib/utils'
 
 export default function Login() {
   const { login, toast } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
   const [params] = useSearchParams()
-  const next = params.get('next')
+  const next = safeNext(params.get('next'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [show, setShow] = useState(false)
   const [remember, setRemember] = useState(true)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -32,8 +31,7 @@ export default function Login() {
       return
     }
     toast(t('auth.login.welcomeBack'), t('auth.login.welcomeBody', { name: res.user.name.split(' ')[0] }))
-    const target = next && next.startsWith('/') ? next : homePath(res.user.role)
-    nav(target)
+    nav(next ?? homePath(res.user.role))
   }
 
   const resend = async () => {
@@ -53,19 +51,11 @@ export default function Login() {
     <AuthShell
       title={t('auth.login.title')}
       subtitle={t('auth.login.subtitle')}
-      footer={<>{t('auth.login.newHere')} <Link to="/register" className="font-medium text-brand-700 hover:underline">{t('auth.login.createAccount')}</Link></>}
+      footer={<>{t('auth.login.newHere')} <Link to={withNext('/register', next)} className="font-medium text-brand-700 hover:underline">{t('auth.login.createAccount')}</Link></>}
     >
       <form onSubmit={submit} className="space-y-4">
-        <Input label={t('auth.login.email')} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} />
-        <div>
-          <label className="label-base">{t('auth.login.password')}</label>
-          <div className="relative">
-            <input type={show ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="input-base pr-10" />
-            <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink" aria-label={t('auth.login.password')}>
-              {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
-        </div>
+        <Input label={t('auth.login.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} />
+        <PasswordInput label={t('auth.login.password')} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
         <div className="flex items-center justify-between text-sm">
           <label className="flex items-center gap-2 text-muted">
             <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded border-line accent-brand-500" />
@@ -73,14 +63,14 @@ export default function Login() {
           </label>
           <Link to="/forgot-password" className="font-medium text-brand-700 hover:underline">{t('auth.login.forgot')}</Link>
         </div>
-        {error && <p className="rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>}
-        <Button type="submit" disabled={loading} className="w-full">
+        <FormError>{error}</FormError>
+        <Button variant="primary" type="submit" disabled={loading} className="w-full">
           {loading ? t('auth.login.submitting') : <><LogIn className="h-4 w-4" /> {t('auth.login.submit')}</>}
         </Button>
       </form>
 
       <Button type="button" variant="outline" className="mt-4 w-full" disabled={loading || !email || !password} onClick={resend}>
-        Resend confirmation email
+        {t('auth.login.resend')}
       </Button>
     </AuthShell>
   )

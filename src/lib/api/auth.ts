@@ -37,7 +37,6 @@ export function clearStoredToken() {
   }
 }
 
-export type RegisterRole = Extract<Role, 'student' | 'instructor'>
 
 export type AdminRole = 'student' | 'instructor' | 'admin' | 'support'
 
@@ -837,7 +836,7 @@ export const studentApi = {
 }
 
 export const authApi = {
-  register(input: { name: string; email: string; password: string; role: RegisterRole }): Promise<RegisterResponse> {
+  register(input: { name: string; email: string; password: string }): Promise<RegisterResponse> {
     return apiFetch<RegisterResponse>('/api/auth/register', { method: 'POST', body: input })
   },
 

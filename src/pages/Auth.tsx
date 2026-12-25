@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, KeyRound, MailCheck } from 'lucide-react'
 import { AuthShell } from '../components/AuthShell'
 import { useApp } from '../lib/store'
-import { Button, Input } from '../components/ui'
+import { Button, FormError, Input, PasswordInput } from '../components/ui'
 
 export default function ForgotPassword() {
   const { forgotPassword, toast } = useApp()
@@ -40,9 +40,9 @@ export default function ForgotPassword() {
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4">
-          <Input label={t('auth.forgot.email')} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} />
-          {error && <p className="rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>}
-          <Button type="submit" disabled={loading} className="w-full">{loading ? t('auth.forgot.sending') : t('auth.forgot.send')}</Button>
+          <Input label={t('auth.forgot.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} />
+          <FormError>{error}</FormError>
+          <Button variant="primary" type="submit" disabled={loading} className="w-full">{loading ? t('auth.forgot.sending') : t('auth.forgot.send')}</Button>
         </form>
       )}
     </AuthShell>
@@ -97,10 +97,10 @@ export function ResetPassword() {
       footer={<Link to="/login" className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline"><ArrowLeft className="h-4 w-4" /> {t('auth.forgot.backToLogin')}</Link>}
     >
       <form onSubmit={submit} className="space-y-4">
-        <Input label={t('auth.reset.newPassword')} type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.reset.confirmHint')} />
-        <Input label={t('auth.reset.confirmNew')} type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={t('auth.reset.confirmHint')} />
-        {error && <p className="rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>}
-        <Button type="submit" disabled={loading} className="w-full">{loading ? t('auth.reset.submitting') : t('auth.reset.submit')}</Button>
+        <PasswordInput label={t('auth.reset.newPassword')} autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.register.passwordHint')} />
+        <PasswordInput label={t('auth.reset.confirmNew')} autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={t('auth.reset.confirmHint')} />
+        <FormError>{error}</FormError>
+        <Button variant="primary" type="submit" disabled={loading} className="w-full">{loading ? t('auth.reset.submitting') : t('auth.reset.submit')}</Button>
       </form>
     </AuthShell>
   )

@@ -2,7 +2,10 @@ import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { MotionConfig } from 'framer-motion'
 import { AppProvider, useApp } from '../lib/store'
-import { homePath } from '../lib/utils'
+import { useTranslation } from 'react-i18next'
+import { homePath, safeNext, withNext } from '../lib/utils'
+import i18n from '../lib/i18n'
+import { LoadError } from '../components/ui'
 import { Navbar } from '../components/Navbar'
 import { Footer } from '../components/Footer'
 import { ToastHost } from '../components/toast'
@@ -44,6 +47,7 @@ const InstructorProfile = lazy(() => import('./Marketing').then(m => ({ default:
 const Instructors = lazy(() => import('./Marketing').then(m => ({ default: m.Instructors })))
 const Pricing = lazy(() => import('./Marketing').then(m => ({ default: m.Pricing })))
 const Support = lazy(() => import('./Marketing').then(m => ({ default: m.Support })))
+const LegalPage = lazy(() => import('./Legal'))
 const InstructorDashboard = lazy(() => import('./Instructor').then(m => ({ default: m.InstructorDashboard })))
 const InstructorStudents = lazy(() => import('./Instructor').then(m => ({ default: m.InstructorStudents })))
 const InstructorAnalytics = lazy(() => import('./Instructor').then(m => ({ default: m.InstructorAnalytics })))
@@ -74,8 +78,8 @@ class RouteBoundary extends Component<{ children: ReactNode }> {
   render() {
     if (!this.state.failed) return this.props.children
     return <main className="container-page py-20 text-center" role="alert">
-      <p>Unable to load this page.</p>
-      <button className="btn-primary mt-4" onClick={() => window.location.reload()}>Reload page</button>
+      <p>{i18n.t('common.loadFailed')}</p>
+      <button className="btn-primary mt-4" onClick={() => window.location.reload()}>{i18n.t('common.reload')}</button>
     </main>
   }
 }
@@ -88,17 +92,30 @@ function AuthLoader() {
   )
 }
 
+function SessionError() {
+  const { retrySession } = useApp()
+  const { t } = useTranslation()
+  return <main className="container-page py-20"><LoadError message={t('common.networkError')} onRetry={retrySession} /></main>
+}
+
+function LoginRedirect() {
+  const { pathname, search, hash } = useLocation()
+  return <Navigate to={withNext('/login', pathname + search + hash)} replace />
+}
+
 function RequireAuth() {
   const { currentUser, authStatus } = useApp()
   if (authStatus === 'loading') return <AuthLoader />
-  if (!currentUser) return <Navigate to={`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`} replace />
+  if (authStatus === 'error') return <SessionError />
+  if (!currentUser) return <LoginRedirect />
   return <Outlet />
 }
 
 function RequireRole({ role }: { role: string }) {
   const { currentUser, authStatus } = useApp()
   if (authStatus === 'loading') return <AuthLoader />
-  if (!currentUser) return <Navigate to={`/login?next=${encodeURIComponent(window.location.pathname)}`} replace />
+  if (authStatus === 'error') return <SessionError />
+  if (!currentUser) return <LoginRedirect />
   if (currentUser.role !== role && currentUser.role !== 'admin') return <Navigate to={homePath(currentUser.role)} replace />
   return <Outlet />
 }
@@ -108,9 +125,8 @@ function PublicOnly() {
   const location = useLocation()
   if (authStatus === 'loading') return <AuthLoader />
   if (currentUser) {
-    const next = new URLSearchParams(location.search).get('next')
-    const target = next && next.startsWith('/') ? next : homePath(currentUser.role)
-    return <Navigate to={target} replace />
+    const next = safeNext(new URLSearchParams(location.search).get('next'))
+    return <Navigate to={next ?? homePath(currentUser.role)} replace />
   }
   return <Outlet />
 }
@@ -133,12 +149,13 @@ function ScrollToTop() {
 
 function NotFound() {
   const nav = useNavigate()
+  const { t } = useTranslation()
   return (
     <div className="container-page py-24 text-center">
       <p className="font-display text-6xl font-bold text-brand-700">404</p>
-      <h1 className="mt-4 font-display text-2xl font-bold text-ink">Page not found</h1>
-      <p className="mt-2 text-muted">The page you're looking for doesn't exist or has moved.</p>
-      <button onClick={() => nav('/')} className="btn-primary mt-6">Back to home</button>
+      <h1 className="mt-4 font-display text-2xl font-bold text-ink">{t('common.pageNotFound')}</h1>
+      <p className="mt-2 text-muted">{t('common.pageNotFoundBody')}</p>
+      <button onClick={() => nav('/')} className="btn-primary mt-6">{t('common.backToHome')}</button>
     </div>
   )
 }
@@ -169,45 +186,45 @@ const NAV_ICONS = {
 }
 
 const STUDENT_NAV: NavItem[] = [
-  { label: 'Dashboard', to: '/dashboard', icon: I(NAV_ICONS.dash), end: true },
-  { label: 'My Learning', to: '/my-learning', icon: I(NAV_ICONS.book) },
-  { label: 'Discover', to: '/courses', icon: I(NAV_ICONS.search) },
-  { label: 'Wishlist', to: '/wishlist', icon: I(NAV_ICONS.heart) },
-  { label: 'Certificates', to: '/certificates', icon: I(NAV_ICONS.cert) },
-  { label: 'My Orders', to: '/orders', icon: I(NAV_ICONS.cart) },
-  { label: 'Assignments', to: '/assignments', icon: I(NAV_ICONS.assign) },
-  { label: 'Assessments', to: '/assessments', icon: I(NAV_ICONS.assess) },
-  { label: 'Calendar', to: '/calendar', icon: I(NAV_ICONS.cal) },
-  { label: 'Messages', to: '/messages', icon: I(NAV_ICONS.msg) },
-  { label: 'Community', to: '/community', icon: I(NAV_ICONS.users) }
+  { label: 'nav.dashboard', to: '/dashboard', icon: I(NAV_ICONS.dash), end: true },
+  { label: 'nav.myLearning', to: '/my-learning', icon: I(NAV_ICONS.book) },
+  { label: 'nav.discover', to: '/courses', icon: I(NAV_ICONS.search) },
+  { label: 'nav.wishlist', to: '/wishlist', icon: I(NAV_ICONS.heart) },
+  { label: 'nav.certificates', to: '/certificates', icon: I(NAV_ICONS.cert) },
+  { label: 'nav.orders', to: '/orders', icon: I(NAV_ICONS.cart) },
+  { label: 'nav.assignments', to: '/assignments', icon: I(NAV_ICONS.assign) },
+  { label: 'nav.assessments', to: '/assessments', icon: I(NAV_ICONS.assess) },
+  { label: 'nav.calendar', to: '/calendar', icon: I(NAV_ICONS.cal) },
+  { label: 'nav.messages', to: '/messages', icon: I(NAV_ICONS.msg) },
+  { label: 'nav.community', to: '/community', icon: I(NAV_ICONS.users) }
 ]
 
 const INSTRUCTOR_NAV: NavItem[] = [
-  { label: 'Dashboard', to: '/instructor', icon: I(NAV_ICONS.dash), end: true },
-  { label: 'My Courses', to: '/instructor/courses', icon: I(NAV_ICONS.book) },
-  { label: 'Create Course', to: '/instructor/courses/new', icon: I(NAV_ICONS.plus) },
-  { label: 'Students', to: '/instructor/students', icon: I(NAV_ICONS.users) },
-  { label: 'Assignments', to: '/instructor/assignments', icon: I(NAV_ICONS.assign) },
-  { label: 'Community', to: '/community', icon: I(NAV_ICONS.users) },
-  { label: 'Analytics', to: '/instructor/analytics', icon: I(NAV_ICONS.chart) },
-  { label: 'Earnings', to: '/instructor/earnings', icon: I(NAV_ICONS.wallet) },
-  { label: 'Messages', to: '/messages', icon: I(NAV_ICONS.msg) }
+  { label: 'nav.dashboard', to: '/instructor', icon: I(NAV_ICONS.dash), end: true },
+  { label: 'nav.myCourses', to: '/instructor/courses', icon: I(NAV_ICONS.book) },
+  { label: 'nav.createCourse', to: '/instructor/courses/new', icon: I(NAV_ICONS.plus) },
+  { label: 'nav.students', to: '/instructor/students', icon: I(NAV_ICONS.users) },
+  { label: 'nav.assignments', to: '/instructor/assignments', icon: I(NAV_ICONS.assign) },
+  { label: 'nav.community', to: '/community', icon: I(NAV_ICONS.users) },
+  { label: 'nav.analytics', to: '/instructor/analytics', icon: I(NAV_ICONS.chart) },
+  { label: 'nav.earnings', to: '/instructor/earnings', icon: I(NAV_ICONS.wallet) },
+  { label: 'nav.messages', to: '/messages', icon: I(NAV_ICONS.msg) }
 ]
 
 const ADMIN_NAV: NavItem[] = [
-  { label: 'Dashboard', to: '/admin', icon: I(NAV_ICONS.dash), end: true },
-  { label: 'Users', to: '/admin/users', icon: I(NAV_ICONS.user) },
-  { label: 'Instructors', to: '/admin/instructors', icon: I(NAV_ICONS.users) },
-  { label: 'Courses', to: '/admin/courses', icon: I(NAV_ICONS.book) },
-  { label: 'Categories', to: '/admin/categories', icon: I(NAV_ICONS.tag) },
-  { label: 'Enrollments', to: '/admin/enrollments', icon: I(NAV_ICONS.users) },
-  { label: 'Certificates', to: '/admin/certificates', icon: I(NAV_ICONS.cert) },
-  { label: 'Orders', to: '/admin/orders', icon: I(NAV_ICONS.cart) },
-  { label: 'Payments', to: '/admin/payments', icon: I(NAV_ICONS.card) },
-  { label: 'Announcements', to: '/admin/announcements', icon: I(NAV_ICONS.megaphone) },
-  { label: 'Reports', to: '/admin/reports', icon: I(NAV_ICONS.report) },
-  { label: 'Analytics', to: '/admin/analytics', icon: I(NAV_ICONS.chart) },
-  { label: 'Settings', to: '/admin/settings', icon: I(NAV_ICONS.settings) }
+  { label: 'nav.dashboard', to: '/admin', icon: I(NAV_ICONS.dash), end: true },
+  { label: 'nav.users', to: '/admin/users', icon: I(NAV_ICONS.user) },
+  { label: 'nav.instructors', to: '/admin/instructors', icon: I(NAV_ICONS.users) },
+  { label: 'nav.courses', to: '/admin/courses', icon: I(NAV_ICONS.book) },
+  { label: 'nav.categories', to: '/admin/categories', icon: I(NAV_ICONS.tag) },
+  { label: 'nav.enrollments', to: '/admin/enrollments', icon: I(NAV_ICONS.users) },
+  { label: 'nav.certificates', to: '/admin/certificates', icon: I(NAV_ICONS.cert) },
+  { label: 'nav.orders', to: '/admin/orders', icon: I(NAV_ICONS.cart) },
+  { label: 'nav.payments', to: '/admin/payments', icon: I(NAV_ICONS.card) },
+  { label: 'nav.announcements', to: '/admin/announcements', icon: I(NAV_ICONS.megaphone) },
+  { label: 'nav.reports', to: '/admin/reports', icon: I(NAV_ICONS.report) },
+  { label: 'nav.analytics', to: '/admin/analytics', icon: I(NAV_ICONS.chart) },
+  { label: 'nav.adminSettings', to: '/admin/settings', icon: I(NAV_ICONS.settings) }
 ]
 
 export default function App() {
@@ -240,15 +257,19 @@ export default function App() {
           } />
           <Route path="/verify-certificate/:id" element={<VerifyCertificate />} />
           <Route path="/search" element={<Search />} />
+          <Route path="/terms" element={<LegalPage title="footer.terms" />} />
+          <Route path="/privacy" element={<LegalPage title="footer.privacy" />} />
         </Route>
 
         <Route element={<PublicOnly />}>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password" element={<ResetPassword />} />
-          <Route path="/verify-email" element={<VerifyEmail />} />
         </Route>
+
+        {/* Reached from emailed links, so they must work whether or not someone is logged in. */}
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
 
         <Route element={<RequireAuth />}>
           <Route path="/checkout" element={<Checkout />} />

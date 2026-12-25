@@ -13,17 +13,9 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
         </Link>
         <div>
           <h2 className="max-w-md font-display text-3xl font-bold leading-snug text-white">
-            {t('auth.quote')}
+            {t('brand.tagline')}
           </h2>
-          <p className="mt-4 max-w-md text-brand-200">{t('auth.quoteAuthor')}</p>
-          <div className="mt-10 grid max-w-md grid-cols-3 gap-4 border-t border-brand-700 pt-8">
-            {[[t('auth.statLearners'), t('auth.statLearnersLabel')], [t('auth.statCourses'), t('auth.statCoursesLabel')], [t('auth.statSatisfaction'), t('auth.statSatisfactionLabel')]].map(([v, l]) => (
-              <div key={l}>
-                <p className="text-2xl font-bold text-white">{v}</p>
-                <p className="text-xs text-brand-300">{l}</p>
-              </div>
-            ))}
-          </div>
+          <p className="mt-4 max-w-md text-brand-200">{t('landing.heroBody')}</p>
         </div>
       </div>
       <div className="relative flex flex-1 items-center justify-center bg-paper px-4 py-12">

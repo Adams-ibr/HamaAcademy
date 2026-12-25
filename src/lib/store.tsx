@@ -24,8 +24,18 @@ export interface CartCourse {
   level?: string
 }
 
+type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error'
+type LoadStatus = 'loading' | 'ready' | 'error'
+type StudentDataStatus = Record<'enrollments' | 'orders' | 'certificates' | 'notifications', LoadStatus>
+
+const STUDENT_DATA_LOADING: StudentDataStatus = { enrollments: 'loading', orders: 'loading', certificates: 'loading', notifications: 'loading' }
+
 interface AppState {
-  authStatus: 'loading' | 'authenticated' | 'unauthenticated'
+  /** 'error' means there is a saved session that could not be checked, for example while offline. */
+  authStatus: AuthStatus
+  retrySession: () => void
+  studentData: StudentDataStatus
+  reloadStudentData: () => Promise<void>
   currentUser: AuthUser | null
   savedCourses: SavedCourse[]
   enrollments: Enrollment[]
@@ -39,7 +49,7 @@ interface AppState {
   certificates: Certificate[]
   toasts: Toast[]
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; user?: AuthUser }>
-  register: (name: string, email: string, password: string, role: 'student' | 'instructor') => Promise<{ ok: boolean; error?: string; user?: AuthUser; pendingConfirmation?: boolean }>
+  register: (name: string, email: string, password: string) => Promise<{ ok: boolean; error?: string; user?: AuthUser; pendingConfirmation?: boolean }>
   logout: () => Promise<void>
   forgotPassword: (email: string) => Promise<{ ok: boolean; error?: string }>
   resetPassword: (token: string, password: string) => Promise<{ ok: boolean; error?: string }>
@@ -51,7 +61,7 @@ interface AppState {
   addToCart: (courseId: string) => Promise<boolean>
   removeFromCart: (courseId: string) => Promise<boolean>
   checkout: () => Promise<'completed' | 'redirected'>
-  verifyCheckout: (reference: string) => Promise<{ ok: boolean; error?: string; enrollments?: StudentEnrollment[]; order?: StudentOrder }>
+  verifyCheckout: (reference: string) => Promise<{ ok: boolean; error?: string; status?: number; enrollments?: StudentEnrollment[]; order?: StudentOrder }>
   markNotificationsRead: () => void
   toast: (title: string, message?: string, kind?: Toast['kind']) => void
   dismissToast: (id: string) => void
@@ -120,7 +130,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [unreadMsg, setUnreadMsg] = useState(0)
   const listQueue = useRef(Promise.resolve())
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
-  const [authStatus, setAuthStatus] = useState<'loading' | 'authenticated' | 'unauthenticated'>('loading')
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('loading')
+  const [sessionAttempt, setSessionAttempt] = useState(0)
+  const [studentData, setStudentData] = useState<StudentDataStatus>(STUDENT_DATA_LOADING)
   const [enrollments, setEnrollments] = useState<Enrollment[]>([])
   const [cart, setCart] = useState<string[]>([])
   const [cartCourses, setCartCourses] = useState<Record<string, CartCourse>>({})
@@ -145,18 +157,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => () => Object.values(timers.current).forEach((t) => clearTimeout(t)), [])
 
+  // Each list succeeds or fails on its own, so one failing endpoint cannot make the others look empty.
   const hydrateStudentData = useCallback(async (token: string) => {
-    try {
-      const [enRes, ordersRes, certsRes, notifRes] = await Promise.all([
-        studentApi.listEnrollments(token),
-        studentApi.listOrders(token),
-        studentApi.listCertificates(token),
-        studentApi.listNotifications(token)
-      ])
-      if (getStoredToken() !== token) return
-      setEnrollments(enRes.enrollments.map(toEnrollment))
-      setOrders(ordersRes.orders.map(toOrder))
-      setCertificates(certsRes.certificates.map((c) => ({
+    const load = async <T,>(name: keyof StudentDataStatus, request: Promise<T>, apply: (result: T) => void) => {
+      let status: LoadStatus = 'ready'
+      try {
+        const result = await request
+        if (getStoredToken() !== token) return
+        apply(result)
+      } catch {
+        if (getStoredToken() !== token) return
+        status = 'error'
+      }
+      setStudentData((s) => ({ ...s, [name]: status }))
+    }
+    setStudentData(STUDENT_DATA_LOADING)
+    await Promise.all([
+      load('enrollments', studentApi.listEnrollments(token), (r) => setEnrollments(r.enrollments.map(toEnrollment))),
+      load('orders', studentApi.listOrders(token), (r) => setOrders(r.orders.map(toOrder))),
+      load('certificates', studentApi.listCertificates(token), (r) => setCertificates(r.certificates.map((c) => ({
         id: c.id,
         userId: c.userId,
         courseId: c.courseId,
@@ -165,8 +184,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         completionDate: c.completionDate,
         verificationCode: c.verificationCode,
         course: c.course
-      })))
-      setNotifications(notifRes.notifications.map((n) => ({
+      })))),
+      load('notifications', studentApi.listNotifications(token), (r) => setNotifications(r.notifications.map((n) => ({
         id: n.id,
         userId: n.userId,
         type: n.type,
@@ -175,11 +194,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         read: n.read,
         createdAt: n.createdAt,
         link: n.link
-      })))
-    } catch {
-      /* keep local fallback data when offline */
-    }
+      }))))
+    ])
   }, [])
+
+  const reloadStudentData = useCallback(async () => {
+    const token = getStoredToken()
+    if (token) await hydrateStudentData(token)
+  }, [hydrateStudentData])
+
+  const retrySession = useCallback(() => setSessionAttempt((n) => n + 1), [])
 
   useEffect(() => {
     const token = getStoredToken()
@@ -188,23 +212,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return
     }
     let cancelled = false
+    setAuthStatus('loading')
     authApi.me(token)
       .then(({ user }) => {
-        if (cancelled) return
+        if (cancelled || getStoredToken() !== token) return
         setCurrentUser(normalizeUser(user))
         setAuthStatus('authenticated')
         hydrateStudentData(token)
       })
       .catch((error) => {
-        if (cancelled) return
-        if (error instanceof ApiError && error.status === 401) clearStoredToken()
+        // Someone may have logged in while this check was still running.
+        if (cancelled || getStoredToken() !== token) return
+        const rejected = error instanceof ApiError && error.status === 401
+        if (rejected) clearStoredToken()
         setCurrentUser(null)
-        setAuthStatus('unauthenticated')
+        setAuthStatus(rejected ? 'unauthenticated' : 'error')
       })
     return () => {
       cancelled = true
     }
-  }, [hydrateStudentData])
+  }, [hydrateStudentData, sessionAttempt])
 
   const login = useCallback(async (email: string, password: string) => {
     try {
@@ -219,9 +246,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [hydrateStudentData])
 
-  const register = useCallback(async (name: string, email: string, password: string, role: 'student' | 'instructor') => {
+  const register = useCallback(async (name: string, email: string, password: string) => {
     try {
-      const { user, pendingConfirmation } = await authApi.register({ name, email, password, role })
+      const { user, pendingConfirmation } = await authApi.register({ name, email, password })
       return { ok: true, user: normalizeUser(user), pendingConfirmation: !!pendingConfirmation }
     } catch (err) {
       return { ok: false, error: getErrorMessage(err) }
@@ -405,7 +432,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       applyOrder(token, result.order, result.enrollments)
       return { ok: true, ...result }
     } catch (err) {
-      return { ok: false, error: getErrorMessage(err) }
+      return { ok: false, error: getErrorMessage(err), status: err instanceof ApiError ? err.status : undefined }
     }
   }, [currentUser, applyOrder])
 
@@ -505,7 +532,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value: AppState = {
-    authStatus, currentUser, savedCourses, enrollments, wishlist, cart, cartCourses, notifications,
+    authStatus, retrySession, studentData, reloadStudentData, currentUser, savedCourses, enrollments, wishlist, cart, cartCourses, notifications,
     unreadMsg, setUnreadMsg, orders, certificates, toasts,
     login, register, logout, forgotPassword, resetPassword, verifyEmail, enroll, completeLesson,
     setCurrentLesson, toggleWishlist, addToCart, removeFromCart, checkout, verifyCheckout, markNotificationsRead,
