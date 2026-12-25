@@ -248,7 +248,7 @@ export default function LearningPlayer() {
             <Link to="/my-learning" className="rounded p-1.5 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('player.backToMyLearningAria')}><ChevronLeft className="h-5 w-5" /></Link>
             <div className="hidden sm:block">
               <Link to={`/courses/${course.slug}`} className="text-sm font-semibold text-ink hover:text-brand-700">{course.title}</Link>
-              <p className="text-xs text-muted">{course.instructorName && <>{course.instructorName} · </>}<Rating value={course.rating} size="xs" /></p>
+              <div className="text-xs text-muted">{course.instructorName && <>{course.instructorName} · </>}<Rating value={course.rating} size="xs" /></div>
             </div>
           </div>
           <div className="flex items-center gap-2">

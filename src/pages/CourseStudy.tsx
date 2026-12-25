@@ -189,8 +189,8 @@ export default function CourseStudy() {
         <div className="card p-5 sm:p-6">
           <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold text-ink"><Target className="h-5 w-5 text-brand-500" /> {t('study.whatYouLearn')}</h2>
           <div className="grid gap-2 sm:grid-cols-2">
-            {course.objectives.map((o) => (
-              <p key={o.id} className="flex items-start gap-2 text-sm text-muted"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> {o.text}</p>
+            {course.objectives.map((o, i) => (
+              <p key={i} className="flex items-start gap-2 text-sm text-muted"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> {o.text}</p>
             ))}
           </div>
         </div>
