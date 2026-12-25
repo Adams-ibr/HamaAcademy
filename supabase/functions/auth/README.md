@@ -1,7 +1,7 @@
 # Supabase Edge Function: `auth`
 
 The whole Hama Academy API, not only auth, as one Supabase Edge Function (Deno).
-Routes are listed in [`AUTH_API.md`](../../../AUTH_API.md). The Vercel frontend proxies `/api/auth/*` to it via `vercel.json`
+Routes, status codes and rate limits are in [`AUTH_API.md`](../../../AUTH_API.md). The Vercel frontend proxies `/api/auth/*` to it via `vercel.json`
 rewrites, so `VITE_API_URL` stays `https://www.hamaacademy.com`.
 
 ## Structure and checks
@@ -33,11 +33,15 @@ clear this cache. Authenticated requests always bypass it.
 ## Deploy
 
 For a new project, run `schema.sql` once before applying migrations. Existing
-projects should apply only outstanding migrations. Deploy the migration, Edge
-Function and web app together: the new RPCs require the migration and the
-`course-media` bucket changes to private. Existing uploaded lesson URLs are
-signed for one hour when an enrolled student loads the course. External video
-hosts must enforce their own access controls.
+projects should apply only outstanding migrations. Apply migrations first, then
+deploy the function straight away, then the web app. For `202612250001` to
+`202612250006` follow [docs/DEPLOY.md](../../../docs/DEPLOY.md): one of them is
+optional and overwrites stored counts.
+
+The `course-media` bucket is private. Uploaded lesson files are signed for one
+hour when an enrolled learner, the course's author or an admin loads the course.
+External video hosts must enforce their own access controls. The public `avatars`
+bucket is created by `202612250004_avatars_bucket.sql`.
 
 `202612220002_learning.sql` follows Phase 1. It adds per-account carts and
 wishlists, course discussions, instructor/student mail, coursework and sales
@@ -57,7 +61,7 @@ Use `ALLOWED_ORIGINS` for additional trusted checkout return origins.
 supabase login
 supabase link --project-ref firbojtflhjdkhnjvgwd
 
-# 2. Set the frontend origin (used in reset-password email links)
+# 2. Set the frontend origin (used in emailed links and as the default allowed origin)
 supabase secrets set FRONTEND_URL=https://www.hamaacademy.com
 
 # 3. Apply database changes before the function
@@ -79,16 +83,16 @@ after adding it. No `VITE_API_URL` change needed.
 ```bash
 curl -X POST https://firbojtflhjdkhnjvgwd.supabase.co/functions/v1/auth/register \
   -H 'Content-Type: application/json' \
-  -d '{"name":"Test","email":"test@example.com","password":"<PASSWORD>","role":"student"}'
+  -d '{"name":"Test","email":"test@example.com","password":"<PASSWORD>"}'
 ```
 
 This creates a real account and sends a real email, so use an address you own.
-Expected: `201` with `{ "user": ..., "pendingConfirmation": true }`.
+Expected: `201` with `{ "user": ..., "pendingConfirmation": true }`. New accounts are
+always students; an admin creates or promotes instructors.
 
 ## Notes
 
 - Confirm the emailed link, then log in to receive a session token.
-- Local checks (Node 22.18+): `npm ci`, `npm test`, `npm run build` and
-  `npx deno check --node-modules-dir=none --no-lock supabase/functions/auth/index.ts`.
+- `npm test` also runs on Node 22.18 or later.
 - Requires the **service role** key, which Supabase injects automatically as
   `SUPABASE_SERVICE_ROLE_KEY` in edge function env.
