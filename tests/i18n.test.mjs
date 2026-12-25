@@ -22,8 +22,6 @@ test('every key used on a page exists', () => {
   for (const dir of ['src/pages', 'src/components', 'src/layouts', 'src/lib']) {
     for (const file of readdirSync(dir).filter(name => /\.tsx?$/.test(name) && name !== 'data.ts')) {
       for (const [, key] of readFileSync(`${dir}/${file}`, 'utf8').matchAll(/\bt\(\s*['"]([\w.]+)['"]/g)) {
-        // AdminInstructors passes its English text as the default value.
-        if (key.startsWith('adminInstructors.')) continue
         if (!(key in locales.en) && !(`${key}_other` in locales.en)) missing.push(`${file}: ${key}`)
       }
     }
