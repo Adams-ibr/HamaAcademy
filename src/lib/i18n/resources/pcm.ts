@@ -5,6 +5,7 @@ export default {
   },
 
   common: {
+    sessionEnded: "Your session don end. Log in again to continue.",
     somethingWrong: "Something don go wrong. Abeg try again.",
     rateLimited: "You don try too many times. Try again after {{minutes}} min.",
     rateLimitedLater: "You don try too many times. Try again later.",
@@ -220,7 +221,7 @@ export default {
       submit: 'Update password',
       submitting: 'De update…',
       updated: 'Password don update',
-      updatedBody: 'You fit log in now with your new password.',
+      updatedBody: "Password don change. Log in again with your new password.",
       failed: 'Something no gree.',
       invalidTitle: 'Reset link no good',
       invalidSubtitle: 'This reset link no correct.',
@@ -528,7 +529,7 @@ export default {
     notFound: 'We no find dis course',
     backToMyLearning: 'Go back to My Learning',
     lessonsCompleted: 'Lessons wey you don finish',
-    hoursLearned: 'Hours wey you don learn',
+    timeLearned: "Time wey you don learn",
     certificate: 'Certificate',
     earned: 'You don get am',
     eligible: 'Ready to claim am',
@@ -681,6 +682,10 @@ export default {
   },
 
   checkout: {
+    notFound: "We no see this payment for this account",
+    notFoundBody: "Log in with the account wey you use pay. If you start again, you fit pay two times.",
+    switchAccount: "Use another account",
+    backToCart: "Go back to cart",
     continuePayment: "Continue payment",
     startOver: "Start again",
     abandoned: "You never finish your payment",
@@ -847,6 +852,7 @@ export default {
   },
 
   instrCourses: {
+    liveAdminOnly: "Na only admin fit unpublish course wey dey live.",
     myCourses: 'My Courses',
     myCoursesDesc: 'Create, manage, and publish your courses.',
     newCourse: 'New course',
@@ -1305,7 +1311,7 @@ export default {
     refundIssued: 'Refund don give',
     refund: 'Refund',
     payments: 'Payments',
-    grossRevenue: 'Gross revenue',
+    grossRevenue: "Gross (before refund)",
     last6Months: 'Last 6 months',
     instructorPayouts: 'Teacher payout',
     revenueShare: '70% revenue share',

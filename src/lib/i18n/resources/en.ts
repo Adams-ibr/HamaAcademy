@@ -5,6 +5,7 @@ export default {
   },
 
   common: {
+    sessionEnded: "Your session has ended. Log in again to continue.",
     somethingWrong: "Something went wrong. Please try again.",
     rateLimited: "Too many attempts. Try again in {{minutes}} min.",
     rateLimitedLater: "Too many attempts. Try again later.",
@@ -220,7 +221,7 @@ export default {
       submit: 'Update password',
       submitting: 'Updating…',
       updated: 'Password updated',
-      updatedBody: 'You can now log in with your new password.',
+      updatedBody: "Password changed. Sign in again with your new password.",
       failed: 'Something went wrong.',
       invalidTitle: 'Invalid reset link',
       invalidSubtitle: 'This password reset link is missing or malformed.',
@@ -528,7 +529,7 @@ export default {
     notFound: 'Course not found',
     backToMyLearning: 'Back to My Learning',
     lessonsCompleted: 'Lessons completed',
-    hoursLearned: 'Hours learned',
+    timeLearned: "Time learned",
     certificate: 'Certificate',
     earned: 'Earned',
     eligible: 'Ready to claim',
@@ -681,6 +682,10 @@ export default {
   },
 
   checkout: {
+    notFound: "We couldn't find this payment on this account",
+    notFoundBody: "Sign in with the account you paid from. If you start over, you may pay twice.",
+    switchAccount: "Use another account",
+    backToCart: "Back to cart",
     continuePayment: "Continue payment",
     startOver: "Start over",
     abandoned: "Your payment was not finished",
@@ -847,6 +852,7 @@ export default {
   },
 
   instrCourses: {
+    liveAdminOnly: "Live courses can only be unpublished by an admin.",
     myCourses: 'My Courses',
     myCoursesDesc: 'Create, manage, and publish your courses.',
     newCourse: 'New course',
@@ -1305,7 +1311,7 @@ export default {
     refundIssued: 'Refund issued',
     refund: 'Refund',
     payments: 'Payments',
-    grossRevenue: 'Gross revenue',
+    grossRevenue: "Gross (before refunds)",
     last6Months: 'Last 6 months',
     instructorPayouts: 'Instructor payouts',
     revenueShare: '70% revenue share',
