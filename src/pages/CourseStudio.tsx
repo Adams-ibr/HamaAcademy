@@ -583,17 +583,18 @@ export default function CourseStudio() {
       setTab('preview')
       return
     }
-    setDraft((d) => ({ ...d, status: 'published' }))
-    const published = { ...draft, status: 'published' as const }
-    localStorage.setItem(key, JSON.stringify(published))
+    // Only admins publish; the server sends anyone else's course to review, or
+    // leaves it live if an admin already published it.
+    const published: StudioDraft = { ...draft, status: isAdmin ? 'published' : 'pending' }
+    let saved: { course: { status: CourseStatus } }
     setSaveState('saving')
     const token = getStoredToken()
     try {
       if (isEdit && id && token) {
         if (isAdmin) {
-          await courseApi.saveCourseContent(token, id, toContentInput(published))
+          saved = await courseApi.saveCourseContent(token, id, toContentInput(published))
         } else {
-          await courseApi.instructorSaveCourseContent(token, id, toContentInput(published))
+          saved = await courseApi.instructorSaveCourseContent(token, id, toContentInput(published))
         }
       } else if (token && currentUser) {
         const catId = draft.categoryId || categories[0]?.id
@@ -613,16 +614,18 @@ export default function CourseStudio() {
         const saveContent = isAdmin
           ? courseApi.saveCourseContent
           : courseApi.instructorSaveCourseContent
-        await saveContent(token, course.id, toContentInput({ ...published, status: 'published' }, course.id))
+        saved = await saveContent(token, course.id, toContentInput(published, course.id))
         localStorage.removeItem(key)
         nav(`/instructor/courses/${course.id}/edit`, { replace: true })
       } else {
         throw new Error('Sign in to save the course.')
       }
+      const status = saved.course.status
+      setDraft((d) => ({ ...d, status }))
       setSaveState('saved')
-      toast(t('instrCourses.publishedSuccess'), t('instrCourses.publishedSuccessBody'))
+      if (status === 'published') toast(t('instrCourses.publishedSuccess'), t('instrCourses.publishedSuccessBody'))
+      else toast(t('instrCourses.submitSuccess'), t('instrCourses.submitSuccessBody'))
     } catch (err) {
-      setDraft((d) => ({ ...d, status: published.status }))
       setSaveState('dirty')
       toast(t('instrCourses.publishFailed'), err instanceof Error ? err.message : t('admin.errorGeneric'), 'error')
     }
@@ -672,7 +675,7 @@ export default function CourseStudio() {
           <Button variant="outline" onClick={() => document.getElementById('course-draft-import')?.click()}><FilePlus2 className="h-4 w-4" /> Import</Button>
           <Button variant="outline" onClick={exportDraft}><Download className="h-4 w-4" /> Export</Button>
           <Button variant="outline" onClick={saveNow}><Save className="h-4 w-4" /> {t('instrCourses.saveDraft')}</Button>
-          <Button onClick={publish}>{t('instrCourses.publish')}</Button>
+          <Button onClick={publish}>{isAdmin ? t('instrCourses.publish') : t('instrCourses.submitForReview')}</Button>
         </div>
       </div>
 
@@ -1077,7 +1080,7 @@ export default function CourseStudio() {
                 </li>
               ))}
             </ul>
-            <Button className="w-full" onClick={publish} disabled={!complete}><Check className="h-4 w-4" /> {t('instrCourses.publish')}</Button>
+            <Button className="w-full" onClick={publish} disabled={!complete}><Check className="h-4 w-4" /> {isAdmin ? t('instrCourses.publish') : t('instrCourses.submitForReview')}</Button>
             {!complete && <p className="text-center text-xs text-muted">{t('instrCourses.publishWarning')}</p>}
           </div>
         </div>
