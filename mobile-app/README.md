@@ -26,15 +26,50 @@ for a production build. Supply `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWOR
 `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` as repository secrets. Use the
 original signing key and increment `android.versionCode` when shipping updates.
 
+## Try it without production data
+
+`dev/mock-api.mjs` is an in-memory copy of the API routes the app calls, with sample
+courses in Hausa. It needs no packages and forgets everything when it stops.
+
+```sh
+node dev/mock-api.mjs                                    # port 8787, or set PORT
+EXPO_PUBLIC_API_URL=http://10.0.2.2:8787 npm run android
+```
+
+`10.0.2.2` is this computer as the Android emulator sees it. For a USB phone run
+`adb reverse tcp:8787 tcp:8787` and use `http://localhost:8787`. The address is compiled
+into the JavaScript; run `npx expo start --clear` if the app still uses the old one.
+Use a debug build: release builds block plain HTTP.
+
+Sign in with `student@hama.test` or `instructor@hama.test`, password `hama-test-1`.
+These accounts exist only in the mock.
+
+| To test | Do this |
+|---|---|
+| Registration | Open the confirmation link that the mock prints. |
+| Confirmation email not sent (503) | Register an address that starts with `noemail`. |
+| Payment | Buy "Python don Masu Farawa", then **Pay** or **Decline the card**. |
+| Quiz and certificate | "Tushen Zane da Figma": finish it and pass "Gwajin zane". |
+| Videos | "Robotics da Arduino": YouTube, Vimeo, an mp4 file and a broken link. |
+| HTML lessons | "Launi da rubutu" and "Darasin bidiyo a cikin rubutu". |
+| Covers | A photo, the course editor's SVG, none, and a broken link. |
+| Progress that cannot be saved | Open `http://localhost:8787/mock/progress?fail=1`; `fail=0` ends it. |
+| Slow network | Start the mock with `MOCK_DELAY_MS=2000`. |
+
+Community, messages, assignments, notifications and teaching are empty in the mock, and
+what is posted there is not kept. Uploaded media with expiring links needs the real server.
+
 ## Device smoke test
 
 1. Browse as a guest, register, confirm by email, sign in and restart. Check that
-   an offline restart offers retry and that signing out hides the previous account.
+   an offline restart keeps the account, shows a retry where content is missing, and that
+   signing out hides the previous account.
 2. Enroll in a free course. Play a lesson, mark it complete and check resume
    and progress on the web. Submit a quiz and check certificate verification.
 3. Save a course and open Cart. With a **test** Paystack account, check success,
-   cancellation and app restart. Reopen Cart to verify a pending reference.
-   Only a completed order from the API should open My Learning.
+   cancellation and app restart. Payment opens inside the app. After a restart, Cart
+   offers to check the pending reference. Only a completed order from the API should
+   open the course.
 4. Submit an assignment and post a discussion. Sign in as the instructor,
    reply, grade it in Profile → Teaching dashboard, and check the student's
    notifications, feedback and messages. Verify roster and earnings against web.
