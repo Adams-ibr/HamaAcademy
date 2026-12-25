@@ -4,7 +4,7 @@ A learning platform with a web app, an Android app and one shared API.
 
 | Path | What it is |
 | --- | --- |
-| `src/`, `public/`, `index.html` | Web app: React 18, Vite, Tailwind. Deployed on Vercel |
+| `src/`, `public/`, `index.html` | Web app: React 18, Vite 6, react-router 7, Tailwind. Deployed on Vercel |
 | `mobile-app/` | Mobile app: Expo SDK 54, with its own `package.json` ([README](mobile-app/README.md)) |
 | `supabase/functions/auth/` | The API, a Supabase Edge Function ([README](supabase/functions/auth/README.md), [routes](AUTH_API.md)) |
 | `schema.sql`, `supabase/migrations/` | Database baseline for new projects, then the migrations |
@@ -13,7 +13,7 @@ A learning platform with a web app, an Android app and one shared API.
 
 ## Run it
 
-Web, with Node 24 as in CI:
+Web, with Node 24 as in CI. The build needs Node 20 or later, also on Vercel; the tests need a newer one, see the [function README](supabase/functions/auth/README.md#notes).
 
 ```sh
 npm ci
@@ -51,7 +51,7 @@ No workflow updates the database or the API. Release in this order, because newe
 2. Deploy the `auth` function.
 3. Deploy the web app. If Vercel deploys `main` automatically, do steps 1 and 2 before merging.
 
-[docs/DEPLOY.md](docs/DEPLOY.md) is the runbook for the December 2026 release: migrations `202612250001` to `202612250006`, checks, data clean-up and rollback. First-time setup is in the [function README](supabase/functions/auth/README.md). `vercel.json` rewrites `/api/auth/*` to the function and sets the security headers.
+[docs/DEPLOY.md](docs/DEPLOY.md) is the runbook for the December 2026 release: migrations `202612250001` to `202612260002`, checks, data clean-up and rollback. [docs/OWNER-CHECKLIST.md](docs/OWNER-CHECKLIST.md) lists what only the owner can do. First-time setup is in the [function README](supabase/functions/auth/README.md). `vercel.json` rewrites `/api/auth/*` to the function and sets the security headers.
 
 ## Environment variables
 
@@ -75,6 +75,8 @@ No workflow updates the database or the API. Release in this order, because newe
 A signed run fails if any of the four secrets is missing, if the keystore holds a debug key, or if the APK or AAB was not signed with that keystore. `ANDROID_KEYSTORE_B64` is the output of `base64 -w0 release.keystore`. Keep a backup of the keystore outside GitHub: installed apps only accept updates signed with the same key. `hama-academy-preview` builds are debug-signed and for testing only.
 
 ## Security follow-ups for the owner
+
+The full release list is in [docs/OWNER-CHECKLIST.md](docs/OWNER-CHECKLIST.md).
 
 - [ ] Rotate the admin password that was committed in `supabase/create-admin.sql`. It is still in the git history.
 - [ ] Never use a keystore created with the old workflow's fallback password, which is also in the git history.
