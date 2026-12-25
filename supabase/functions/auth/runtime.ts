@@ -1,4 +1,5 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { ipBucket } from './rules.ts'
 
 export const SUPABASE_URL = Deno.env.get('SUPABASE_URL')
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -63,6 +64,52 @@ export function json(body: unknown, status = 200): Response {
 
 export function errorResponse(status: number, message: string): Response {
   return json({ error: message }, status)
+}
+
+/** A failure the client cannot act on: log the detail, return a generic message and a short code. */
+export function failure(status: number, code: string, message: string, detail: unknown): Response {
+  const e = detail as { message?: string; code?: string } | null
+  console.error(`[${code}]`, e?.code ?? '', e?.message ?? detail)
+  return json({ error: message, code }, status)
+}
+
+export function tooManyRequests(retryAfter: number): Response {
+  const response = json({
+    error: `Too many attempts. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`, code: 'RATE_LIMITED', retryAfter
+  }, 429)
+  response.headers.set('Retry-After', String(retryAfter))
+  return response
+}
+
+/**
+ * Address to rate-limit by, or null when no header holds one.
+ *
+ * Browsers and the mobile app arrive as client -> Vercel rewrite -> Supabase.
+ * Vercel documents that it overwrites X-Forwarded-For with the client's address.
+ * We assume, and must confirm on the deployed function, that Supabase appends to
+ * it rather than replacing it, so the client is the first valid entry. The last
+ * entry and cf-connecting-ip would name Vercel's shared egress; they are only a
+ * fallback, so that sending a malformed header does not switch the limits off.
+ *
+ * TODO(deploy check, required): sign in once through the site and once directly at
+ * the function URL with a forged X-Forwarded-For, then compare user_sessions.ip.
+ * Site sign-ins must show the visitor's address, not Vercel's (else visitors share
+ * one limit); if the forged value is stored, direct callers can evade IP limits.
+ *
+ * The function URL is also public, and a direct caller may be able to invent the
+ * first entry. So IP limits raise the cost of abuse but are not a hard barrier.
+ */
+export function clientIp(req: Request): string | null {
+  const candidates = [
+    ...(req.headers.get('x-forwarded-for') ?? '').split(','),
+    req.headers.get('cf-connecting-ip') ?? '',
+    req.headers.get('x-real-ip') ?? ''
+  ]
+  for (const candidate of candidates) {
+    const bucket = ipBucket(candidate)
+    if (bucket) return bucket
+  }
+  return null
 }
 
 export async function readBody(req: Request): Promise<Record<string, unknown>> {

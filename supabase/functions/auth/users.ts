@@ -5,9 +5,11 @@ import {
   isEmail,
   mapProfile,
   requireAdmin,
+  unusablePassword,
   type ProfileRow
 } from './identity.ts'
-import { corsHeaders, errorResponse, json, readBody, supabase } from './runtime.ts'
+import { generateAndEmailLink } from './email.ts'
+import { corsHeaders, errorResponse, failure, json, readBody, supabase } from './runtime.ts'
 
 interface AdminUserRow extends ProfileRow {
   lastSignInAt?: string
@@ -39,7 +41,7 @@ export async function handleAdminListUsers(req: Request): Promise<Response> {
     .order('joined_at', { ascending: false })
     .range(offset, offset + perPage - 1)
 
-  if (error) return errorResponse(500, 'Failed to load users: ' + error.message)
+  if (error) return failure(500, 'USERS_LOAD_FAILED', 'Failed to load users.', error)
 
   const rows = (data ?? []) as ProfileRow[]
   const users = rows.map((r) => ({
@@ -78,7 +80,7 @@ export async function handleAdminCreateUser(req: Request): Promise<Response> {
     password_hash: passwordHash,
     email_confirmed: true
   })
-  if (profileError) return errorResponse(500, 'Failed to create profile: ' + profileError.message)
+  if (profileError) return failure(500, 'USER_CREATE_FAILED', 'Failed to create profile.', profileError)
 
   const profile = await getProfile(id)
   if (!profile) return errorResponse(500, 'Account created but profile could not be loaded.')
@@ -122,7 +124,7 @@ export async function handleAdminUpdateUser(req: Request): Promise<Response> {
   if (Object.keys(patch).length === 0) return errorResponse(422, 'No fields to update.')
 
   const { error } = await supabase.from('profiles').update(patch).eq('id', id)
-  if (error) return errorResponse(500, 'Failed to update user: ' + error.message)
+  if (error) return failure(500, 'USER_UPDATE_FAILED', 'Failed to update user.', error)
 
   const profile = await getProfile(id)
   return json({ user: profile ? mapProfile(profile) : null })
@@ -142,7 +144,7 @@ export async function handleAdminDeleteUser(req: Request): Promise<Response> {
   if (id === guard.profile.id) return errorResponse(400, 'You cannot delete your own account.')
 
   const { error } = await supabase.from('profiles').delete().eq('id', id)
-  if (error) return errorResponse(500, 'Failed to delete user: ' + error.message)
+  if (error) return failure(500, 'USER_DELETE_FAILED', 'Failed to delete user.', error)
 
   return new Response(null, { status: 204, headers: corsHeaders })
 }
@@ -156,7 +158,7 @@ export async function handleAdminListInstructors(req: Request): Promise<Response
     .select('id, name')
     .in('role', ['instructor', 'admin', 'support'])
     .order('name')
-  if (error) return errorResponse(500, 'Failed to load instructors: ' + error.message)
+  if (error) return failure(500, 'INSTRUCTORS_LOAD_FAILED', 'Failed to load instructors.', error)
 
   return json({ instructors: (data ?? []).map((p) => ({ id: p.id, name: p.name })) })
 }
@@ -181,7 +183,7 @@ export async function handleAdminListInstructorsDetailed(req: Request): Promise<
   query = query.order('joined_at', { ascending: false })
 
   const { data, count, error } = await query
-  if (error) return errorResponse(500, 'Failed to load instructors: ' + error.message)
+  if (error) return failure(500, 'INSTRUCTORS_LOAD_FAILED', 'Failed to load instructors.', error)
 
   const rows = (data ?? []) as (ProfileRow & { courses?: { id: string; title: string; student_count: number; rating: number; price: number; status: string }[] })[]
   const instructors = rows.map((p) => {
@@ -223,53 +225,75 @@ export async function handleAdminCreateInstructor(req: Request): Promise<Respons
   const body = await readBody(req)
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
-  const password = typeof body.password === 'string' ? body.password : 'Password123!'
+  const password = typeof body.password === 'string' ? body.password : ''
   const title = typeof body.title === 'string' ? body.title.trim() : ''
   const headline = typeof body.headline === 'string' ? body.headline.trim() : ''
   const bio = typeof body.bio === 'string' ? body.bio.trim() : ''
   const skills = Array.isArray(body.skills) ? body.skills : typeof body.skills === 'string' ? body.skills.split(',').map((s) => s.trim()).filter(Boolean) : []
 
   if (!name || !email) return errorResponse(422, 'Name and email are required.')
+  if (!isEmail(email)) return errorResponse(422, 'A valid email is required.')
+  if (password && password.length < 8) return errorResponse(422, 'Password must be at least 8 characters.')
 
-  const { data: existing } = await supabase.from('profiles').select('id, role').eq('email', email).maybeSingle()
-  if (existing) {
-    const { data: updated, error: updateErr } = await supabase
-      .from('profiles')
-      .update({
-        role: 'instructor',
-        title: title || undefined,
-        headline: headline || undefined,
-        bio: bio || undefined,
-        skills: skills.length > 0 ? skills : undefined,
-        is_active: true
-      })
-      .eq('id', existing.id)
-      .select('*')
-      .single()
-    if (updateErr) return errorResponse(500, 'Failed to promote user: ' + updateErr.message)
-    return json({ instructor: mapProfile(updated) })
+  const details = {
+    title: title || undefined,
+    headline: headline || undefined,
+    bio: bio || undefined,
+    skills: skills.length > 0 ? skills : undefined
   }
 
-  const passwordHash = await hashPassword(password)
-  const { data: created, error: createErr } = await supabase
-    .from('profiles')
-    .insert({
-      name,
-      email,
-      role: 'instructor',
-      password_hash: passwordHash,
-      title,
-      headline,
-      bio,
-      skills,
+  const { data: existing, error: lookupErr } = await supabase
+    .from('profiles').select('id, role, is_active, email_confirmed').eq('email', email).maybeSingle()
+  if (lookupErr) return failure(500, 'INSTRUCTOR_CREATE_FAILED', 'Failed to create instructor.', lookupErr)
+
+  if (existing?.role === 'admin' || existing?.role === 'support') {
+    return errorResponse(409, 'This email belongs to a staff account. Use another email.')
+  }
+  if (existing && !existing.is_active) {
+    return errorResponse(409, 'This account is suspended. Reactivate it under Users first.')
+  }
+  if (existing?.role === 'instructor' && existing.email_confirmed) {
+    return errorResponse(409, 'This person is already an instructor.')
+  }
+
+  let profile: ProfileRow
+  if (existing) {
+    // The admin vouches for the address, not for whoever set the password: a
+    // confirmed account may still be a squatter's whose email the owner clicked.
+    // Replacing the hash also revokes sessions and old reset links
+    // (invalidate_credentials trigger); only the inbox owner gets back in, through
+    // the emailed link. A password sent by the admin is not used.
+    // The filters repeat the checks above in case the account changed meanwhile.
+    const { data, error } = await supabase.from('profiles').update({
+      ...details, name: existing.email_confirmed ? undefined : name, role: 'instructor',
+      password_hash: unusablePassword(), email_confirmed: true,
+      confirmation_token_hash: null, confirmation_token_expires_at: null, pending_email: null
+    }).eq('id', existing.id).eq('email', email).eq('role', existing.role).eq('is_active', true)
+      .eq('email_confirmed', existing.email_confirmed).select('*').maybeSingle()
+    if (error) return failure(500, 'INSTRUCTOR_CREATE_FAILED', 'Failed to promote user.', error)
+    if (!data) return errorResponse(409, 'This account just changed. Reload and try again.')
+    profile = data
+  } else {
+    const { data, error } = await supabase.from('profiles').insert({
+      name, email, role: 'instructor', title, headline, bio, skills,
+      password_hash: password ? await hashPassword(password) : unusablePassword(),
       email_confirmed: true,
       is_active: true
-    })
-    .select('*')
-    .single()
-  if (createErr) return errorResponse(500, 'Failed to create instructor: ' + createErr.message)
+    }).select('*').single()
+    if (error) return failure(500, 'INSTRUCTOR_CREATE_FAILED', 'Failed to create instructor.', error)
+    if (password) return json({ instructor: mapProfile(data), setupEmailSent: false })
+    profile = data
+  }
 
-  return json({ instructor: mapProfile(created) })
+  // Must follow the hash change, which clears reset tokens.
+  let setupEmailSent = true
+  try {
+    await generateAndEmailLink('setup', email)
+  } catch (e) {
+    console.error('[EMAIL_FAILED]', (e as Error).message)
+    setupEmailSent = false
+  }
+  return json({ instructor: mapProfile(profile), setupEmailSent, promoted: existing ? true : undefined })
 }
 
 export async function handleAdminUpdateInstructor(req: Request): Promise<Response> {
@@ -297,7 +321,7 @@ export async function handleAdminUpdateInstructor(req: Request): Promise<Respons
     .select('*')
     .single()
 
-  if (error) return errorResponse(500, 'Failed to update instructor: ' + error.message)
+  if (error) return failure(500, 'INSTRUCTOR_UPDATE_FAILED', 'Failed to update instructor.', error)
   return json({ instructor: mapProfile(data) })
 }
 
@@ -317,7 +341,7 @@ export async function handleAdminDeleteInstructor(req: Request): Promise<Respons
     .select('*')
     .single()
 
-  if (error) return errorResponse(500, 'Failed to remove instructor: ' + error.message)
+  if (error) return failure(500, 'INSTRUCTOR_REMOVE_FAILED', 'Failed to remove instructor.', error)
   return json({ ok: true, profile: mapProfile(data) })
 }
 
@@ -328,7 +352,7 @@ export async function handlePublicListInstructors(req: Request): Promise<Respons
     .in('role', ['instructor'])
     .eq('is_active', true)
     .order('student_count', { ascending: false })
-  if (error) return errorResponse(500, 'Failed to load instructors: ' + error.message)
+  if (error) return failure(500, 'INSTRUCTORS_LOAD_FAILED', 'Failed to load instructors.', error)
 
   const instructors = (data ?? []).map((p) => ({
     id: p.id,

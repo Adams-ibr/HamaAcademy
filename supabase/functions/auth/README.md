@@ -17,10 +17,13 @@ Run these checks from the repository root with Node 24 and Deno 2:
 npm ci
 npm test
 deno check --node-modules-dir=none --no-lock supabase/functions/auth/index.ts
-deno test --allow-env --node-modules-dir=none --no-lock tests/router.test.ts
+deno test --allow-env --allow-read --node-modules-dir=none --no-lock tests/*.test.ts
 npm run build
 node scripts/check-bundle.mjs
 ```
+
+`node tests/author-publish.docker.mjs` needs Docker and is not part of CI. It
+runs an author's save against an admin's publish on a temporary `postgres:17`.
 
 The bundle budget includes the web entry and its static imports. Route chunks
 and optional translations load separately. The web client shares anonymous

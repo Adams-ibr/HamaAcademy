@@ -78,7 +78,7 @@ export default function AdminInstructors() {
   const openCreateModal = () => {
     setFormName('')
     setFormEmail('')
-    setFormPassword('Password123!')
+    setFormPassword('')
     setFormTitle('')
     setFormHeadline('')
     setFormBio('')
@@ -103,16 +103,22 @@ export default function AdminInstructors() {
     if (!token) return
     setMutating(true)
     try {
-      await adminApi.createInstructor(token, {
+      const res: { instructor: AdminInstructor; setupEmailSent?: boolean; promoted?: boolean } = await adminApi.createInstructor(token, {
         name: formName,
         email: formEmail,
-        password: formPassword || 'Password123!',
+        password: formPassword || undefined,
         title: formTitle,
         headline: formHeadline,
         bio: formBio,
         skills: formSkills.split(',').map((s) => s.trim()).filter(Boolean)
       })
-      toast(t('adminInstructors.createdTitle', 'Instructor Added'), t('adminInstructors.createdDesc', 'New instructor profile created successfully.'))
+      toast(t('adminInstructors.createdTitle', 'Instructor Added'), res.setupEmailSent
+        ? res.promoted
+          ? t('adminInstructors.promotedSetupDesc', 'Their existing account is now an instructor account. Their old password no longer works; we emailed them a link to set a new one.')
+          : t('adminInstructors.setupEmailSent', 'We emailed them a link to set their password.')
+        : res.setupEmailSent === false && (res.promoted || !formPassword)
+          ? t('adminInstructors.setupEmailFailed', 'The setup email could not be sent. Ask them to use "Forgot password" on the sign-in page.')
+          : t('adminInstructors.createdDesc', 'New instructor profile created successfully.'))
       setCreating(false)
       loadInstructors()
     } catch (err) {
@@ -403,11 +409,13 @@ export default function AdminInstructors() {
             />
             {creating && (
               <Input
-                label={t('adminInstructors.labelPassword', 'Default Password')}
+                label={t('adminInstructors.labelPasswordOptional', 'Password (optional)')}
                 type="password"
+                autoComplete="new-password"
+                minLength={8}
                 value={formPassword}
                 onChange={(e) => setFormPassword(e.target.value)}
-                placeholder="Password123!"
+                placeholder={t('adminInstructors.passwordPlaceholder', 'Leave blank to email a setup link')}
               />
             )}
             <Input

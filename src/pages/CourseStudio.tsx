@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import type { AssessmentQuestion, Course, CourseStatus, LessonType } from '../lib/types'
 import { courseApi, publicApi, getStoredToken, type AdminCategory, type AdminCourseFull } from '../lib/api/auth'
+import { ApiError } from '../lib/api/client'
 import { useApp } from '../lib/store'
 import { Badge, Button, Input } from '../components/ui'
 import { cn, formatDuration, formatPrice, uid } from '../lib/utils'
@@ -160,6 +161,9 @@ function toContentInput(d: StudioDraft, courseId?: string) {
   }
 }
 
+/** Editor revision of a loaded or saved course; undefined when the server does not send one. */
+const revisionOf = (course: AdminCourseFull) => (course as AdminCourseFull & { revision?: number }).revision
+
 function toCourse(d: StudioDraft, instructorId: string): Course {
   const sections = d.sections.map((s, si) => ({
     id: s.id,
@@ -233,6 +237,11 @@ export default function CourseStudio() {
     return blank()
   })
   const [saveState, setSaveState] = useState<'saved' | 'dirty' | 'saving'>('saved')
+  // Two overlapping saves would send the same revision and the second would look stale.
+  const savingRef = useRef(false)
+  // The revision this draft is based on. The server refuses a save based on an older one.
+  const revisionRef = useRef<number | undefined>(undefined)
+  const [conflict, setConflict] = useState(false)
   const [sel, setSel] = useState<Selection>(null)
   const [uploadingMedia, setUploadingMedia] = useState(false)
 
@@ -309,6 +318,8 @@ export default function CourseStudio() {
         faqs: full.faqs.map((f) => ({ id: uid('faq'), q: f.q, a: f.a }))
       }
       setDraft(d)
+      revisionRef.current = revisionOf(full)
+      setConflict(false)
       setSaveState('saved')
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : t('instrCourses.loadFailed'))
@@ -534,17 +545,27 @@ export default function CourseStudio() {
   ]
   const complete = checklist.every((c) => c.ok)
 
+  const saveExisting = async (token: string, courseId: string, d: StudioDraft) => {
+    const content = { ...toContentInput(d), revision: revisionRef.current }
+    const saved = isAdmin
+      ? await courseApi.saveCourseContent(token, courseId, content)
+      : await courseApi.instructorSaveCourseContent(token, courseId, content)
+    revisionRef.current = revisionOf(saved.course)
+    return saved
+  }
+
+  // The save endpoint answers 409 only when the revision is stale.
+  const isStale = (err: unknown) => isEdit && err instanceof ApiError && err.status === 409
+
   const saveNow = async () => {
+    if (savingRef.current) return
+    savingRef.current = true
     localStorage.setItem(key, JSON.stringify(draft))
     setSaveState('saving')
     const token = getStoredToken()
     try {
       if (isEdit && id && token) {
-        if (isAdmin) {
-          await courseApi.saveCourseContent(token, id, toContentInput(draft))
-        } else {
-          await courseApi.instructorSaveCourseContent(token, id, toContentInput(draft))
-        }
+        await saveExisting(token, id, draft)
       } else if (token && currentUser) {
         const catId = draft.categoryId || categories[0]?.id
         if (!catId) throw new Error(t('instrCourses.categoryRequired'))
@@ -573,7 +594,10 @@ export default function CourseStudio() {
       toast(t('instrCourses.draftSaved'), t('instrCourses.draftSavedBody'))
     } catch (err) {
       setSaveState('dirty')
+      if (isStale(err)) return setConflict(true)
       toast(t('instrCourses.saveFailed'), err instanceof Error ? err.message : t('admin.errorGeneric'), 'error')
+    } finally {
+      savingRef.current = false
     }
   }
 
@@ -583,18 +607,19 @@ export default function CourseStudio() {
       setTab('preview')
       return
     }
-    setDraft((d) => ({ ...d, status: 'published' }))
-    const published = { ...draft, status: 'published' as const }
-    localStorage.setItem(key, JSON.stringify(published))
+    if (savingRef.current) return
+    savingRef.current = true
+    // Only admins publish; the server sends anyone else's course to review, or
+    // leaves it live if an admin already published it.
+    const published: StudioDraft = { ...draft, status: isAdmin ? 'published' : 'pending' }
+    let saved: { course: { status: CourseStatus } }
+    // The draft as it is: its status changes only when the server confirms it.
+    localStorage.setItem(key, JSON.stringify(draft))
     setSaveState('saving')
     const token = getStoredToken()
     try {
       if (isEdit && id && token) {
-        if (isAdmin) {
-          await courseApi.saveCourseContent(token, id, toContentInput(published))
-        } else {
-          await courseApi.instructorSaveCourseContent(token, id, toContentInput(published))
-        }
+        saved = await saveExisting(token, id, published)
       } else if (token && currentUser) {
         const catId = draft.categoryId || categories[0]?.id
         if (!catId) throw new Error(t('instrCourses.categoryRequired'))
@@ -613,18 +638,23 @@ export default function CourseStudio() {
         const saveContent = isAdmin
           ? courseApi.saveCourseContent
           : courseApi.instructorSaveCourseContent
-        await saveContent(token, course.id, toContentInput({ ...published, status: 'published' }, course.id))
+        saved = await saveContent(token, course.id, toContentInput(published, course.id))
         localStorage.removeItem(key)
         nav(`/instructor/courses/${course.id}/edit`, { replace: true })
       } else {
         throw new Error('Sign in to save the course.')
       }
+      const status = saved.course.status
+      setDraft((d) => ({ ...d, status }))
       setSaveState('saved')
-      toast(t('instrCourses.publishedSuccess'), t('instrCourses.publishedSuccessBody'))
+      if (status === 'published') toast(t('instrCourses.publishedSuccess'), t('instrCourses.publishedSuccessBody'))
+      else toast(t('instrCourses.submitSuccess'), t('instrCourses.submitSuccessBody'))
     } catch (err) {
-      setDraft((d) => ({ ...d, status: published.status }))
       setSaveState('dirty')
+      if (isStale(err)) return setConflict(true)
       toast(t('instrCourses.publishFailed'), err instanceof Error ? err.message : t('admin.errorGeneric'), 'error')
+    } finally {
+      savingRef.current = false
     }
   }
 
@@ -672,9 +702,16 @@ export default function CourseStudio() {
           <Button variant="outline" onClick={() => document.getElementById('course-draft-import')?.click()}><FilePlus2 className="h-4 w-4" /> Import</Button>
           <Button variant="outline" onClick={exportDraft}><Download className="h-4 w-4" /> Export</Button>
           <Button variant="outline" onClick={saveNow}><Save className="h-4 w-4" /> {t('instrCourses.saveDraft')}</Button>
-          <Button onClick={publish}>{t('instrCourses.publish')}</Button>
+          <Button onClick={publish}>{isAdmin ? t('instrCourses.publish') : t('instrCourses.submitForReview')}</Button>
         </div>
       </div>
+
+      {conflict && (
+        <div role="alert" className="flex flex-col gap-3 rounded-card border border-danger bg-paper p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-ink">{t('instrCourses.changedElsewhere', 'This course changed since you loaded it — reload to see the latest version before saving again. Export your draft first if you want to keep a copy.')}</p>
+          <Button variant="outline" onClick={() => { void loadFull() }}>{t('instrCourses.reloadCourse', 'Reload')}</Button>
+        </div>
+      )}
 
       <div className="flex gap-1 overflow-x-auto pb-1 scrollbar-none">
         {tabs.map((tb) => (
@@ -1077,7 +1114,7 @@ export default function CourseStudio() {
                 </li>
               ))}
             </ul>
-            <Button className="w-full" onClick={publish} disabled={!complete}><Check className="h-4 w-4" /> {t('instrCourses.publish')}</Button>
+            <Button className="w-full" onClick={publish} disabled={!complete}><Check className="h-4 w-4" /> {isAdmin ? t('instrCourses.publish') : t('instrCourses.submitForReview')}</Button>
             {!complete && <p className="text-center text-xs text-muted">{t('instrCourses.publishWarning')}</p>}
           </div>
         </div>

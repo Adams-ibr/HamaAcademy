@@ -1,4 +1,5 @@
 import { requireAdmin, requireUser } from './identity.ts'
+import { selectAll } from './paging.ts'
 import { errorResponse, json, supabase } from './runtime.ts'
 
 // ---------------------------------------------------------------------------
@@ -57,8 +58,9 @@ export async function handleAdminCreateAnnouncement(req: Request): Promise<Respo
     return errorResponse(500, 'Failed to create announcement: ' + (insertError?.message ?? 'unknown error'))
   }
 
-  const { data: users } = await supabase.from('profiles').select('id')
-  const userIds = (users ?? []).map((u: { id: string }) => u.id)
+  const { data: users, error: usersError } = await selectAll<{ id: string }>('profiles', 'id')
+  if (usersError) return errorResponse(500, 'The announcement was saved, but notifications could not be sent: ' + usersError.message)
+  const userIds = users.map((u) => u.id)
   if (userIds.length > 0) {
     const rows = userIds.map((uid: string) => ({
       user_id: uid,
@@ -68,7 +70,8 @@ export async function handleAdminCreateAnnouncement(req: Request): Promise<Respo
       link: '/notifications'
     }))
     for (let i = 0; i < rows.length; i += 500) {
-      await supabase.from('notifications').insert(rows.slice(i, i + 500))
+      const { error } = await supabase.from('notifications').insert(rows.slice(i, i + 500))
+      if (error) return errorResponse(500, `The announcement was saved, but only ${i} of ${rows.length} people were notified: ` + error.message)
     }
   }
 

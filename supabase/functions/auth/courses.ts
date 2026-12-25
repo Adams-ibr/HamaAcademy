@@ -1,6 +1,6 @@
 import { requireAdmin, requireUser } from './identity.ts'
-import { SUPABASE_URL, corsHeaders, errorResponse, json, readBody, supabase } from './runtime.ts'
-import { publicPreview } from './rules.ts'
+import { SUPABASE_URL, corsHeaders, errorResponse, failure, json, readBody, supabase } from './runtime.ts'
+import { authorCourseStatus, publicPreview } from './rules.ts'
 
 export async function handleCourseMediaUpload(req: Request, courseId: string): Promise<Response> {
   const guard = await requireUser(req)
@@ -23,7 +23,10 @@ export async function handleCourseMediaUpload(req: Request, courseId: string): P
   const path = `${courseId}/${guard.profile.id}/${crypto.randomUUID()}-${cleanName}`
   const { error } = await supabase.storage.from('course-media').upload(path, new Uint8Array(await file.arrayBuffer()), { contentType: mime, upsert: false })
   if (error) return errorResponse(500, 'Upload failed: ' + error.message)
-  return json({ url: `${SUPABASE_URL}/storage/v1/object/public/course-media/${path}`, name: file.name, type: mime, size: file.size })
+  // The bucket is private: return a link that opens in the editor now. Saving stores its permanent form.
+  const { data: signed } = await supabase.storage.from('course-media').createSignedUrl(path, 3600)
+  const url = signed?.signedUrl ?? `${SUPABASE_URL}/storage/v1/object/public/course-media/${path}`
+  return json({ url, name: file.name, type: mime, size: file.size })
 }
 
 // ---------------------------------------------------------------------------
@@ -203,7 +206,7 @@ export async function handleAdminCreateCourse(req: Request): Promise<Response> {
   if (error) {
     if (/violates foreign key constraint/i.test(error.message)) return errorResponse(422, 'Category or instructor does not exist.')
     if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A course with this slug already exists.')
-    return errorResponse(500, 'Failed to create course: ' + error.message)
+    return failure(500, 'COURSE_CREATE_FAILED', 'Failed to create course.', error)
   }
 
   return json({ course: mapCourse(data as CourseRow) }, 201)
@@ -275,7 +278,9 @@ export async function handleAdminDeleteCourse(req: Request): Promise<Response> {
 
   const { error } = await supabase.from('courses').delete().eq('id', id)
   if (error) {
-    if (/foreign key constraint/i.test(error.message)) return errorResponse(409, 'This course has paid orders and cannot be deleted.')
+    if (/assessment_attempts/i.test(error.message)) return errorResponse(409, 'Learners have attempted this course\'s assessments, so it cannot be deleted. Archive it instead.')
+    if (/order_items/i.test(error.message)) return errorResponse(409, 'This course has orders, which may include free enrollments, so it cannot be deleted. Archive it instead.')
+    if (/foreign key constraint/i.test(error.message)) return errorResponse(409, 'Other records depend on this course, so it cannot be deleted. Archive it instead.')
     return errorResponse(500, 'Failed to delete course: ' + error.message)
   }
 
@@ -343,14 +348,15 @@ export interface QuestionRow {
   position: number
 }
 
-// Persist canonical object URLs in drafts; sign only this course's files for enrolled readers.
+// Lessons store canonical object URLs; sign only this course's files, for learners and
+// authors. Links an author saves back are made canonical by canonical_lesson_media (SQL).
 async function signMedia(courseId: string, lessons: LessonRow[]) {
   const prefix = `${SUPABASE_URL}/storage/v1/object/public/course-media/`
   const paths = new Set<string>()
   for (const lesson of lessons) {
     for (const field of [lesson.content, lesson.video_url, lesson.resource_url]) {
       for (const part of field?.split(prefix).slice(1) ?? []) {
-        const path = part.match(/^[\w-]+\/[\w-]+\/[\w.-]+/)?.[0]
+        const path = part.match(/^[\w-]+\/[\w-]+\/[\w.-]*[\w-]/)?.[0]
         if (path?.startsWith(`${courseId}/`)) paths.add(path)
       }
     }
@@ -371,14 +377,15 @@ async function signMedia(courseId: string, lessons: LessonRow[]) {
 async function loadCourseContent(id: string, audience: 'author' | 'student' | 'public') {
   const { data: course } = await supabase.from('courses')
     .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)').eq('id', id).single()
-  if (!course || (audience !== 'author' && course.status !== 'published')) return null
+  // Learners keep access to a course they are enrolled in after it is unpublished.
+  if (!course || (audience === 'public' && course.status !== 'published')) return null
 
   const [sections, objectives, requirements, faqs, assessments] = await Promise.all([
     supabase.from('course_sections').select('*').eq('course_id', id).order('position'),
     supabase.from('course_objectives').select('*').eq('course_id', id).order('position'),
     supabase.from('course_requirements').select('*').eq('course_id', id).order('position'),
-    supabase.from('course_faqs').select('*').eq('course_id', id),
-    audience === 'author' ? supabase.from('assessments').select('*').eq('course_id', id) : { data: [], error: null }
+    supabase.from('course_faqs').select('*').eq('course_id', id).order('position').order('id'),
+    audience === 'author' ? supabase.from('assessments').select('*').eq('course_id', id).order('position').order('id') : { data: [], error: null }
   ])
 
   if ([sections, objectives, requirements, faqs, assessments].some(r => r.error)) throw new Error('Incomplete course')
@@ -389,6 +396,8 @@ async function loadCourseContent(id: string, audience: 'author' | 'student' | 'p
     .in('section_id', sectionRows.map(s => s.id)).order('position').throwOnError()
     .overrideTypes<LessonRow[], { merge: false }>()).data : []
   if (audience === 'student') await signMedia(id, lessonRows)
+  // An author can still edit (and has already saved) without working previews.
+  if (audience === 'author') await signMedia(id, lessonRows).catch(e => console.error('[MEDIA_SIGN_FAILED]', e?.message))
   const assessmentRows = (assessments.data ?? []) as AssessmentRow[]
   const questionRows = assessmentRows.length ? (await supabase.from('assessment_questions').select('*')
     .in('assessment_id', assessmentRows.map(a => a.id)).order('position').throwOnError()).data as QuestionRow[] : []
@@ -396,6 +405,9 @@ async function loadCourseContent(id: string, audience: 'author' | 'student' | 'p
   return {
     course: {
       ...mapCourse(course as CourseRow),
+      // The course row is read before its parts, so a save in between makes this
+      // revision too old (refused later), never too new.
+      ...(audience === 'author' ? { revision: course.content_revision as number } : {}),
       objectives: (objectives.data ?? []).map((o: ObjectiveRow) => o.text),
       requirements: (requirements.data ?? []).map((r: RequirementRow) => r.text),
       sections: sectionRows.map((s) => ({
@@ -454,7 +466,11 @@ export async function handleGetCourseFull(req: Request): Promise<Response> {
   if (guard instanceof Response) return guard
   const { data: enrollment } = await supabase.from('enrollments').select('id')
     .eq('course_id', id).eq('user_id', guard.profile.id).maybeSingle()
-  if (!enrollment) return errorResponse(403, 'Enrollment required.')
+  if (!enrollment && guard.profile.role !== 'admin') {
+    const { data: owned } = await supabase.from('courses').select('id')
+      .eq('id', id).eq('instructor_id', guard.profile.id).maybeSingle()
+    if (!owned) return errorResponse(403, 'Enrollment required.')
+  }
   const content = await loadCourseContent(id, 'student')
   if (!content) return errorResponse(404, 'Course not found.')
   return json(content)
@@ -555,7 +571,7 @@ async function saveCourseContent(req: Request, guard: { profile: { id: string; r
 
   const body = await readBody(req)
 
-  const patch: Record<string, unknown> = {}
+  const patch: Record<string, unknown> = { actor_is_admin: guard.profile.role === 'admin' }
   if (body.title !== undefined) {
     if (typeof body.title !== 'string' || !body.title.trim()) return errorResponse(422, 'Title must be a non-empty string.')
     patch.title = body.title.trim()
@@ -575,7 +591,8 @@ async function saveCourseContent(req: Request, guard: { profile: { id: string; r
   if (body.hasCertificate !== undefined && typeof body.hasCertificate === 'boolean') patch.has_certificate = body.hasCertificate
   if (body.status !== undefined) {
     if (!COURSE_STATUSES.includes(body.status as string)) return errorResponse(422, 'Invalid course status.')
-    patch.status = body.status
+    // save_curriculum also keeps a live course live, using the row it has locked.
+    patch.status = authorCourseStatus(guard.profile.role, body.status as string)
   }
 
   if (!['sections', 'assessments', 'objectives', 'requirements', 'faqs'].every(k => Array.isArray(body[k]))) {
@@ -584,12 +601,20 @@ async function saveCourseContent(req: Request, guard: { profile: { id: string; r
   const sections = body.sections as { lessons: { duration: number }[] }[]
   if (sections.some(s => !Array.isArray(s?.lessons))) return errorResponse(422, 'Invalid section.')
   patch.duration = sections.flatMap(s => s.lessons).reduce((sum, l) => sum + Number(l.duration), 0)
+  // Optional so older clients keep working; save_curriculum compares it.
+  const revision = body.revision ?? undefined
+  if (revision !== undefined && !Number.isInteger(revision)) return errorResponse(422, 'Invalid course revision.')
   const { error } = await supabase.rpc('save_curriculum', {
     p_id: id, p_actor: guard.profile.id, p_patch: patch, p_body: body
   })
-  if (error?.code === '23503') return errorResponse(409, 'Check course references. Assessments with attempts cannot be deleted.')
+  if (error?.code === 'PT409') return json({ error: 'This course changed since you loaded it. Reload it before saving again.', code: 'stale_course' }, 409)
+  // 422, not 409: the editor reads 409 as a stale draft.
+  if (error?.code === '23503') return errorResponse(422, 'Check course references. Assessments with attempts cannot be deleted.')
   if (error) return errorResponse(422, 'Could not save course. Check content and pricing.')
   const content = await loadCourseContent(id, 'author')
+  // Report the revision this save produced (always the next one), not one that
+  // includes someone else's save made since: that must still be refused later.
+  if (content && revision !== undefined) content.course.revision = Number(revision) + 1
   return json(content)
 }
 
@@ -606,6 +631,24 @@ export async function handleInstructorSaveCourseContent(req: Request): Promise<R
     return errorResponse(403, 'Instructor access required.')
   }
   return saveCourseContent(req, guard)
+}
+
+export async function handleTeachingStatus(req: Request): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+  if (!['instructor', 'admin'].includes(guard.profile.role)) return errorResponse(403, 'Instructor required.')
+  const { id, status } = await readBody(req)
+  if (typeof id !== 'string' || (status !== 'draft' && status !== 'pending')) return errorResponse(422, 'Invalid status.')
+  const { data: course } = await supabase.from('courses').select('status').eq('id', id)
+    .eq('instructor_id', guard.profile.id).maybeSingle().throwOnError()
+  if (!course) return errorResponse(404, 'Course not found.')
+
+  const next = authorCourseStatus(guard.profile.role, status, course.status)
+  // Matching the status just read keeps a concurrent admin decision intact.
+  const { data: updated } = next === undefined ? { data: null } : await supabase.from('courses').update({ status: next })
+    .eq('id', id).eq('status', course.status).select('id').maybeSingle().throwOnError()
+  if (!updated) return errorResponse(409, 'This course has been approved or published. Ask an admin to unpublish it.')
+  return handleMyCourses(req)
 }
 
 export async function handleInstructorCreateCourse(req: Request): Promise<Response> {
@@ -648,13 +691,13 @@ export async function handleInstructorCreateCourse(req: Request): Promise<Respon
     duration: Number(body.duration ?? 0),
     has_certificate: body.hasCertificate === true,
     is_featured: false,
-    status
+    status: authorCourseStatus(guard.profile.role, status)
   }).select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)').single()
 
   if (error) {
     if (/violates foreign key constraint/i.test(error.message)) return errorResponse(422, 'Category does not exist.')
     if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A course with this slug already exists.')
-    return errorResponse(500, 'Failed to create course: ' + error.message)
+    return failure(500, 'COURSE_CREATE_FAILED', 'Failed to create course.', error)
   }
 
   return json({ course: mapCourse(data as CourseRow) }, 201)
