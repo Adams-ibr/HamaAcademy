@@ -68,7 +68,7 @@ export default function CourseStudy() {
 
   const stats = [
     { label: t('study.lessonsCompleted'), value: `${doneCount}/${total}`, icon: <ListVideo className="h-4 w-4" /> },
-    { label: t('study.hoursLearned'), value: timeLearned, icon: <Clock className="h-4 w-4" /> },
+    { label: t('study.timeLearned'), value: timeLearned, icon: <Clock className="h-4 w-4" /> },
     {
       label: t('study.certificate'),
       value: cert

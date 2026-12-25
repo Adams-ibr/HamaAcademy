@@ -219,8 +219,8 @@ export function AdminPayments() {
         </Link>
       )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label={t('admin2.grossRevenue')} value={formatAmount(data?.grossRevenue ?? 0)} sub={t('admin2.completedOrders', { count: data?.completedCount ?? 0 })} icon={<Banknote className="h-5 w-5" />} />
-        <StatCard label={t('admin2.netRevenue')} value={formatAmount(data?.netRevenue ?? 0)} sub={t('admin2.afterRefunds')} icon={<TrendingUp className="h-5 w-5" />} />
+        <StatCard label={t('admin2.grossRevenue')} value={formatAmount(data?.grossRevenue ?? 0)} sub={data?.netRevenue != null ? `${t('admin2.net')} · ${formatAmount(data.netRevenue)}` : undefined} icon={<Banknote className="h-5 w-5" />} />
+        <StatCard label={t('admin2.netRevenue')} value={formatAmount(data?.netRevenue ?? 0)} sub={`${t('admin2.afterRefunds')} · ${t('admin2.completedOrders', { count: data?.completedCount ?? 0 })}`} icon={<TrendingUp className="h-5 w-5" />} />
         <StatCard label={t('admin2.instructorPayouts')} value={formatAmount(data?.instructorPayouts ?? 0)} sub={t('admin2.revenueShare')} icon={<Users className="h-5 w-5" />} />
         <StatCard label={t('admin2.refunds')} value={formatAmount(data?.refunds ?? 0)} sub={t('admin2.refundedOrders', { count: data?.refundedCount ?? 0 })} icon={<RefreshCcw className="h-5 w-5" />} />
       </div>

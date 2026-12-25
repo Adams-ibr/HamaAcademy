@@ -97,6 +97,9 @@
   .prose-plain p {
     @apply mb-3 leading-relaxed text-muted;
   }
+  .prose-plain a {
+    @apply font-medium text-brand-700 underline underline-offset-2;
+  }
   .prose-plain ul {
     @apply mb-3 list-disc pl-5 leading-relaxed text-muted;
   }

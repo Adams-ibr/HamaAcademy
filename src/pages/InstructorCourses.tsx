@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -82,6 +82,9 @@ export function InstructorCourses() {
                     {c.status === 'published' ? t('instrCourses.unpublish') : c.status === 'pending' ? t('instrCourses.withdraw') : t('instrCourses.submitForReview')}
                   </Button>}
                 </div>
+                {c.status === 'published' && currentUser?.role !== 'admin' && (
+                  <p className="mt-2 text-xs text-muted">{t('instrCourses.liveAdminOnly')} <Link to="/support" className="font-medium text-brand-700 hover:underline">{t('mktg.contactSupport')}</Link></p>
+                )}
               </div>
             </div>
           ))}
