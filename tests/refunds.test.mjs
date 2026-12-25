@@ -382,12 +382,13 @@ test('refund events', async t => {
 })
 
 test('orders refunded before the migration keep their state', async t => {
-  const { db, all, one, apply, profile, course } = await openDatabase(t, [...EARLIER, ...LATER.slice(0, -1)])
+  const at = LATER.findIndex(file => file.includes('202612260001'))
+  const { db, all, one, apply, profile, course } = await openDatabase(t, [...EARLIER, ...LATER.slice(0, at)])
   const user = await profile(), order = await one("select * from start_order($1,array[$2::uuid],'old')", [user, await course()])
   await one("select fulfill_order($1,'old',10000)", [order.id])
   await one('select refund_order($1)', [order.id])
   const before = await one('select * from orders where id=$1', [order.id])
-  for (let i = 0; i < 2; i++) await apply(LATER.slice(-1))
+  for (let i = 0; i < 2; i++) await apply(LATER.slice(at))
   const after = await one('select * from orders where id=$1', [order.id])
   assert.deepEqual({ ...after, ...before }, after)
   assert.deepEqual([after.status, after.refund_status, after.refund_failures], ['refunded', null, 0])
