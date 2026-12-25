@@ -513,6 +513,18 @@ test('mobile stops sending lessons of a course that the student has lost', async
     for (let i = 0; i < 5; i++) await sendProgress(api, true)
     assert.equal(calls.length, count)
   }
+  // Bought again: the course on this phone opens without the old refusal.
+  let mine = [{ courseId: 'c', completedLessons: [] }]
+  const again = new StudySession(async (path, body) => {
+    if (body || (path !== 'me/enrollments' && !mine.length)) throw Object.assign(new Error('No'), { status: body ? 422 : 403 })
+    return path === 'me/enrollments' ? { enrollments: mine } : { course: { sections: [] } }
+  }, 'c')
+  await again.load(); mine = []
+  again.complete('1'); await again.save(); await again.renew()
+  assert.equal(again.get().closed, true)
+  mine = [{ courseId: 'c', completedLessons: [] }]
+  await again.renew()
+  assert.equal(again.get().closed, false)
   // The server being down says nothing about the enrollment.
   const phone = phoneStorage(), { api } = refusing(500)
   const study = new StudySession(api, 'c', new ProgressStore(phone, 'amina'))
