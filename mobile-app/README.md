@@ -63,9 +63,13 @@ These accounts exist only in the mock.
 | The server before its checkout and rate-limit changes | Start the mock with `MOCK_LEGACY=1`. |
 | Too many attempts (429) | Sign in more than ten times with one address. |
 | A course unpublished after enrolling | Open `http://localhost:8787/mock/unpublish?slug=tushen-zane-da-figma`. |
+| A refunded course | Open `http://localhost:8787/mock/refund?slug=python-don-masu-farawa`. The course answers 403 and saving progress 422, as on the server. |
+| An expired sign-in (401) | Open `http://localhost:8787/mock/expire`. |
+| Server errors | Open `http://localhost:8787/mock/fail?status=500`. Add `&path=/me/orders` for one route; `status=0` never answers. `http://localhost:8787/mock/fail` ends it. |
 | Quiz and certificate | "Tushen Zane da Figma": finish it and pass "Gwajin zane". |
 | Videos | "Robotics da Arduino": YouTube, Vimeo, an mp4 file and a broken link. |
-| HTML lessons | "Launi da rubutu" and "Darasin bidiyo a cikin rubutu". |
+| HTML lessons | "Launi da rubutu", "Darasin bidiyo a cikin rubutu", and "Hoto da tebur" with a photo and a table. |
+| A PDF lesson | "Takardar taimako" in "Gina Shafin Yanar Gizo". |
 | Covers | A photo, the course editor's SVG, none, and a broken link. |
 | Progress that cannot be saved | Open `http://localhost:8787/mock/progress?fail=1`; `fail=0` ends it. |
 | The support address from the server | "Contact support" writes to `support@hama.test`. |

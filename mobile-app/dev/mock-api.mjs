@@ -10,6 +10,8 @@ const delay = Number(process.env.MOCK_DELAY_MS ?? 0)
 const legacy = process.env.MOCK_LEGACY === '1'
 const transferTime = 20000
 let progressDown = false
+/** Set by /mock/fail: how every matching route answers. Status 0 leaves the app waiting. */
+let outage
 
 const users = [], enrollments = [], orders = [], attempts = [], certificates = [], saved = []
 const sessions = new Map()
@@ -266,6 +268,7 @@ const teachingRoutes = {
 function api(request) {
   const { method, path, token, body } = request
   const key = `${method} ${path}`
+  if (outage && path.includes(outage.path)) fail(outage.status, 'Could not complete this request.')
   if (publicRoutes[key]) return publicRoutes[key](request)
   const user = sessions.get(token) ?? fail(401, 'Not authenticated.')
   if (myRoutes[key]) return myRoutes[key]({ ...request, user })
@@ -334,6 +337,23 @@ function webPage(url) {
     progressDown = url.searchParams.get('fail') === '1'
     return [200, html(`Saving progress ${progressDown ? 'fails' : 'works'}`, '')]
   }
+  if (url.pathname === '/mock/fail') {
+    const status = url.searchParams.get('status')
+    outage = status === null ? undefined : { status: Number(status), path: url.searchParams.get('path') ?? '' }
+    return [200, html(outage ? `Requests to ${outage.path || 'everything'} answer ${outage.status || 'nothing'}` : 'The server works', '')]
+  }
+  if (url.pathname === '/mock/expire') {
+    sessions.clear()
+    return [200, html('Every sign-in has expired', '')]
+  }
+  if (url.pathname === '/mock/refund') {
+    // A refund takes the enrollment away: the course answers 403, saving progress 422, and it leaves every list.
+    const course = sampleCourses.find(c => c.slug === url.searchParams.get('slug'))
+    if (!course) return [404, html('No such course', '')]
+    for (let i = enrollments.length - 1; i >= 0; i--) if (enrollments[i].courseId === course.id) enrollments.splice(i, 1)
+    orders.filter(o => o.status === 'completed' && o.items.some(item => item.courseId === course.id)).forEach(o => { o.status = 'refunded' })
+    return [200, html(`${course.title} is refunded`, '')]
+  }
   if (url.pathname === '/mock/unpublish') {
     // Students who already have the course keep it.
     const course = sampleCourses.find(c => c.slug === url.searchParams.get('slug'))
@@ -365,6 +385,7 @@ const server = createServer(async (req, res) => {
     status = error.status ?? 500
     payload = { error: error.message, ...error.details }
   }
+  if (!status) return console.log(`--- ${req.method} ${url.pathname} is left waiting`)
   console.log(`${status} ${req.method} ${url.pathname}${url.search}`)
   res.writeHead(status, { 'Content-Type': 'application/json', ...(status === 429 && payload.retryAfter ? { 'Retry-After': String(payload.retryAfter) } : {}) })
   res.end(payload ? JSON.stringify(payload) : undefined)
