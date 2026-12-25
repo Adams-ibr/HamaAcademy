@@ -325,6 +325,7 @@ export default function AdminCourses() {
           course={editing}
           busy={mutating}
           categories={categories}
+          instructors={instructors}
           onClose={() => setEditing(null)}
           onSave={(patch) => runMutation(
             async () => { const token = getStoredToken(); if (token) await courseApi.updateCourse(token, editing.id, patch) },
@@ -491,21 +492,28 @@ function CreateCourseModal({ open, onClose, busy, categories, instructors, onCre
   )
 }
 
-function EditCourseModal({ course, busy, categories, onClose, onSave }: {
+function EditCourseModal({ course, busy, categories, instructors, onClose, onSave }: {
   course: AdminCourse
   busy: boolean
   categories: AdminCategory[]
+  instructors: { id: string; name: string }[]
   onClose: () => void
   onSave: (patch: Partial<AdminCourseInput>) => void
 }) {
   const { t } = useTranslation()
   const [title, setTitle] = useState(course.title)
   const [categoryId, setCategoryId] = useState(course.categoryId)
+  const [instructorId, setInstructorId] = useState(course.instructorId)
   const [level, setLevel] = useState<CourseLevel>(course.level)
   const [price, setPrice] = useState(String(course.price))
   const [duration, setDuration] = useState(String(course.duration))
   const [hasCertificate, setHasCertificate] = useState(course.hasCertificate)
   const [isFeatured, setIsFeatured] = useState(course.isFeatured)
+
+  // A suspended owner is not offered to other courses, but this one may keep them.
+  const owners = instructors.some((i) => i.id === course.instructorId)
+    ? instructors
+    : [{ id: course.instructorId, name: `${course.instructorName ?? course.instructorId} (${t('admin.currentOwner', 'current owner')})` }, ...instructors]
 
   const valid = title.trim().length > 0 && categoryId !== ''
 
@@ -520,6 +528,7 @@ function EditCourseModal({ course, busy, categories, onClose, onSave }: {
           <Button variant="primary" onClick={() => onSave({
             title: title.trim(),
             categoryId,
+            ...(instructorId !== course.instructorId && { instructorId }),
             level,
             price: price ? Number(price) : 0,
             duration: duration ? Number(duration) : 0,
@@ -546,6 +555,12 @@ function EditCourseModal({ course, busy, categories, onClose, onSave }: {
         <div>
           <label className="label-base">{t('admin.courseTitle')}</label>
           <input value={title} onChange={(e) => setTitle(e.target.value)} className="input-base" />
+        </div>
+        <div>
+          <label className="label-base" htmlFor="course-owner">{t('admin.instructor')}</label>
+          <select id="course-owner" value={instructorId} onChange={(e) => setInstructorId(e.target.value)} className="input-base">
+            {owners.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+          </select>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
