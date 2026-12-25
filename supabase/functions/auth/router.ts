@@ -14,7 +14,8 @@ import {
   handleInstructorGetCourseFull,
   handleInstructorSaveCourseContent,
   handleListCourses,
-  handleMyCourses
+  handleMyCourses,
+  handleTeachingStatus
 } from './courses.ts'
 import {
   handleChangeEmail,
@@ -111,6 +112,7 @@ async function route(req: Request): Promise<Response> {
     if (guard instanceof Response) return guard
     return learningRequest(supabase, path, req, guard.profile)
   }
+  if (method === 'POST' && path === '/me/teaching/status') return handleTeachingStatus(req)
   if (method === 'POST' && path === '/me/teaching/status') {
     const guard = await requireUser(req)
     if (guard instanceof Response) return guard
