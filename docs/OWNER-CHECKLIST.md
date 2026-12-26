@@ -9,10 +9,10 @@ Do 2 to 5 in one sitting, at a quiet hour.
 - [ ] **1. Check and back up.** Look at the settings in Supabase, Paystack and Vercel, then back up the database. [Check first](DEPLOY.md#1-check-first), [Back up](DEPLOY.md#2-back-up)
 - [ ] **2. Update the database.** Apply the twelve outstanding migrations in order. One of them is optional. [Apply the migrations](DEPLOY.md#3-apply-the-migrations)
 - [ ] **3. Deploy the API** straight afterwards: the `auth` function in Supabase. [Deploy the function](DEPLOY.md#4-deploy-the-function)
-- [ ] **4. Redeploy the website on Vercel.** Automatic deployments of collaborators' commits were blocked, so start this one yourself. Vercel must use Node.js 20 or later. [Deploy the web app](DEPLOY.md#5-deploy-the-web-app)
+- [ ] **4. Verify the website deployment.** Confirm Vercel uses Node.js 20 or later, the hosting plan fits the paid-course service, and production is on the intended commit. [Deploy the web app](DEPLOY.md#5-deploy-the-web-app)
 - [ ] **5. Try it out.** Register, open a course, and check that visitors' addresses are recorded. [Check the release](DEPLOY.md#6-check-the-release)
 
-## Security, on the same day
+## Security before release
 
 - [ ] **6. Change the admin password** that was once stored in the code. Anyone who has seen the repository may know it. [Admin password](DEPLOY.md#admin-password)
 - [ ] **7. Reset instructors who still have the old default password.** They then choose a new one by email. [Old default password](DEPLOY.md#instructors-with-the-old-default-password)

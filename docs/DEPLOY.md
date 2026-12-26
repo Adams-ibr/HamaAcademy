@@ -177,7 +177,11 @@ After that, older apps show assessments without questions and cannot submit them
 
 ## 5. Deploy the web app
 
-Vercel blocked the automatic deployments of these merge commits, as reported when they were merged; the repository does not show why. **The owner has to start a deployment of `main`** from the Vercel dashboard. **Confirm** that the live deployment is `22d64ba` or later.
+The repository is public. Vercel offers free collaboration for public repositories. A fork PR can still need deployment approval, and Hobby is for personal, non-commercial use. Confirm that the website's hosting plan fits the live paid-course service. [Vercel Git deployments](https://vercel.com/docs/git) · [Vercel plans](https://vercel.com/pricing)
+
+Check the PR preview before merging. The same-origin API rewrite in `vercel.json` currently targets the production API. Use a staging deployment and Paystack test credentials for tests that change data. Apply the production migrations and deploy the API before merging a PR that can update the production website automatically.
+
+After merging, confirm in Vercel that the intended merge commit deployed to the production domain. If the deployment is blocked, review the status and build logs in the owning Vercel project.
 
 If the build fails, check the Node.js version from step 1 first.
 
