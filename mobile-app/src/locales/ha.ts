@@ -92,7 +92,7 @@ export const ha: Record<Key, string> = {
   'courses.paid': 'Da kuɗi',
   'courses.noMatch': 'Ba a sami kwas ba',
   'courses.noMatchText': 'Babu sakamako ga “{term}”.',
-  'courses.noPriceMatch': 'Babu kwas da ya dace da wannan farashi.',
+  'courses.noPriceMatch': 'Babu kwas da ya dace da wannan farashi.', // new
   'courses.showAll': 'Duk kwasa-kwasai',
   'courses.emptyText': 'Sabbin kwasa-kwasai za su bayyana a nan idan an buga su.', // new
   'courses.seeAll': 'Bincika duk kwasa-kwasai',
