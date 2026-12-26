@@ -93,6 +93,7 @@ export const ha: Record<Key, string> = {
   'courses.showAll': 'Duk kwasa-kwasai',
   'courses.emptyText': 'Sabbin kwasa-kwasai za su bayyana a nan idan an buga su.', // new
   'courses.seeAll': 'Bincika duk kwasa-kwasai',
+  'courses.more': 'Nuna ƙarin kwasa-kwasai', // new
   'level.beginner': 'Mafari',
   'level.intermediate': 'Matsakaici',
   'level.advanced': 'Babban Mataki',
@@ -244,13 +245,24 @@ export const ha: Record<Key, string> = {
   'quiz.passed': 'Ka ci nasara', // new
   'quiz.notPassed': 'Ba ka ci nasara ba', // new
   'quiz.correct': '{correct} daga {total} daidai', // new
+  'quiz.blank': 'Ba ka rubuta amsa ba, don haka babu abin da za a duba.', // new
+  'quiz.scored': 'Ka samu {score}%.', // new
   'quiz.back': 'Koma ga jarrabawa',
   'quiz.true': 'Gaskiya', // new
   'quiz.false': 'Ƙarya', // new
   'quiz.submit': 'Aika amsoshi', // new
   'quiz.leave': 'Fita daga jarrabawa', // new
   'quiz.leaveTitle': 'Za ka fita daga jarrabawar?', // new
-  'quiz.leaveText': 'Ba a aika amsoshinka ba, kuma za su ɓace.', // new
+  'quiz.leaveText': 'An adana amsoshinka, amma ba a ƙaddamar da su ba. Idan akwai iyakar lokaci, zai ci gaba da tafiya.', // new
+  'quiz.fromDraft': 'Lokaci ya ƙare, don haka an ba da maki ga amsoshin ƙarshe da suka iso gare mu.', // new
+  'quiz.retrySaved': 'Lokaci ya ƙare. Amsoshinka suna adane a wurinmu kuma za a ba su maki, ko da ka rufe manhajar. Ana karɓo sakamakonka…', // new
+  'quiz.retryUnsaved': 'Lokaci ya ƙare, amma canje-canjenka na ƙarshe ba su iso gare mu ba tukuna. Ana sake gwadawa. Idan ba su iso kan lokaci ba, amsoshin da muke da su kaɗai za a ba maki.', // new
+  'quiz.resume': 'Ci gaba da jarrabawa', // new
+  'quiz.clockNote': 'Da zarar ka fara, ka yi amfani da gwaji ɗaya. Lokaci zai ci gaba da tafiya ko da ka fita ko ka rufe manhajar.', // new
+  'quiz.expired': 'Lokaci ya ƙare kafin amsoshinka su iso gare mu, don haka ba a ba da maki ga wannan gwajin ba.', // new
+  'quiz.over': 'Wannan gwajin ya riga ya ƙare. Duba yawan gwajin da ya rage maka.', // new
+  'quiz.awaiting': 'An ƙaddamar, ana jiran dubawa', // new
+  'quiz.awaitingText': 'An adana amsoshin da ka rubuta. Ba su da maki, kuma ba sa hana ka samun Shaidar Kammalawa.', // new
   'quiz.stay': 'Ci gaba da jarrabawa', // new
   'quiz.essay': 'Ba a ba da maki kai tsaye ga dogayen amsoshi, kuma ba sa cikin makin.', // new
   // Assignments
@@ -284,7 +296,7 @@ export const ha: Record<Key, string> = {
   // Notifications
   'notice.markRead': 'Alama duka a matsayin an karanta',
   'notice.empty': 'Babu sanarwa anan',
-  'notice.announcements': 'Sanarwar kwasa-kwasai', // new
+  'notice.announcements': 'Sanarwar Hama Academy', // new
   'notice.noAnnouncements': 'Babu sanarwa tukuna',
   // Teaching
   'teach.title': 'Koyarwa', // new

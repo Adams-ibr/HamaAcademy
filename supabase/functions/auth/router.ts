@@ -88,6 +88,8 @@ import {
   handleAdminAssessmentAttempts,
   handleGetAssessment,
   handleMyAssessments,
+  handleSaveDraft,
+  handleStartAssessment,
   handleSubmitAssessment
 } from './assessments.ts'
 
@@ -339,6 +341,12 @@ async function route(req: Request): Promise<Response> {
         else response = errorResponse(404, 'API endpoint not found.')
       } else if (/^\/me\/assessments\/[^/]+\/attempt$/.test(path)) {
         if (method === 'POST') response = await handleSubmitAssessment(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/me\/assessments\/[^/]+\/attempt\/draft$/.test(path)) {
+        if (method === 'PUT') response = await handleSaveDraft(req)
+        else response = errorResponse(404, 'API endpoint not found.')
+      } else if (/^\/me\/assessments\/[^/]+\/start$/.test(path)) {
+        if (method === 'POST') response = await handleStartAssessment(req)
         else response = errorResponse(404, 'API endpoint not found.')
       } else if (/^\/me\/assessments\/[^/]+$/.test(path)) {
         if (method === 'GET') response = await handleGetAssessment(req)

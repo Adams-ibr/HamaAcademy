@@ -70,8 +70,10 @@ export function InstructorCourses() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
           {list.map((c) => (
-            <div key={c.id} className="card flex gap-4 p-4">
-              <img src={c.thumbnail} alt="" className="h-24 w-36 shrink-0 rounded-card object-cover" />
+            <div key={c.id} className="card flex min-w-0 gap-4 p-4">
+              {c.thumbnail
+                ? <img src={c.thumbnail} alt="" className="h-16 w-24 shrink-0 rounded-card object-cover sm:h-24 sm:w-36" />
+                : <span className="h-16 w-24 shrink-0 rounded-card bg-brand-900 sm:h-24 sm:w-36" />}
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -80,7 +82,7 @@ export function InstructorCourses() {
                   </div>
                   <Badge color={c.status === 'published' ? 'success' : c.status === 'pending' ? 'warning' : c.status === 'draft' ? 'line' : 'ink'}>{t(`admin.status_${c.status}`)}</Badge>
                 </div>
-                <div className="mt-auto flex items-center gap-2 pt-3">
+                <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
                   <Button variant="outline" className="flex-1 py-1.5 text-xs" onClick={() => nav(`/instructor/courses/${c.id}/edit`)}>{t('instrCourses.editCourse')}</Button>
                   {/* Only admins can take a live course down. */}
                   {(c.status !== 'published' || currentUser?.role === 'admin') && <Button variant="outline" className="flex-1 py-1.5 text-xs" disabled={saving} onClick={() => changeStatus(c)}>

@@ -5,6 +5,7 @@ import { CourseLine } from './Catalogue'
 import { date, t } from './i18n'
 import { minutes } from './media'
 import type { Go } from './navigation'
+import { type Answers, type AnswerStore, attemptOver, DraftSync, endedResult, finishAttempt, secondsLeft, timeoutNote } from './quiz'
 import { Button, Empty, Failed, Field, openExternal, s, Status, useLeaveGuard, useResource } from './ui'
 
 export function Library({ api, go }: { api: Client; go: Go }) {
@@ -48,10 +49,14 @@ export function Certificates({ api, student }: { api: Client; student: string })
 
 type Assessment = {
   id: string; title: string; courseTitle: string; timeLimit: number; passingScore: number
-  attemptCount: number; retakeLimit: number; bestScore: number | null; passed: boolean
+  attemptCount: number; retakeLimit: number; bestScore: number | null; passed: boolean; awaitingReview?: boolean
+  /** The last attempt ran out before it was handed in. */
+  timedOut?: { score: number | null; scored: boolean } | null
+  /** The attempt in progress. It is not part of attemptCount. */
+  attempt?: { id: string; remainingSeconds: number | null; /** The draft on the server, when starting. */ answers?: Answers } | null
 }
 type Question = { id: string; type: string; question: string; options: string[] }
-type Result = { score: number; passed: boolean; correct: number; total: number }
+type Result = { score: number; passed: boolean; awaitingReview?: boolean; fromDraft?: boolean; correct: number; total: number }
 
 export function Assessments({ api, go }: { api: Client; go: Go }) {
   const list = useResource<{ assessments: Assessment[] }>(api, 'me/assessments')
@@ -63,50 +68,141 @@ export function Assessments({ api, go }: { api: Client; go: Go }) {
       <Text style={s.text}>{[minutes(a.timeLimit) || t('quiz.untimed'), t('quiz.passMark', { score: a.passingScore }),
         t('quiz.attempts', { used: a.attemptCount, limit: a.retakeLimit })].join(' · ')}</Text>
       {a.bestScore != null && <Text style={s.text}>{t('quiz.best', { score: a.bestScore })}</Text>}
-      <Button label={t(a.passed ? 'quiz.passed' : 'quiz.start')} disabled={a.passed || a.attemptCount >= a.retakeLimit} onPress={() => go({ name: 'Quiz', id: a.id })} />
+      {a.awaitingReview && <Text style={s.text}>{t('quiz.awaiting')}</Text>}
+      <Button label={t(a.passed ? 'quiz.passed' : a.attempt ? 'quiz.resume' : 'quiz.start')} disabled={a.passed || a.awaitingReview || a.attemptCount >= a.retakeLimit} onPress={() => go({ name: 'Quiz', id: a.id })} />
     </View>)}
   </>
 }
 
-export function Attempt({ api, id, exit }: { api: Client; id: string; exit: () => void }) {
+type Running = { id: string; questions: Question[]; /** By this phone's clock. */ deadline?: number }
+
+export function Attempt({ api, id, exit, store }: { api: Client; id: string; exit: () => void; store?: AnswerStore }) {
   const path = `me/assessments/${id}`
-  const questions = useResource<{ assessment: { title: string; timeLimit: number; questions: Question[] } }>(api, path)
-  const item = questions.data?.assessment
-  const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
+  const info = useResource<{ assessment: Assessment }>(api, path)
+  const item = info.data?.assessment
+  const [running, setRunning] = useState<Running>()
+  const [answers, setAnswers] = useState<Answers>({})
   const [result, setResult] = useState<Result>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [remaining, setRemaining] = useState<number>()
   const submitted = useRef(false)
-  const submit = async () => {
-    if (submitted.current) return
+  const sync = useRef<DraftSync>(undefined)
+  /** The attempt has ended. Shows what it was worth, or the start page with the reason. */
+  const showEnd = (attempt: string, e: unknown) => {
+    void store?.drop(attempt).catch(() => {})
+    sync.current?.stop()
+    const ended = endedResult<Result>(e)
+    if (ended) return setResult(ended)
+    setError(t(attemptOver(e) ?? 'quiz.over'))
+    setRunning(undefined)
+    void info.refresh()
+  }
+  /** Goes on with the given attempt, or starts one. Only the student's own tap may start one. */
+  const begin = async (resume?: string) => {
+    setBusy(true)
+    setError('')
+    try {
+      const { assessment } = await api<{ assessment: Assessment & { questions: Question[] } }>(`${path}/start`, { attemptId: resume })
+      const { id: attempt, remainingSeconds: left, answers: draft = {} } = assessment.attempt!
+      const deadline = left === null ? undefined : Date.now() + left * 1000
+      const kept = await store?.read(attempt).catch(() => ({})) ?? {}
+      if (!alive.current) return
+      sync.current?.stop()
+      sync.current = new DraftSync({
+        draft, kept, send: next => api(`${path}/attempt/draft`, { attemptId: attempt, answers: next }, 'PUT'),
+        local: { keep: next => void store?.keep(attempt, next).catch(() => {}), drop: () => void store?.drop(attempt).catch(() => {}) },
+        // Another device handed it in: ask for the result.
+        ended: () => void latestSubmit.current(true)
+      })
+      setAnswers(sync.current.answers)
+      submitted.current = false
+      setRemaining(deadline && secondsLeft(deadline))
+      setRunning({ id: attempt, questions: assessment.questions, deadline })
+    } catch (e) {
+      const over = attemptOver(e)
+      if (resume && over) showEnd(resume, e)
+      else setError(over ? t(over) : (e as Error).message)
+    } finally { setBusy(false) }
+  }
+  // The clock is running, so go straight back to the questions.
+  const resumed = useRef(false)
+  useEffect(() => {
+    if (!item || resumed.current) return
+    resumed.current = true
+    if (item.attempt) void begin(item.attempt.id)
+  }, [item])
+  /** With `auto` nobody pressed the button: the time is up, or another device ended the attempt. */
+  const submit = async (auto = false) => {
+    const drafts = sync.current
+    if (submitted.current || !running || !drafts) return
     submitted.current = true
     setBusy(true)
     setError('')
-    try { setResult((await api<{ result: Result }>(`${path}/attempt`, { answers })).result) }
-    catch (e) { setError((e as Error).message); submitted.current = false }
-    finally { setBusy(false) }
+    const send = (body: object) => api<{ result: Result }>(`${path}/attempt`, { attemptId: running.id, ...body })
+    try {
+      const done = auto ? await finishAttempt({
+        sync: drafts, send, active: () => alive.current,
+        failed: note => setError(note ? t(note === 'saved' ? 'quiz.retrySaved' : 'quiz.retryUnsaved') : '')
+      }) : await send({ answers: drafts.answers })
+      if (!done) return
+      drafts.stop()
+      setError('')
+      setResult(done.result)
+      void store?.drop(running.id).catch(() => {})
+    } catch (e) {
+      if (attemptOver(e)) showEnd(running.id, e)
+      else { setError((e as Error).message); submitted.current = false }
+    } finally { setBusy(false) }
   }
+  const latestSubmit = useRef(submit)
+  latestSubmit.current = submit
+  const alive = useRef(true)
+  // Leaving sends what is left. The server scores it if nobody comes back in time.
   useEffect(() => {
-    if (!item?.timeLimit || result) return
-    const deadline = Date.now() + item.timeLimit * 60000
-    const tick = () => setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)))
-    tick()
-    const timer = setInterval(tick, 1000)
+    alive.current = true
+    return () => {
+      alive.current = false
+      void sync.current?.flush()
+      sync.current?.stop()
+    }
+  }, [])
+  useEffect(() => {
+    const deadline = running?.deadline
+    if (!deadline || result) return
+    const timer = setInterval(() => setRemaining(secondsLeft(deadline)), 1000)
     return () => clearInterval(timer)
-  }, [item?.timeLimit, result])
+  }, [running, result])
   useEffect(() => {
-    if (remaining === 0 && !error && !result) void submit()
-  }, [remaining, error, result])
+    if (running && remaining === 0 && !result) void latestSubmit.current(true)
+  }, [running, remaining === 0, result])
+  const note = item && timeoutNote(item)
   const answered = Object.values(answers).some(value => value.length)
-  useLeaveGuard(answered && !result && {
+  useLeaveGuard(answered && !!running && !result && {
     title: t('quiz.leaveTitle'), message: t('quiz.leaveText'), leave: t('common.leave'), stay: t('quiz.stay')
   })
   if (result) return <ScrollView contentContainerStyle={s.body}>
-    <Text accessibilityRole="header" style={s.hero}>{t(result.passed ? 'quiz.passed' : 'quiz.notPassed')} · {result.score}%</Text>
-    <Text style={s.text}>{t('quiz.correct', { correct: result.correct, total: result.total })}</Text>
-    {item?.questions.some(q => q.type === 'essay') && <Text style={s.text}>{t('quiz.essay')}</Text>}
+    <Text accessibilityRole="header" style={s.hero}>{result.awaitingReview ? t('quiz.awaiting') : `${t(result.passed ? 'quiz.passed' : 'quiz.notPassed')} · ${result.score}%`}</Text>
+    {result.fromDraft && <Text style={s.text}>{t('quiz.fromDraft')}</Text>}
+    <Text style={s.text}>{result.awaitingReview ? t('quiz.awaitingText') : result.total ? t('quiz.correct', { correct: result.correct, total: result.total }) : t('quiz.blank')}</Text>
+    {!result.awaitingReview && !!result.total && running?.questions.some(q => q.type === 'essay') && <Text style={s.text}>{t('quiz.essay')}</Text>}
     <Button label={t('quiz.back')} onPress={exit} />
+  </ScrollView>
+  if (!running) return <ScrollView contentContainerStyle={s.body}>
+    <Status resource={info} />
+    {!!item && <>
+      <Text style={s.muted}>{item.courseTitle}</Text>
+      <Text accessibilityRole="header" style={s.hero}>{item.title}</Text>
+      <Text style={s.text}>{[minutes(item.timeLimit) || t('quiz.untimed'), t('quiz.passMark', { score: item.passingScore }),
+        t('quiz.attempts', { used: item.attemptCount, limit: item.retakeLimit })].join(' · ')}</Text>
+      {item.bestScore != null && <Text style={s.text}>{t('quiz.best', { score: item.bestScore })}</Text>}
+      {item.timeLimit > 0 && !item.attempt && item.attemptCount < item.retakeLimit && <Text style={s.text}>{t('quiz.clockNote')}</Text>}
+      {error ? <Failed error={error} /> : !!note &&
+        <Text style={s.text}>{t(note)}{item.timedOut?.score != null && ` ${t('quiz.scored', { score: item.timedOut.score })}`}</Text>}
+      {(item.attempt || item.attemptCount < item.retakeLimit) &&
+        <Button label={t(busy ? 'common.wait' : item.attempt ? 'quiz.resume' : 'quiz.start')} disabled={busy} onPress={() => begin(item.attempt?.id)} />}
+    </>}
+    <Button label={t('quiz.back')} secondary onPress={exit} />
   </ScrollView>
   const locked = busy || remaining === 0
   return <>
@@ -117,10 +213,13 @@ export function Attempt({ api, id, exit }: { api: Client; id: string; exit: () =
     </View>}
     {!!error && <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}><Failed error={error} /></View>}
     <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
-      <Status resource={questions} />
-      {item?.questions.map(q => {
+      {running.questions.map(q => {
         const answer = answers[q.id]
-        const set = (value: string | string[]) => setAnswers(prev => ({ ...prev, [q.id]: value }))
+        const set = (value: string | string[]) => {
+          const next = { ...answers, [q.id]: value }
+          setAnswers(next)
+          sync.current?.edit(next)
+        }
         return <View key={q.id} style={s.card}>
           <Text style={s.title}>{q.question}</Text>
           {['mc','multi','truefalse'].includes(q.type) ? q.options.map((option, i) => {
@@ -135,8 +234,8 @@ export function Attempt({ api, id, exit }: { api: Client; id: string; exit: () =
             hint={q.type === 'essay' ? t('quiz.essay') : undefined} value={String(answer ?? '')} onChangeText={set} />}
         </View>
       })}
-      {!!item && <Button label={t('quiz.submit')} disabled={busy} onPress={submit} />}
-      <Button label={t('quiz.leave')} secondary disabled={busy} onPress={exit} />
+      <Button label={t(busy ? 'common.wait' : 'quiz.submit')} disabled={busy} onPress={() => submit(remaining === 0)} />
+      <Button label={t('quiz.leave')} secondary disabled={busy && remaining !== 0} onPress={exit} />
     </ScrollView>
   </>
 }

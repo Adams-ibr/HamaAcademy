@@ -1,4 +1,5 @@
 import { requireAdmin } from './identity.ts'
+import { attemptState, settled } from './assessments.ts'
 import { selectAll } from './paging.ts'
 import { instructorPayouts, netTotal, revenueTotals } from './payment-rules.ts'
 import { errorResponse, json, relation } from './runtime.ts'
@@ -35,7 +36,7 @@ export async function handleAdminReports(req: Request): Promise<Response> {
     selectAll<{ id: string; total: number; status: string; created_at: string; refunds_processed: Record<string, number>; order_items: { price: number; share_percent: number | null }[] }>('orders', 'id, total, status, created_at, refunds_processed, order_items(price, share_percent)'),
     selectAll<{ id: string; issued_at: string }>('certificates', 'id, issued_at'),
     selectAll<{ id: string }>('assessments', 'id'),
-    selectAll<{ id: string; score: number; passed: boolean; attempted_at: string }>('assessment_attempts', 'id, score, passed, attempted_at')
+    settled(() => selectAll<{ id: string; passed: boolean; status: string; deadline: string | null; needs_review: boolean }>('assessment_attempts', 'id, passed, status, deadline, needs_review'))
   ])
   if (profilesRes.error) return errorResponse(500, 'Failed to load reports: ' + profilesRes.error.message)
   if (coursesRes.error) return errorResponse(500, 'Failed to load reports: ' + coursesRes.error.message)
@@ -48,7 +49,7 @@ export async function handleAdminReports(req: Request): Promise<Response> {
   const courses = coursesRes.data
   const orders = ordersRes.data
   const certificates = certsRes.data
-  const attempts = attemptsRes.data
+  const attempts = (attemptsRes.data ?? []).filter((a) => attemptState(a) !== 'open')
 
   const now = new Date()
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
@@ -85,7 +86,8 @@ export async function handleAdminReports(req: Request): Promise<Response> {
   }
 
   const passedAttempts = attempts.filter((a) => a.passed).length
-  const passRate = attempts.length ? Math.round((passedAttempts / attempts.length) * 100) : 0
+  const marked = attempts.filter((a) => !a.needs_review).length
+  const passRate = marked ? Math.round((passedAttempts / marked) * 100) : 0
 
 
   return json({

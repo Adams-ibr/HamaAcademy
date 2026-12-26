@@ -990,7 +990,7 @@ export default function CourseStudio() {
 
               <div className="space-y-4 border-t border-line pt-5">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-ink">{t('instrCourses.questions')}</h3>
+                  <h3 className="font-semibold text-ink">{t('instrCourses.questions', { count: a.questions.length })}</h3>
                   <Button variant="outline" onClick={() => addQuestion(ai)}><Plus className="h-4 w-4" /> {t('instrCourses.addQuestion')}</Button>
                 </div>
                 {a.questions.map((q, qi) => (
@@ -1045,6 +1045,8 @@ export default function CourseStudio() {
                       </div>
                     )}
 
+                    {q.type === 'essay' && <p className="mt-2 text-xs text-muted">{t('instrCourses.essayNote')}</p>}
+
                     {(q.type === 'short' || q.type === 'essay' || q.type === 'fill') && (
                       <div className="mt-3">
                         <label className="label-base">{t('instrCourses.correctAnswer')}</label>
@@ -1097,7 +1099,7 @@ export default function CourseStudio() {
         <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
           <div className="card overflow-hidden">
             <div className="aspect-[16/9] w-full bg-brand-900">
-              <img src={preview.thumbnail} alt="" className="h-full w-full object-cover" />
+              {preview.thumbnail && <img src={preview.thumbnail} alt="" className="h-full w-full object-cover" />}
             </div>
             <div className="space-y-4 p-6">
               <div className="flex items-center gap-2">

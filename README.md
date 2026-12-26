@@ -18,17 +18,17 @@ Web, with Node 24 as in CI. The build needs Node 20 or later, also on Vercel; th
 ```sh
 npm ci
 cp .env.example .env.local
+# Set VITE_API_URL to the web origin of your staging deployment in .env.local.
 npm run dev      # http://localhost:5173
 ```
 
-`.env.example` points at the **production** API, so anything you save is real. The API only accepts browser calls from origins listed in its `ALLOWED_ORIGINS`, so signing in from `localhost` needs an API whose list includes `http://localhost:5173`.
+Keep local testing on staging. Allow `http://localhost:5173` in the staging API's `ALLOWED_ORIGINS` to sign in. With `VITE_API_URL` unset, the client uses its own origin. Vercel handles that with the rewrite in `vercel.json`.
 
-Mobile, with a connected device or emulator (toolchain versions are in the [mobile README](mobile-app/README.md)):
+For mobile QA, install the mobile dependencies and follow the [mock API setup](mobile-app/README.md#try-it-without-production-data) for a connected device or emulator.
 
 ```sh
 cd mobile-app
 npm ci
-npm run android
 ```
 
 `mobile-app/android/` is generated and git-ignored. Change `app.json` or `plugins/` instead of editing it.
@@ -51,7 +51,7 @@ No workflow updates the database or the API. Release in this order, because newe
 2. Deploy the `auth` function.
 3. Deploy the web app. If Vercel deploys `main` automatically, do steps 1 and 2 before merging.
 
-[docs/DEPLOY.md](docs/DEPLOY.md) is the runbook for the December 2026 release: migrations `202612250001` to `202612260002`, checks, data clean-up and rollback. [docs/OWNER-CHECKLIST.md](docs/OWNER-CHECKLIST.md) lists what only the owner can do. First-time setup is in the [function README](supabase/functions/auth/README.md). `vercel.json` rewrites `/api/auth/*` to the function and sets the security headers.
+[docs/DEPLOY.md](docs/DEPLOY.md) is the runbook for the December 2026 release: migrations `202612250001` to `202612280002`, checks, data clean-up and rollback. [docs/OWNER-CHECKLIST.md](docs/OWNER-CHECKLIST.md) lists what only the owner can do. First-time setup is in the [function README](supabase/functions/auth/README.md). `vercel.json` rewrites `/api/auth/*` to the function and sets the security headers.
 
 ## Environment variables
 
@@ -78,7 +78,7 @@ A signed run fails if any of the four secrets is missing, if the keystore holds 
 
 The full release list is in [docs/OWNER-CHECKLIST.md](docs/OWNER-CHECKLIST.md).
 
-- [ ] Rotate the admin password that was committed in `supabase/create-admin.sql`. It is still in the git history.
-- [ ] Never use a keystore created with the old workflow's fallback password, which is also in the git history.
+- [ ] Confirm any previously committed credentials have been rotated and review the public repository's secret-scanning alerts.
 - [ ] Create the four `ANDROID_*` signing secrets.
 - [ ] Protect `main` and require the `checks` and `mobile` jobs.
+- [ ] Enable private vulnerability reporting. See [SECURITY.md](SECURITY.md).

@@ -86,7 +86,7 @@ export default function CourseStudy() {
       <div className="card overflow-hidden">
         <div className="grid gap-6 md:grid-cols-[280px_1fr]">
           <div className="relative aspect-video bg-brand-900 md:aspect-auto md:min-h-[180px]">
-            <img src={course.thumbnail} alt={course.title} className="absolute inset-0 h-full w-full object-cover" />
+            {course.thumbnail && <img src={course.thumbnail} alt={course.title} className="absolute inset-0 h-full w-full object-cover" />}
             <span className="absolute bottom-2 left-2 rounded-full bg-surface/95 px-2 py-0.5 text-xs font-semibold text-ink">{progress}%</span>
           </div>
           <div className="flex flex-col gap-3 p-5 sm:p-6">

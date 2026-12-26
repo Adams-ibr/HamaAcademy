@@ -18,6 +18,7 @@ import { Library, Certificates, Assessments, Attempt } from './src/Study'
 import { Assignments, Chat, Discussions, Messages } from './src/Community'
 import { Teaching, Updates } from './src/Portal'
 import { ProgressStore } from './src/progress'
+import { AnswerStore } from './src/quiz'
 
 const tokenKey = 'hama.session'
 const userKey = 'hama.user'
@@ -115,16 +116,16 @@ function Academy() {
   }, [])
   const token = session?.token
   const userId = session?.user.id
-  const { api, progress } = useMemo(() => {
+  const { api, progress, answers } = useMemo(() => {
     const api = client(token, () => {
       // Ignore an expired response from an account that has already signed out.
       if (token && active.current === token) void forget(true)
     })
     const progress = userId ? new ProgressStore(AsyncStorage, userId) : undefined
     if (progress) keepProgress(api, progress)
-    return { api, progress }
+    return { api, progress, answers: userId ? new AnswerStore(AsyncStorage, userId) : undefined }
   }, [token, userId, forget])
-  /** An expired sign-in keeps unsent lessons for the next one. Signing out does not. */
+  /** An expired sign-in keeps unsent lessons and answers for the next one. Signing out does not. */
   const [leaving, setLeaving] = useState(false)
   const signOut = async () => {
     setLeaving(true)
@@ -133,6 +134,7 @@ function Academy() {
       // The sign-in may have expired meanwhile.
       if (!token || active.current !== token) return
       void progress?.clear().catch(() => {})
+      void answers?.clear().catch(() => {})
       void api('logout', {}).catch(() => {})
       void forget()
     }
@@ -207,7 +209,7 @@ function Academy() {
     switch (to.name) {
       case 'Contents': return <Contents api={api} go={go} id={to.id} force={force} />
       case 'Lesson': return <LessonScreen api={api} go={go} id={to.id} lesson={to.lesson} force={force} />
-      case 'Quiz': return <Attempt api={api} id={to.id} exit={back} />
+      case 'Quiz': return <Attempt api={api} id={to.id} exit={back} store={answers} />
       case 'Checkout': return <Checkout api={api} ids={to.ids} userId={session.user.id} go={go} back={back} paid={ids => dispatch({
         type: 'reset', tab: 'Learning', routes: ids.length === 1 ? [{ name: 'Contents', id: ids[0] }] : [],
         notice: t('pay.confirmed')

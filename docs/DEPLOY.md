@@ -1,6 +1,6 @@
 # Release runbook: December 2026
 
-How to release what is on `main` at `22d64ba`: database migrations `202612250001` to `202612250006`, `202612260001` and `202612260002`, plus `202612270001` and `202612270002`, which were added after that commit, the `auth` Edge Function, the web app and the Android app.
+How to release what is on `main` at `22d64ba`: database migrations `202612250001` to `202612250006`, `202612260001` and `202612260002`, plus `202612270001`, `202612270002`, `202612280001` and `202612280002`, which were added after that commit, the `auth` Edge Function, the web app and the Android app.
 
 Statements come from the code in this repository. **Confirm** marks what the code cannot show, such as dashboard settings, CLI behaviour and Paystack's replies.
 
@@ -56,6 +56,8 @@ Apply them in number order.
 | `202612260002_admin_guard_and_forum` | Keeps the last active admin; enrolled learners keep the forum of an unpublished course | In number order. It does not depend on `202612260001` or on the function |
 | `202612270001_legacy_refund_failures` | A refund from before `202612260001` that fails waits for an admin; restored access always belongs to its order; an admin's decision is checked against the current refund | After `202612260001`, three of whose functions it replaces. **If `202612260001` is ever run again, run this again after it**. Before the new function, which needs `settle_refund` |
 | `202612270002_course_owner_role` | Only instructors and admins can own courses | Before the new function, which relies on it. It does not depend on the other files dated `20261226` and `20261227` |
+| `202612280001_assessment_attempts` | Stores an attempt when it starts, with its deadline, and the learner's answers so far, which are scored if the time runs out. Assessments with only essays, or without questions, no longer block certificates | After `202612250003`, whose `record_progress` it replaces. **If `202612250003` is ever run again, run this again after it.** Before the new function, which needs `start_attempt` |
+| `202612280002_effective_price` | Price after discount, for the catalogue's filters and order | Before the new function, which sorts by it. Rewrites the `courses` table, which blocks it for a moment |
 
 In this table and in [Roll back](#10-roll-back), `…0001` to `…0006` mean the `20261225` files.
 
@@ -108,7 +110,7 @@ supabase db push --remote=firbojtflhjdkhnjvgwd --skip-vault
 
 **Confirm** the flags with `supabase db push --help`; they were not tested for this runbook. Check the list of files it shows before you accept.
 
-Then check that the required migrations are in place. All seven values should be `true`:
+Then check that the required migrations are in place. All eleven values should be `true`:
 
 ```sql
 select
@@ -127,11 +129,16 @@ select
     and to_regprocedure('public.settle_refund(uuid,uuid,text,text,text,boolean)') is not null as legacy_refunds,
   (select count(*) = 2 from pg_trigger where tgname in ('keep_course_owner_role', 'courses_owner_is_author')
     and tgenabled <> 'D') as course_owners,
+  to_regprocedure('public.start_attempt(uuid,uuid,uuid)') is not null
+    and pg_get_functiondef('public.record_progress(uuid,uuid,text[],uuid)'::regprocedure)
+      like '%needs_review%' as assessment_attempts,
+  exists (select from information_schema.columns where table_schema = 'public'
+    and table_name = 'courses' and column_name = 'effective_price') as effective_price,
   exists (select from pg_trigger where tgrelid = 'public.profiles'::regclass
     and tgname = 'keep_an_active_admin' and tgenabled <> 'D') as admin_guard;
 ```
 
-If `refund_events` is `false` although the file was applied, `202612250002` was run after it. Run `202612260001` again, then `202612270001`. If only `legacy_refunds` is `false`, run `202612270001`.
+If `refund_events` is `false` although the file was applied, `202612250002` was run after it. Run `202612260001` again, then `202612270001`. If only `legacy_refunds` is `false`, run `202612270001`. If `assessment_attempts` is `false`, run `202612280001`.
 
 Until step 4 is done, the old function still runs on the new database:
 
@@ -148,11 +155,33 @@ supabase functions deploy auth --remote=firbojtflhjdkhnjvgwd --use-api
 
 **Confirm** the flags with `supabase functions deploy --help`. Then **confirm** in the dashboard that "Verify JWT" is off for `auth`, as in `supabase/config.toml`.
 
-Never deploy this function before the migrations. Registration emails, paid checkout, opening any course and the admin payment pages would fail. A refund would be accepted by Paystack but not recorded here.
+Never deploy this function before the migrations. Registration emails, paid checkout, opening any course, the catalogue's price order, all assessments and the admin payment pages would fail. A refund would be accepted by Paystack but not recorded here.
+
+### Assessments and older clients
+
+Until the new web app is live, and in every app installed before this release, a learner does not start an attempt on the server:
+
+- Taking and submitting an assessment works as before. **The server does not check the time**, and leaving still restarts the clock.
+- An essay-only assessment can be submitted, but shows as *not passed, 0%*. The certificate is issued all the same.
+- A learner who started on the new web app and submits from an older app ends that same attempt.
+- The catalogue shows the newest 100 courses.
+- Older clients save no drafts. An attempt started on the new web app keeps the draft saved there.
+
+So the time limit can be avoided until nobody needs an older app. Then require the start:
+
+```sh
+supabase secrets set ASSESSMENT_START_REQUIRED=true
+```
+
+After that, older apps show assessments without questions and cannot submit them. Do not set it before the new web app is live and the new Android app is released.
 
 ## 5. Deploy the web app
 
-Vercel blocked the automatic deployments of these merge commits, as reported when they were merged; the repository does not show why. **The owner has to start a deployment of `main`** from the Vercel dashboard. **Confirm** that the live deployment is `22d64ba` or later.
+The repository is public. Vercel offers free collaboration for public repositories. A fork PR can still need deployment approval, and Hobby is for personal, non-commercial use. Confirm that the website's hosting plan fits the live paid-course service. [Vercel Git deployments](https://vercel.com/docs/git) · [Vercel plans](https://vercel.com/pricing)
+
+Check the PR preview before merging. The same-origin API rewrite in `vercel.json` currently targets the production API. Use a staging deployment and Paystack test credentials for tests that change data. Apply the production migrations and deploy the API before merging a PR that can update the production website automatically.
+
+After merging, confirm in Vercel that the intended merge commit deployed to the production domain. If the deployment is blocked, review the status and build logs in the owning Vercel project.
 
 If the build fails, check the Node.js version from step 1 first.
 
@@ -166,6 +195,7 @@ Do not leave a gap here. The old web app fills in the old default password when 
 - [ ] Open a published course, and a lesson as an enrolled learner.
 - [ ] Upload a profile picture and reload. This tests the `avatars` bucket.
 - [ ] As an instructor, submit a course. It must become *pending*, not *published*.
+- [ ] As an enrolled learner, start an assessment with a time limit and reload the page. The clock must go on, and the answers must still be there.
 - [ ] As an admin, open Orders and Payments. Both fail to load without `202612260001`.
 - [ ] Search the function logs for `THROTTLE_UNAVAILABLE`. If it appears, rate limits are off.
 
@@ -360,6 +390,7 @@ Do this after step 6, because the workflow builds the app for `https://www.hamaa
 
 5. **Download the result** from the **Build Android APK** run: `hama-academy-signed-aab` for Google Play, `hama-academy-signed` for direct installs. The run fails if a secret is missing or the build is not signed with your key.
 6. Install the APK and go through the smoke test in the [mobile README](../mobile-app/README.md#device-smoke-test).
+7. Once learners have the new app, set `ASSESSMENT_START_REQUIRED`, so that exam time limits cannot be avoided. See [Assessments and older clients](#assessments-and-older-clients).
 
 ## 9. Supply the missing content
 
@@ -397,8 +428,10 @@ The footer hides its social icons until their addresses are filled in under `SOC
 | `202612260002` | Adds a trigger and its function. Replaces `course_forum` |
 | `202612270001` | Adds `settle_refund`. Replaces `restore_refunded_order`, `apply_refund_event` and `resolve_refund` |
 | `202612270002` | Adds two triggers and their functions |
+| `202612280001` | Adds columns, an index and functions. Replaces `record_progress` and `record_attempt` |
+| `202612280002` | Adds a column that the database fills in |
 
-The replaced functions keep their signatures, so the old Edge Function can still call them.
+The replaced functions keep their signatures, so the old Edge Function can still call them. `record_attempt` has four more parameters, all optional.
 
 To go back, deploy the function from the commit you noted in step 2, and choose the earlier deployment in Vercel (**confirm** how).
 
@@ -407,6 +440,7 @@ What the old function, at `3ce7424`, does on the new database:
 - It ignores the new columns. Saving a course works, without the check for other people's changes. Authors still cannot publish by saving, because the database enforces that.
 - **The security fixes in the function are gone.** People can register as instructors again, instructors can create published courses, the default password returns, and there are no rate limits.
 - Refunds leave access in place again, and refund and dispute events are ignored. Paystack is still told they arrived, so it does not send them again. After you return to the new function, repeat both refund queries in step 7 and check disputes and dashboard refunds from that time in Paystack.
+- Assessments are timed only by the learner's device again. Attempts in progress count as used, with a score of 0, until they are submitted, and drafts are not scored. The new web app cannot start an assessment on the old function, so roll both back. **Neither can the new Android app, which cannot be rolled back on phones where it is installed:** its users cannot take assessments until the new function returns. Its catalogue falls back to the old list.
 - Refusing to remove the last admin still works, because the database does it, but the message is a general error.
 - A buyer who left a payment unfinished gets a general `409` for that course every time, because the old function never clears pending orders. A late payment on an order marked `failed` is taken but not completed. Look for these in Paystack's dashboard.
 - An email change that was waiting is not finished. The link only confirms the account, and the old address stays.

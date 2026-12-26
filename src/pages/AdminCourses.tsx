@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import {
@@ -6,7 +6,7 @@ import {
   Clock3, CloudDownload, FileText, Flag, Layers, Loader2, PencilLine, Plus, Search, Star,
   Trash2
 } from 'lucide-react'
-import { courseApi, getStoredToken, type AdminCategory, type AdminCourse, type AdminCourseInput, type CourseLevel, type CourseStatus } from '../lib/api/auth'
+import { courseApi, getStoredToken, type AdminCategory, type AdminCourse, type AdminCourseInput, type AdminCourseListResult, type CourseLevel, type CourseStatus } from '../lib/api/auth'
 import { useApp } from '../lib/store'
 import { Badge, Button, EmptyState, Modal, Skeleton } from '../components/ui'
 import { formatDuration, formatPrice } from '../lib/localFormat'
@@ -30,6 +30,7 @@ export default function AdminCourses() {
 
   const [courses, setCourses] = useState<AdminCourse[]>([])
   const [total, setTotal] = useState(0)
+  const [counts, setCounts] = useState<AdminCourseListResult['counts']>()
   const [page, setPage] = useState(1)
   const perPage = 20
   const [loading, setLoading] = useState(true)
@@ -74,6 +75,7 @@ export default function AdminCourses() {
       })
       setCourses(res.courses)
       setTotal(res.total)
+      setCounts(res.counts)
       setPage(res.page)
     } catch (err) {
       setError(err instanceof Error ? err.message : t('admin.coursesLoadFailed'))
@@ -131,13 +133,6 @@ export default function AdminCourses() {
     }
   }, [refetch, t, toast])
 
-  const stats = useMemo(() => ({
-    total,
-    published: 0,
-    pending: 0,
-    draft: 0
-  }), [total])
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -149,10 +144,10 @@ export default function AdminCourses() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-4">
-        <StatCardMini label={t('admin.statCourses')} value={stats.total} icon={<BookOpen className="h-4 w-4" />} tone="brand" />
-        <StatCardMini label={t('admin.statPublished')} value={stats.published} icon={<CheckCircle2 className="h-4 w-4" />} tone="success" />
-        <StatCardMini label={t('admin.statPending')} value={stats.pending} icon={<Clock3 className="h-4 w-4" />} tone="warning" />
-        <StatCardMini label={t('admin.statDrafts')} value={stats.draft} icon={<FileText className="h-4 w-4" />} tone="line" />
+        <StatCardMini label={t('admin.statCourses')} value={counts?.all ?? total} icon={<BookOpen className="h-4 w-4" />} tone="brand" />
+        <StatCardMini label={t('admin.statPublished')} value={counts?.published ?? '—'} icon={<CheckCircle2 className="h-4 w-4" />} tone="success" />
+        <StatCardMini label={t('admin.statPending')} value={counts?.pending ?? '—'} icon={<Clock3 className="h-4 w-4" />} tone="warning" />
+        <StatCardMini label={t('admin.statDrafts')} value={counts?.draft ?? '—'} icon={<FileText className="h-4 w-4" />} tone="line" />
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -171,7 +166,7 @@ export default function AdminCourses() {
               className="input-base pl-9"
             />
           </div>
-          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="input-base">
+          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="input-base w-auto min-w-0 max-w-[50%]">
             <option value="all">{t('admin.allCategories')}</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
@@ -358,7 +353,7 @@ export default function AdminCourses() {
   )
 }
 
-function StatCardMini({ label, value, icon, tone }: { label: string; value: number; icon: React.ReactNode; tone: 'brand' | 'success' | 'warning' | 'line' }) {
+function StatCardMini({ label, value, icon, tone }: { label: string; value: number | string; icon: React.ReactNode; tone: 'brand' | 'success' | 'warning' | 'line' }) {
   const tones: Record<string, string> = {
     brand: 'bg-brand-50 text-brand-700',
     success: 'bg-success/10 text-success',

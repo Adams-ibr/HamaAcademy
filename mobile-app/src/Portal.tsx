@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
 import { Text, View } from 'react-native'
-import { Client, Course, money } from './api'
-import { dateTime, t } from './i18n'
+import { Client, Course, naira } from './api'
+import { date, dateTime, t } from './i18n'
 import { Button, Empty, Failed, Field, s, Status, useResource } from './ui'
 
 export function Updates({ api }: { api: Client }) {
   type Notice = { id: string; title: string; message: string; read: boolean }
-  type Announcement = { id: string; title: string; body: string; authorName: string }
+  type Announcement = { id: string; title: string; body: string; authorName: string; createdAt: string }
   const notices = useResource<{ notifications: Notice[] }>(api, 'me/notifications')
   const posts = useResource<{ announcements: Announcement[] }>(api, 'me/announcements')
   const [error, setError] = useState('')
@@ -26,7 +26,7 @@ export function Updates({ api }: { api: Client }) {
     <Status resource={posts} />
     {posts.data?.announcements.length === 0 && <Empty title={t('notice.noAnnouncements')} />}
     {posts.data?.announcements.map(a => <View key={a.id} style={s.card}>
-      <Text style={s.title}>{a.title}</Text><Text style={s.muted}>{a.authorName}</Text>
+      <Text style={s.title}>{a.title}</Text><Text style={s.muted}>{[a.authorName, date(a.createdAt)].filter(Boolean).join(' · ')}</Text>
       <Text style={s.text}>{a.body}</Text>
     </View>)}
   </>
@@ -57,7 +57,7 @@ export function Teaching({ api }: { api: Client }) {
       </> : <>
         <Text style={s.title}>{t('teach.total', { amount: `₦${report.data.sales.reduce((sum, row) => sum + row.earnings, 0).toLocaleString('en-NG')}` })}</Text>
         {report.data.sales.map(row => <View key={`${row.month}-${row.courseId}-${row.title}`} style={s.card}>
-          <Text style={s.title}>{row.title}</Text><Text style={s.text}>{row.month} · {money(row.earnings)}</Text>
+          <Text style={s.title}>{row.title}</Text><Text style={s.text}>{row.month} · {naira(row.earnings)}</Text>
         </View>)}
       </>)}
     </>}

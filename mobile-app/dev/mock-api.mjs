@@ -94,7 +94,7 @@ function recordProgress(user, courseId, done = [], current = null) {
   if (row.status !== 'completed') row.progress = Math.floor(100 * row.completedLessons.length / known.length)
   if (row.progress === 100) row.status = 'completed'
   row.currentLessonId = current ?? row.currentLessonId
-  const passed = course.assessments.every(a => attempts.some(t => t.assessmentId === a.id && t.userId === user.id && t.passed))
+  const passed = course.assessments.every(a => attempts.some(t => t.assessmentId === a.id && t.userId === user.id && (t.passed || t.needsReview)))
   if (row.status === 'completed' && passed && !row.certificateIssued) {
     const now = new Date().toISOString()
     const certificate = { id: randomUUID(), userId: user.id, courseId, instructorId: course.instructorId, issuedAt: now, completionDate: now,
@@ -135,10 +135,42 @@ function findAssessment(user, id) {
   const course = sampleCourses.find(c => c.assessments.some(a => a.id === id)) ?? fail(404, 'Assessment not found.')
   if (!enrolled(user, course.id)) fail(403, 'You must be enrolled in this course to take this assessment.')
   const item = course.assessments.find(a => a.id === id)
-  return { course, item, mine: attempts.filter(t => t.assessmentId === id && t.userId === user.id) }
+  const mine = attempts.filter(t => t.assessmentId === id && t.userId === user.id)
+  // expire_attempts, with its 30 seconds for a slow network
+  mine.forEach(t => {
+    if (t.status !== 'open' || !t.deadline || t.deadline + 30000 >= Date.now()) return
+    if (t.draft) submitAttempt(user, course, item, t, t.draft, true)
+    else t.status = 'expired'
+  })
+  return { course, item, mine }
 }
+/** The end of record_attempt */
+function submitAttempt(user, course, item, attempt, answers, fromDraft = false) {
+  const right = item.questions.filter(q => q.type !== 'essay' && correct(q, answers[q.id])).length
+  const total = item.questions.filter(q => q.type !== 'essay').length
+  const score = total ? Math.round(100 * right / total) : 0
+  const needsReview = !total && item.questions.some(q => String(answers[q.id] ?? '').trim())
+  Object.assign(attempt, { status: 'submitted', score, needsReview, passed: !needsReview && score >= item.passingScore, at: new Date().toISOString() })
+  const { certificateId, certificateIssued } = recordProgress(user, course.id)
+  attempt.result = { attemptId: attempt.id, score, passed: attempt.passed, awaitingReview: needsReview, fromDraft, correct: right, total,
+    passingScore: item.passingScore, attemptedAt: attempt.at, gradedAnswers: {}, certificateIssued, certificateId }
+}
+const running = mine => mine.find(t => t.status === 'open')
+const askQuestions = item => item.questions.map(q => ({
+  id: q.id, type: q.type, question: q.question, options: q.type === 'truefalse' ? ['True', 'False'] : q.options, explanation: null
+}))
 const mapAssessment = ({ course, item, mine }) => ({ id: item.id, courseId: course.id, courseTitle: course.title, courseSlug: course.slug,
-  title: item.title, description: item.description, timeLimit: item.timeLimit, passingScore: item.passingScore, retakeLimit: item.retakeLimit, attemptCount: mine.length })
+  title: item.title, description: item.description, timeLimit: item.timeLimit, passingScore: item.passingScore, retakeLimit: item.retakeLimit, ...standing(mine) })
+const timedOut = last => last && (last.status === 'expired' || last.result?.fromDraft) ?
+  { score: last.status === 'expired' || last.needsReview ? null : last.score, scored: last.status !== 'expired' } : null
+/** assessments.ts summary */
+function standing(mine) {
+  const open = running(mine), done = mine.filter(t => t !== open)
+  const best = done.filter(t => !t.needsReview).sort((a, b) => b.score - a.score)[0], passed = done.some(t => t.passed)
+  return { attemptCount: done.length, bestScore: best?.score ?? null, passed, awaitingReview: !passed && done.some(t => t.needsReview), lastAttemptAt: best?.at ?? null, timedOut: timedOut(done.at(-1)),
+    attempt: open ? { id: open.id, startedAt: open.at, deadline: open.deadline && new Date(open.deadline).toISOString(),
+      remainingSeconds: open.deadline && Math.max(0, Math.ceil((open.deadline - Date.now()) / 1000)) } : null }
+}
 /** rules.ts correctAnswer */
 const correct = (q, given) => q.type === 'multi' ?
   Array.isArray(given) && [...given].sort().join('|') === q.answer.split('|').sort().join('|') :
@@ -188,8 +220,9 @@ const publicRoutes = {
       return [200, { course: content(course, false) }]
     }
     const search = (query.get('search') ?? '').trim().toLowerCase()
-    const limit = Number(query.get('limit')) || 100
-    return [200, { courses: sampleCourses.filter(c => !c.unpublished && [c.title, c.subtitle, c.description].some(text => text.toLowerCase().includes(search))).slice(0, limit).map(mapCourse) }]
+    const limit = Number(query.get('limit')) || 100, offset = Number(query.get('offset')) || 0
+    const found = sampleCourses.filter(c => !c.unpublished && [c.title, c.subtitle, c.description].some(text => text.toLowerCase().includes(search)))
+    return [200, { courses: found.slice(offset, offset + limit).map(mapCourse), total: found.length, hasMore: found.length > offset + limit }]
   }
 }
 
@@ -232,9 +265,7 @@ const myRoutes = {
     return { ...c, course: { id, title, slug, thumbnail: thumbnail ?? undefined, subtitle } }
   }) }],
   'GET /me/assessments': ({ user }) => [200, { assessments: sampleCourses.filter(c => enrolled(user, c.id)).flatMap(c => c.assessments).map(({ id }) => {
-    const found = findAssessment(user, id)
-    const best = [...found.mine].sort((a, b) => b.score - a.score)[0]
-    return { ...mapAssessment(found), bestScore: best?.score ?? null, passed: best?.passed ?? false, lastAttemptAt: best?.at ?? null }
+    return mapAssessment(findAssessment(user, id))
   }) }],
   'GET /me/lists': ({ user }) => [200, lists(user)],
   'POST /me/lists': ({ user, body: { list, courseId, add } }) => {
@@ -274,22 +305,41 @@ function api(request) {
   match = /^GET \/me\/assessments\/([^/]+)$/.exec(key)
   if (match) {
     const found = findAssessment(user, match[1])
-    return [200, { assessment: { ...mapAssessment(found), questions: found.item.questions.map(q => ({
-      id: q.id, type: q.type, question: q.question, options: q.type === 'truefalse' ? ['True', 'False'] : q.options, explanation: null
-    })) } }]
+    return [200, { assessment: { ...mapAssessment(found), questionCount: found.item.questions.length, questions: askQuestions(found.item) } }]
+  }
+  match = /^POST \/me\/assessments\/([^/]+)\/start$/.exec(key)
+  if (match) {
+    const { item, mine } = findAssessment(user, match[1])
+    if (body.attemptId) {
+      const known = mine.find(t => t.id === body.attemptId) ?? fail(409, 'Start the assessment before you submit it.', { code: 'attempt_not_started' })
+      if (known.status !== 'open') fail(409, 'This attempt is over.', { code: known.result && !known.result.fromDraft ? 'attempt_submitted' : 'attempt_expired', result: known.result })
+    } else if (!running(mine)) {
+      if (mine.length >= item.retakeLimit) fail(409, 'You have used all your attempts for this assessment.', { code: 'attempts_used' })
+      attempts.push({ id: randomUUID(), assessmentId: item.id, userId: user.id, status: 'open', score: 0, passed: false, at: new Date().toISOString(),
+        deadline: item.timeLimit > 0 ? Date.now() + item.timeLimit * 60000 : null })
+    }
+    const view = mapAssessment(findAssessment(user, match[1]))
+    return [200, { assessment: { ...view, attempt: { ...view.attempt, answers: attempts.find(t => t.id === view.attempt.id).draft ?? {} },
+      questionCount: item.questions.length, questions: askQuestions(item) } }]
+  }
+  match = /^PUT \/me\/assessments\/([^/]+)\/attempt\/draft$/.exec(key)
+  if (match) {
+    const open = running(findAssessment(user, match[1]).mine)
+    if (!open || open.id !== body.attemptId) fail(409, 'This attempt has ended, so its answers can no longer be changed.', { code: 'attempt_ended' })
+    open.draft = body.answers
+    return [200, { ok: true }]
   }
   match = /^POST \/me\/assessments\/([^/]+)\/attempt$/.exec(key)
   if (match) {
     const { course, item, mine } = findAssessment(user, match[1])
-    if (mine.length >= item.retakeLimit) fail(409, `You have used all ${item.retakeLimit} attempt(s) for this assessment.`)
-    const right = item.questions.filter(q => q.type !== 'essay' && correct(q, body.answers?.[q.id])).length
-    const total = item.questions.filter(q => q.type !== 'essay').length || fail(422, 'No automatically gradable questions available.')
-    const score = Math.round(100 * right / total)
-    const attempt = { id: randomUUID(), assessmentId: item.id, userId: user.id, score, passed: score >= item.passingScore, at: new Date().toISOString() }
-    attempts.push(attempt)
-    const { certificateId, certificateIssued } = recordProgress(user, course.id)
-    return [200, { result: { attemptId: attempt.id, score, passed: attempt.passed, correct: right, total,
-      passingScore: item.passingScore, attemptedAt: attempt.at, gradedAnswers: {}, certificateIssued, certificateId } }]
+    let attempt = body.attemptId ? mine.find(t => t.id === body.attemptId) ?? fail(409, 'Start the assessment before you submit it.', { code: 'attempt_not_started' }) : running(mine)
+    if (attempt?.status === 'expired') fail(409, 'The time for this attempt is over, so it was not scored.', { code: 'attempt_expired' })
+    if (attempt?.result) return [200, { result: attempt.result }]
+    if (!attempt && mine.length >= item.retakeLimit) fail(409, 'You have used all your attempts for this assessment.', { code: 'attempts_used' })
+    if (body.fromDraft && !(attempt?.draft && attempt.deadline && attempt.deadline <= Date.now())) fail(409, 'This attempt is still running.', { code: 'attempt_running' })
+    if (!attempt) attempts.push(attempt = { id: randomUUID(), assessmentId: item.id, userId: user.id })
+    submitAttempt(user, course, item, attempt, body.fromDraft ? attempt.draft : body.answers ?? {}, !!body.fromDraft)
+    return [200, { result: attempt.result }]
   }
   return fail(404, 'API endpoint not found.')
 }

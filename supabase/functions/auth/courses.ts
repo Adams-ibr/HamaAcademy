@@ -164,16 +164,22 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
   if (status !== 'all') query = query.eq('status', status)
   if (category !== 'all') query = query.eq('category_id', uuid(category) ?? NO_ID)
 
-  const { data, count, error } = await query
-    .order('created_at', { ascending: false })
-    .range(offset, offset + perPage - 1)
+  const countOf = async (only?: string) => {
+    const all = supabase.from('courses').select('id', { count: 'exact', head: true })
+    return (await (only ? all.eq('status', only) : all).throwOnError()).count ?? 0
+  }
+  const [{ data, count, error }, all, published, pending, draft] = await Promise.all([
+    query.order('created_at', { ascending: false }).range(offset, offset + perPage - 1),
+    countOf(), countOf('published'), countOf('pending'), countOf('draft')
+  ])
 
   if (error) return errorResponse(500, 'Failed to load courses: ' + error.message)
 
   const rows = (data ?? []) as CourseRow[]
   const courses = rows.map(mapCourse)
 
-  return json({ courses, total: count ?? rows.length, page, perPage, hasMore: (count ?? 0) > offset + rows.length })
+  return json({ courses, total: count ?? rows.length, page, perPage, hasMore: (count ?? 0) > offset + rows.length,
+    counts: { all, published, pending, draft } })
 }
 
 const NO_ID = '00000000-0000-0000-0000-000000000000' // matches no row
@@ -512,6 +518,12 @@ export async function handleGetCourseFull(req: Request): Promise<Response> {
   return json(content)
 }
 
+/** Column and whether it ascends, for each `sort` of the catalogue. Newest first otherwise. */
+const CATALOGUE_ORDER: Record<string, [string, boolean]> = {
+  popular: ['student_count', false], rating: ['rating', false], new: ['is_new', false],
+  'price-asc': ['effective_price', true], 'price-desc': ['effective_price', false]
+}
+
 export async function handleListCourses(req: Request): Promise<Response> {
   const url = new URL(req.url)
   const slug = url.searchParams.get('slug')
@@ -521,6 +533,8 @@ export async function handleListCourses(req: Request): Promise<Response> {
   const trending = url.searchParams.get('trending') === 'true'
   const limitParam = parseInt(url.searchParams.get('limit') ?? '100', 10)
   const limit = isNaN(limitParam) || limitParam < 1 ? 100 : Math.min(limitParam, 100)
+  const offset = Math.min(1e6, Math.max(0, parseInt(url.searchParams.get('offset') ?? '0', 10) || 0))
+  const none = { courses: [], total: 0, hasMore: false }
 
   if (slug) {
     const cleanSlug = slug.trim()
@@ -550,11 +564,11 @@ export async function handleListCourses(req: Request): Promise<Response> {
 
   let query = supabase
     .from('courses')
-    .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)')
+    .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)', { count: 'exact' })
     .eq('status', 'published')
   if (category !== 'all') {
     const { data } = await supabase.from('categories').select('id').eq('slug', category).maybeSingle()
-    if (!data) return json({ courses: [] })
+    if (!data) return json(none)
     query = query.eq('category_id', data.id)
   }
   const instructor = url.searchParams.get('instructor')
@@ -562,20 +576,38 @@ export async function handleListCourses(req: Request): Promise<Response> {
   const learningPath = url.searchParams.get('path')
   if (learningPath) {
     const { data } = await supabase.from('learning_path_courses').select('course_id').eq('path_id', uuid(learningPath) ?? NO_ID).throwOnError()
-    if (!data.length) return json({ courses: [] })
+    if (!data.length) return json(none)
     query = query.in('id', data.map(c => c.course_id))
   }
-  if (search) {
-    const term = search.replace(/[^\p{L}\p{N}\s-]/gu, ' ').trim()
-    if (!term) return json({ courses: [] })
-    query = query.or(`title.ilike.%${term}%,subtitle.ilike.%${term}%,description.ilike.%${term}%`)
-  }
+  if (search) query = query.or(searchFilter(['title', 'subtitle', 'description'], search))
   if (featured) query = query.eq('is_featured', true)
   if (trending) query = query.eq('is_trending', true)
 
-  const { data, error } = await query.order('created_at', { ascending: false }).limit(limit)
+  const level = url.searchParams.get('level')
+  if (level) {
+    if (!COURSE_LEVELS.includes(level)) return json(none)
+    query = query.eq('level', level)
+  }
+  const price = url.searchParams.get('price')
+  if (price === 'free') query = query.eq('effective_price', 0)
+  if (price === 'paid') query = query.gt('effective_price', 0)
+  if (price === 'discount') query = query.gt('discount_price', 0)
+  if (url.searchParams.get('certificate') === 'true') query = query.eq('has_certificate', true)
+  const sort = url.searchParams.get('sort') ?? ''
+  if (Object.hasOwn(CATALOGUE_ORDER, sort)) {
+    const [column, ascending] = CATALOGUE_ORDER[sort]
+    query = query.order(column, { ascending })
+  }
+
+  // The id makes the order complete, so that no course is on two pages or on none.
+  const { data, count, error } = await query.order('created_at', { ascending: false }).order('id')
+    .range(offset, offset + limit - 1)
+  if (error?.code === 'PGRST103') return json({ courses: [], hasMore: false }) // offset is past the end
   if (error) return errorResponse(500, 'Failed to load courses: ' + error.message)
-  return json({ courses: (data ?? []).map((c) => mapCourse(c as CourseRow)) })
+  return json({
+    courses: data.map((c) => mapCourse(c as CourseRow)),
+    total: count ?? data.length, hasMore: (count ?? 0) > offset + data.length
+  })
 }
 
 export async function handleMyCourses(req: Request): Promise<Response> {

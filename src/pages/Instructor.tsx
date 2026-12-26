@@ -69,11 +69,11 @@ export function InstructorDashboard() {
           ) : (
             <ResponsiveContainer width="100%" height={260}>
               <LineChart data={[...growth].reverse().map(([month,enrollments]) => ({ month,enrollments }))} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} />
-                <Line type="monotone" dataKey="enrollments" stroke="var(--brand-500)" strokeWidth={2.5} dot={{ r: 3, fill: 'var(--brand-500)' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--line))" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid rgb(var(--line))', backgroundColor: 'rgb(var(--surface))', color: 'rgb(var(--ink))', fontSize: 12 }} />
+                <Line type="monotone" dataKey="enrollments" stroke="rgb(var(--brand-500))" strokeWidth={2.5} dot={{ r: 3, fill: 'rgb(var(--brand-500))' }} />
               </LineChart>
             </ResponsiveContainer>
           )}
@@ -238,7 +238,7 @@ export function InstructorEarnings() {
                 <tr key={c.id} className="hover:bg-paper/60">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
-                      <img src={c.thumbnail} alt="" className="h-10 w-16 rounded object-cover" />
+                      {c.thumbnail ? <img src={c.thumbnail} alt="" className="h-10 w-16 shrink-0 rounded object-cover" /> : <span className="h-10 w-16 shrink-0 rounded bg-brand-900" />}
                       <span className="font-medium text-ink">{c.title}</span>
                     </div>
                   </td>

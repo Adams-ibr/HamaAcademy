@@ -316,11 +316,11 @@ export function AdminPayments() {
           <h2 className="mb-4 font-semibold text-ink">{t('admin2.monthlyRevenue')}</h2>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={monthly} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-              <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} formatter={(v) => formatAmount(Number(v))} />
-              <Bar dataKey="revenue" fill="var(--brand-500)" radius={[4, 4, 0, 0]} />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--line))" vertical={false} />
+              <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid rgb(var(--line))', backgroundColor: 'rgb(var(--surface))', color: 'rgb(var(--ink))', fontSize: 12 }} formatter={(v) => formatAmount(Number(v))} />
+              <Bar dataKey="revenue" fill="rgb(var(--brand-500))" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -559,7 +559,7 @@ export function AdminReports() {
     const res = await adminApi.listAssessmentAttempts(token!)
     downloadCsv('hamaacademy-assessments.csv',
       [t('admin2.student'), t('admin2.assessment'), t('admin2.course'), t('admin2.score'), t('admin2.passed'), t('admin2.attemptedAt')],
-      res.attempts.map((a) => [a.studentName, a.assessmentTitle, a.courseTitle ?? '', a.score, a.passed ? t('admin2.yes') : t('admin2.no'), new Date(a.attemptedAt).toLocaleString()]))
+      res.attempts.map((a) => [a.studentName, a.assessmentTitle, a.courseTitle ?? '', a.awaitingReview ? '' : a.score, a.awaitingReview ? t('assess.awaitingReview') : a.passed ? t('admin2.yes') : t('admin2.no'), new Date(a.attemptedAt).toLocaleString()]))
   })
 
   const btn = (kind: string, fn: () => void, label?: string) => (
@@ -663,7 +663,7 @@ export function AdminReports() {
                 <MiniStat label={t('admin2.payouts')} value={formatAmount(report.revenue.payouts)} />
                 <MiniStat label={t('admin2.avgOrder')} value={formatAmount(report.revenue.avgOrderValue)} />
               </div>
-              <p className="mt-4 text-xs text-muted">{report.revenue.completed} {t('admin2.completed')} · {report.revenue.refunded} {t('admin2.refundedOrders')}</p>
+              <p className="mt-4 text-xs text-muted">{report.revenue.completed} {t('admin2.completed')} · {t('admin2.refundedOrders', { count: report.revenue.refunded })}</p>
             </div>
 
             <div className="card p-5">
@@ -771,15 +771,15 @@ export function AdminAnalytics() {
                   <AreaChart data={usersSeries} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="usrg" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--brand-500)" stopOpacity={0.25} />
-                        <stop offset="100%" stopColor="var(--brand-500)" stopOpacity={0} />
+                        <stop offset="0%" stopColor="rgb(var(--brand-500))" stopOpacity={0.25} />
+                        <stop offset="100%" stopColor="rgb(var(--brand-500))" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-                    <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} />
-                    <Area type="monotone" dataKey="count" name={t('admin2.usersShort')} stroke="var(--brand-500)" strokeWidth={2} fill="url(#usrg)" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--line))" vertical={false} />
+                    <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid rgb(var(--line))', backgroundColor: 'rgb(var(--surface))', color: 'rgb(var(--ink))', fontSize: 12 }} />
+                    <Area type="monotone" dataKey="count" name={t('admin2.usersShort')} stroke="rgb(var(--brand-500))" strokeWidth={2} fill="url(#usrg)" />
                   </AreaChart>
                 </ResponsiveContainer>
               )}
@@ -789,11 +789,11 @@ export function AdminAnalytics() {
               {enrSeries.every((x) => x.count === 0) ? <NoData t={t} /> : (
                 <ResponsiveContainer width="100%" height={240}>
                   <BarChart data={enrSeries} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-                    <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} />
-                    <Bar dataKey="count" name={t('admin2.enrollments')} fill="var(--brand-500)" radius={[6, 6, 0, 0]} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--line))" vertical={false} />
+                    <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid rgb(var(--line))', backgroundColor: 'rgb(var(--surface))', color: 'rgb(var(--ink))', fontSize: 12 }} />
+                    <Bar dataKey="count" name={t('admin2.enrollments')} fill="rgb(var(--brand-500))" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -805,15 +805,15 @@ export function AdminAnalytics() {
                   <AreaChart data={revData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="enrg" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--brand-500)" stopOpacity={0.25} />
-                        <stop offset="100%" stopColor="var(--brand-500)" stopOpacity={0} />
+                        <stop offset="0%" stopColor="rgb(var(--brand-500))" stopOpacity={0.25} />
+                        <stop offset="100%" stopColor="rgb(var(--brand-500))" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-                    <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} formatter={(v) => [formatAmount(Number(v)), t('admin2.revenue')]} />
-                    <Area type="monotone" dataKey="revenue" stroke="var(--brand-500)" strokeWidth={2} fill="url(#enrg)" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--line))" vertical={false} />
+                    <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid rgb(var(--line))', backgroundColor: 'rgb(var(--surface))', color: 'rgb(var(--ink))', fontSize: 12 }} formatter={(v) => [formatAmount(Number(v)), t('admin2.revenue')]} />
+                    <Area type="monotone" dataKey="revenue" stroke="rgb(var(--brand-500))" strokeWidth={2} fill="url(#enrg)" />
                   </AreaChart>
                 </ResponsiveContainer>
               )}
@@ -823,11 +823,11 @@ export function AdminAnalytics() {
               {certSeries.every((x) => x.count === 0) ? <NoData t={t} /> : (
                 <ResponsiveContainer width="100%" height={240}>
                   <LineChart data={certSeries} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-                    <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 11, fill: 'var(--muted)' }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 12 }} />
-                    <Line type="monotone" dataKey="count" name={t('admin2.certificates')} stroke="var(--brand-500)" strokeWidth={2} dot={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--line))" vertical={false} />
+                    <XAxis dataKey="m" tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid rgb(var(--line))', backgroundColor: 'rgb(var(--surface))', color: 'rgb(var(--ink))', fontSize: 12 }} />
+                    <Line type="monotone" dataKey="count" name={t('admin2.certificates')} stroke="rgb(var(--brand-500))" strokeWidth={2} dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               )}
