@@ -4,6 +4,7 @@
   "private": true,
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
+    "postinstall": "node scripts/patch-expo-toolchain.cjs",
     "start": "expo start",
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android --no-install",
@@ -29,5 +30,38 @@
   "devDependencies": {
     "@types/react": "~19.1.10",
     "typescript": "~5.9.2"
+  },
+  "overrides": {
+    "@expo/cli": {
+      "tar": "8.2.1",
+      "minimatch": "11.0.27",
+      "glob": "14.0.9"
+    },
+    "@expo/config": {
+      "glob": "14.0.9"
+    },
+    "@expo/config-plugins": {
+      "glob": "14.0.9"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "11.0.27",
+      "glob": "14.0.9"
+    },
+    "@expo/metro-config": {
+      "postcss": "8.5.35",
+      "glob": "14.0.9"
+    },
+    "metro": {
+      "image-size": "2.4.0"
+    },
+    "react-native-svg": {
+      "css-select": "7.0.0"
+    },
+    "react-native": {
+      "glob": "^7.1.1"
+    },
+    "glob@7": {
+      "minimatch": "3.1.5"
+    }
   }
 }
