@@ -12,43 +12,70 @@ import { Active, Button, Empty, Failed, Field, s, Status, useResource } from './
 
 type Navigation = { api: Client; go: Go }
 
+const priceChoices = [
+  { value: 'all', label: 'courses.allPrices' },
+  { value: 'free', label: 'common.free' },
+  { value: 'paid', label: 'courses.paid' }
+] as const
+
 export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
   const [query, setQuery] = useState('')
   const [term, setTerm] = useState('')
+  const [priceFilter, setPriceFilter] = useState<typeof priceChoices[number]['value']>('all')
   useEffect(() => {
     const timer = setTimeout(() => setTerm(query.trim()), 300)
     return () => clearTimeout(timer)
   }, [query])
-  const path = home ? 'courses?limit=4' : `courses?limit=20&search=${encodeURIComponent(term)}`
-  const catalogue = useResource<CoursePage>(useMemo(() => pagedCatalogue(api), [api]), path)
-  // The pages after the first one, for the search on screen.
-  const [rest, setRest] = useState({ path, courses: [] as Course[], hasMore: false, busy: false, error: '' })
-  const more = rest.path === path ? rest : undefined
-  const latest = useRef(path)
-  latest.current = path
-  const first = catalogue.data
-  const courses = first && joinPages(first.courses, more ?? { courses: [] }).courses
-  const hasMore = !home && (more?.courses.length ? more.hasMore : first?.hasMore)
-  const loading = useRef('')
-  const loadMore = async () => {
-    // A second tap arrives before the button is off.
-    if (!courses || loading.current === path) return
-    loading.current = path
-    const before = { path, courses: more?.courses ?? [], hasMore: true, error: '' }
-    setRest({ ...before, busy: true })
-    try {
-      const page = joinPages(courses, await api<CoursePage>(`${path}&offset=${courses.length}`))
-      if (latest.current === path) setRest({ ...page, path, busy: false, error: '' })
-    } catch (e) {
-      if (latest.current === path) setRest({ ...before, busy: false, error: (e as Error).message })
-    } finally { if (loading.current === path) loading.current = '' }
+  const cataloguePath = `courses?limit=20&search=${encodeURIComponent(term)}`
+  const priceParam = priceFilter === 'all' ? '' : `&price=${priceFilter}`
+  const path = home ? 'courses?limit=4' : cataloguePath + priceParam
+  const clearFilters = () => {
+    setQuery('')
+    setTerm('')
+    setPriceFilter('all')
   }
+
   return <>
     <Text accessibilityRole="header" style={s.title}>{t('courses.explore')}</Text>
-    {!home && <Field label={t('courses.search')} placeholder={t('courses.searchPlaceholder')} returnKeyType="search" autoCorrect={false} value={query} onChangeText={setQuery} />}
+    {!home && <>
+      <Field label={t('courses.search')} placeholder={t('courses.searchPlaceholder')} returnKeyType="search" autoCorrect={false} value={query} onChangeText={setQuery} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {priceChoices.map(({ value, label }) => <Button key={value} label={t(label)}
+          selected={priceFilter === value} secondary={priceFilter !== value} onPress={() => setPriceFilter(value)} />)}
+      </View>
+    </>}
+    <CatalogueResults key={path} api={api} go={go} path={path} home={home} term={term}
+      filtered={priceFilter !== 'all'} clearFilters={clearFilters} />
+  </>
+}
+
+function CatalogueResults({ api, go, path, home, term, filtered, clearFilters }: Navigation & {
+  path: string; home: boolean; term: string; filtered: boolean; clearFilters: () => void
+}) {
+  const catalogue = useResource<CoursePage>(useMemo(() => pagedCatalogue(api), [api]), path)
+  const [more, setMore] = useState({ courses: [] as Course[], hasMore: false, busy: false, error: '' })
+  const first = catalogue.data
+  const courses = first && joinPages(first.courses, more).courses
+  const hasMore = !home && (more.courses.length ? more.hasMore : first?.hasMore)
+  const loading = useRef(false)
+  const loadMore = async () => {
+    // A second tap arrives before the button is off.
+    if (!courses || loading.current) return
+    loading.current = true
+    setMore({ ...more, busy: true, error: '' })
+    try {
+      const page = joinPages(courses, await api<CoursePage>(`${path}&offset=${courses.length}`))
+      setMore({ ...page, busy: false, error: '' })
+    } catch (e) {
+      setMore({ ...more, busy: false, error: (e as Error).message })
+    } finally { loading.current = false }
+  }
+  return <>
     <Status resource={catalogue} />
-    {courses?.length === 0 && (term ?
-      <Empty title={t('courses.noMatch')} text={t('courses.noMatchText', { term })}><Button secondary label={t('courses.showAll')} onPress={() => setQuery('')} /></Empty> :
+    {courses?.length === 0 && (term || filtered ?
+      <Empty title={t('courses.noMatch')} text={term ? t('courses.noMatchText', { term }) : t('courses.noPriceMatch')}>
+        <Button secondary label={t('courses.showAll')} onPress={clearFilters} />
+      </Empty> :
       <Empty title={t('common.noCourses')} text={t('courses.emptyText')}><Button secondary label={t('common.checkAgain')} onPress={() => catalogue.load()} /></Empty>)}
     {courses?.map(course => <Pressable key={course.id} accessibilityRole="button"
       accessibilityLabel={`${course.title}, ${money(price(course))}`} onPress={() => go({ name: 'Course', id: course.id })}
@@ -58,8 +85,8 @@ export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
       <Text style={s.title}>{course.title}</Text>
       <Text style={s.price}>{money(price(course))}</Text>
     </Pressable>)}
-    <Failed error={more?.error ?? ''} />
-    {hasMore && <Button secondary label={t(more?.busy ? 'common.wait' : 'courses.more')} disabled={more?.busy} onPress={loadMore} />}
+    <Failed error={more.error} />
+    {hasMore && <Button secondary label={t(more.busy ? 'common.wait' : 'courses.more')} disabled={more.busy} onPress={loadMore} />}
     {home && !!courses?.length && <Button label={t('courses.seeAll')} onPress={() => go('Courses')} />}
   </>
 }
