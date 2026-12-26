@@ -88,8 +88,11 @@ export const ha: Record<Key, string> = {
   'courses.explore': 'Bincika Kwasa-kwasai',
   'courses.search': 'Bincika kwasa-kwasai',
   'courses.searchPlaceholder': 'Python, zane, Hausa…', // new
+  'courses.allPrices': 'Duk farashi',
+  'courses.paid': 'Da kuɗi',
   'courses.noMatch': 'Ba a sami kwas ba',
   'courses.noMatchText': 'Babu sakamako ga “{term}”.',
+  'courses.noPriceMatch': 'Babu kwas da ya dace da wannan farashi.',
   'courses.showAll': 'Duk kwasa-kwasai',
   'courses.emptyText': 'Sabbin kwasa-kwasai za su bayyana a nan idan an buga su.', // new
   'courses.seeAll': 'Bincika duk kwasa-kwasai',
