@@ -2,9 +2,14 @@ import { readFile, writeFile } from 'node:fs/promises'
 
 const dist = new URL('../dist/', import.meta.url)
 const manifest = JSON.parse(await readFile(new URL('.vite/manifest.json', dist), 'utf8'))
-const html = await readFile(new URL('index.html', dist), 'utf8')
+const appShell = new URL('_app.html', dist)
+// Keep the original shell available when rerunning the script on the same build.
+const html = await readFile(appShell, 'utf8').catch(error => {
+  if (error.code !== 'ENOENT') throw error
+  return readFile(new URL('index.html', dist), 'utf8')
+})
 const pages = [
-  ['_home.html', 'src/pages/Landing.tsx'],
+  ['index.html', 'src/pages/Landing.tsx'],
   ['_catalogue.html', 'src/pages/Courses.tsx']
 ]
 
@@ -21,6 +26,8 @@ const initial = moduleFiles('index.html')
 const headEnd = /^[ \t]*<\/head>/m
 if (!headEnd.test(html)) throw new Error('The built HTML is missing a closing head tag')
 
+// Vercel serves index.html directly for /, before applying rewrites.
+await writeFile(appShell, html)
 for (const [destination, entry] of pages) {
   const preloads = [...moduleFiles(entry)]
     .filter(file => file.endsWith('.js') && !initial.has(file))
