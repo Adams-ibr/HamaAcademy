@@ -5,15 +5,20 @@ import { AppProvider, useApp } from '../lib/store'
 import { useTranslation } from 'react-i18next'
 import { homePath, safeNext, withNext } from '../lib/utils'
 import i18n from '../lib/i18n'
+import { warmCatalogue } from '../lib/catalogueData'
 import { LoadError } from '../components/ui'
+import { CatalogueShell } from '../components/CatalogueShell'
 import { Navbar } from '../components/Navbar'
 import { Footer } from '../components/Footer'
 import { ToastHost } from '../components/toast'
 import type { NavItem } from '../layouts/PortalLayout'
-import Landing from './Landing'
 
+const Landing = lazy(() => import('./Landing'))
 const PortalLayout = lazy(() => import('../layouts/PortalLayout').then(m => ({ default: m.PortalLayout })))
-const Courses = lazy(() => import('./Courses'))
+const Courses = lazy(() => {
+  warmCatalogue(window.location.search)
+  return import('./Courses')
+})
 const CourseDetails = lazy(() => import('./CourseDetails'))
 const Login = lazy(() => import('./Login'))
 const Register = lazy(() => import('./Register'))
@@ -142,15 +147,26 @@ function PublicOnly() {
 
 function PublicLayout() {
   const { signedOut, clearSignedOut } = useApp()
+  const { pathname } = useLocation()
+  const catalogue = /^\/(courses|categories)\/?$/i.test(pathname)
   // They have left the guarded page, so later visits ask for a login as usual.
   useEffect(() => { if (signedOut) clearSignedOut() }, [signedOut, clearSignedOut])
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />
-      <main className="flex-1"><Outlet /></main>
+      <main className="flex-1">
+        <Suspense fallback={catalogue ? <CatalogueShell /> : <PublicPageLoading />}>
+          <Outlet />
+        </Suspense>
+      </main>
       <Footer />
     </div>
   )
+}
+
+function PublicPageLoading() {
+  const { t } = useTranslation()
+  return <div role="status" className="container-page py-12 text-muted">{t('common.loading')}</div>
 }
 
 function ScrollToTop() {
