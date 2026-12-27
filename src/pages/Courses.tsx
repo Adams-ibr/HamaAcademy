@@ -4,20 +4,22 @@ import { errorMessage } from '../lib/errorMessage'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Filter, SlidersHorizontal } from 'lucide-react'
 import { CourseCard } from '../components/cards'
+import { CatalogueHeader, CatalogueResultsLoading, catalogueGrid } from '../components/CatalogueShell'
 import { Button, FormError, LoadError, SearchInput, Skeleton } from '../components/ui'
 import { cn } from '../lib/utils'
-import { EASE, Reveal } from '../lib/motion'
+import { EASE } from '../lib/motion'
 import { motion } from 'framer-motion'
 import { catalogueFilters, LEVELS, withFilters } from '../lib/catalogue'
+import { loadCataloguePage } from '../lib/catalogueData'
 import { publicApi } from '../lib/api/auth'
 import type { AdminCategory, AdminCourse } from '../lib/api/auth'
-
-const PAGE = 24
 
 export default function Courses() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
-  const [categories, setCategories] = useState<AdminCategory[]>([])
+  const [categories, setCategories] = useState<AdminCategory[] | null>(null)
+  const [categoryError, setCategoryError] = useState(false)
+  const [categoryAttempt, setCategoryAttempt] = useState(0)
   const [courses, setCourses] = useState<AdminCourse[]>([])
   const [total, setTotal] = useState(0)
   const [hasMore, setHasMore] = useState(false)
@@ -33,33 +35,47 @@ export default function Courses() {
   const [attempt, setAttempt] = useState(0)
   const [showFilters, setShowFilters] = useState(level !== 'all' || price !== 'all' || certOnly)
 
-  const load = useCallback((offset: number) => publicApi.listCourses({
-    search: term, category, pathId: pathId ?? undefined, sort, limit: PAGE, offset,
-    level: level === 'all' ? undefined : level, price: price === 'all' ? undefined : price, certificate: certOnly
-  }), [term, category, pathId, sort, level, price, certOnly])
+  const load = useCallback((offset: number) => loadCataloguePage(
+    { term, category, pathId, sort, level, price, certOnly }, offset
+  ), [term, category, pathId, sort, level, price, certOnly])
   // The list that is on screen. An answer for an earlier one is ignored.
-  const shown = useRef(load)
+  const shown = useRef<typeof load | null>(null)
 
   useEffect(() => {
+    let active = true
+    setCategoryError(false)
+    publicApi.listCategories().then(({ categories }) => {
+      if (active) setCategories(categories)
+    }).catch(() => {
+      if (active) setCategoryError(true)
+    })
+    return () => { active = false }
+  }, [categoryAttempt])
+
+  useEffect(() => {
+    let active = true
     shown.current = load
     setError(null)
     setMoreError(null)
     setLoadingMore(false)
     setLoading(true)
-    Promise.all([publicApi.listCategories(), load(0)])
-      .then(([cats, page]) => {
-        if (shown.current !== load) return
-        setCategories(cats.categories)
+    load(0)
+      .then((page) => {
+        if (!active) return
         setCourses(page.courses)
         setTotal(page.total ?? page.courses.length)
         setHasMore(page.hasMore)
       })
       .catch((err) => {
-        if (shown.current !== load) return
+        if (!active) return
         setError(errorMessage(err))
         setCourses([])
       })
-      .finally(() => { if (shown.current === load) setLoading(false) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => {
+      active = false
+      shown.current = null
+    }
   }, [load, attempt])
 
   const loadMore = async () => {
@@ -89,24 +105,14 @@ export default function Courses() {
     return () => clearTimeout(timer)
   }, [search, term, params, setParams])
 
-  const activeCategory = categories.find((c) => c.slug === category)
+  const activeCategory = categories?.find((c) => c.slug === category)
 
   return (
     <div>
-      <section className="border-b border-line bg-surface">
-        <div className="container-page py-10">
-          <Reveal>
-            <p className="text-sm font-semibold text-brand-700">{t('catalog.courseCatalog')}</p>
-            <h1 className="mt-1 font-display text-3xl font-bold text-ink">
-              {activeCategory ? t('catalog.categoryCourses', { name: activeCategory.name }) : t('catalog.exploreCourses')}
-            </h1>
-            <p className="mt-2 max-w-xl text-muted">{activeCategory?.description ?? t('catalog.heroDesc')}</p>
-            <div className="mt-6 max-w-2xl">
-              <SearchInput value={search} onChange={setSearch} placeholder={t('catalog.searchPlaceholder')} />
-            </div>
-          </Reveal>
-        </div>
-      </section>
+      <CatalogueHeader title={activeCategory ? t('catalog.categoryCourses', { name: activeCategory.name }) : undefined}
+        description={activeCategory?.description}>
+        <SearchInput value={search} onChange={setSearch} placeholder={t('catalog.searchPlaceholder')} />
+      </CatalogueHeader>
 
       <section className="container-page py-8">
         <div className="mb-4 flex gap-2 overflow-x-auto pb-1 scrollbar-none">
@@ -116,7 +122,7 @@ export default function Courses() {
           >
             {t('catalog.all')}
           </button>
-          {categories.map((c) => (
+          {categories?.map((c) => (
             <button
               key={c.id}
               onClick={() => change({ category: c.slug })}
@@ -125,6 +131,17 @@ export default function Courses() {
               {c.name}
             </button>
           ))}
+          {!categories && (categoryError ? (
+            <button type="button" className="chip shrink-0" onClick={() => setCategoryAttempt((value) => value + 1)}>
+              {t('common.retry')}
+            </button>
+          ) : (
+            <div className="flex shrink-0 items-center gap-2" aria-hidden="true">
+              <Skeleton className="h-7 w-20 rounded-full" />
+              <Skeleton className="h-7 w-28 rounded-full" />
+              <Skeleton className="h-7 w-24 rounded-full" />
+            </div>
+          ))}
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -132,7 +149,9 @@ export default function Courses() {
             <Filter className="h-4 w-4" /> {t('catalog.filters')} <ChevronDown className={cn('h-4 w-4 transition-transform', showFilters && 'rotate-180')} />
           </button>
           <div className="ml-auto flex items-center gap-2 text-sm">
-            <span className="hidden text-muted sm:inline">{t('catalog.coursesCount', { count: total })}</span>
+            {!loading && !error && (
+              <span className="hidden text-muted sm:inline">{t('catalog.coursesCount', { count: total })}</span>
+            )}
             <label className="hidden items-center gap-2 text-muted md:flex">
               <SlidersHorizontal className="h-4 w-4" />
               <select value={sort} onChange={(e) => change({ sort: e.target.value })} className="input-base w-auto py-1.5 pr-8">
@@ -195,9 +214,7 @@ export default function Courses() {
 
         <div className="mt-6">
           {loading ? (
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-80" />)}
-            </div>
+            <CatalogueResultsLoading />
           ) : error ? <LoadError onRetry={() => setAttempt((n) => n + 1)} /> : courses.length === 0 ? (
             <div className="card p-10 text-center">
               <p className="font-display text-lg font-semibold text-ink">{t('catalog.noResults')}</p>
@@ -205,13 +222,11 @@ export default function Courses() {
               <Button variant="outline" className="mt-4" onClick={() => { setSearch(''); change({ term: '', level: 'all', price: 'all', certOnly: false }) }}>{t('catalog.clearFilters')}</Button>
             </div>
           ) : (
-            <motion.div layout className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className={catalogueGrid}>
               {courses.map((c) => (
-                <motion.div key={c.id} layout initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: EASE }}>
-                  <CourseCard course={c} />
-                </motion.div>
+                <CourseCard key={c.id} course={c} />
               ))}
-            </motion.div>
+            </div>
           )}
           {!loading && !error && hasMore && (
             <div className="mt-8 flex flex-col items-center gap-3">
