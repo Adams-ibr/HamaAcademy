@@ -45,7 +45,7 @@ export function AdminCertificates() {
       <h1 className="font-display text-2xl font-bold text-ink">{t('admin2.certificates')}</h1>
       {failed && <LoadError onRetry={() => setAttempt((n) => n + 1)} />}
       <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label={t('admin2.certificates')} className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">
@@ -165,7 +165,7 @@ export function AdminOrders() {
       <h1 className="font-display text-2xl font-bold text-ink">{t('admin2.orders')}</h1>
       {failed && <LoadError onRetry={load} />}
       <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label={t('admin2.orders')} className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">

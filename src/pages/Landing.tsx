@@ -197,9 +197,9 @@ export default function Landing() {
             </motion.div>
             <motion.div variants={HERO_ITEM}>
               <div className="mt-8 flex items-center gap-4 text-sm text-muted">
-                <div className="flex -space-x-2">
+                <div aria-hidden className="flex -space-x-2">
                   {instructors.slice(0, 3).map((ins) => (
-                    <Avatar key={ins.id} name={ins.name} size="sm" className="ring-2 ring-paper" />
+                    <Avatar key={ins.id} name={ins.name} src={ins.avatar} size="sm" className="ring-2 ring-paper" />
                   ))}
                   {loadingInstructors && [1, 2, 3].map((n) => (
                     <Skeleton key={n} className="h-8 w-8 rounded-full ring-2 ring-paper" />
@@ -274,15 +274,15 @@ export default function Landing() {
                 <Reveal key={cat.id} delay={Math.min(i * 0.05, 0.3)}>
                   <Link
                     to={`/courses?category=${cat.slug}`}
-                    className="card group flex items-start gap-3 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift"
+                    className="card group flex h-full min-w-0 flex-col items-start gap-3 p-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift sm:flex-row sm:p-5"
                   >
                     <div
-                      className="rounded-card p-2.5 text-white transition-transform duration-300 group-hover:scale-110"
+                      className="shrink-0 rounded-card p-2.5 text-white transition-transform duration-300 group-hover:scale-110"
                       style={{ backgroundColor: cat.color ?? '#1B4E9B' }}
                     >
                       <ShieldCheck className="h-5 w-5" />
                     </div>
-                    <div>
+                    <div className="min-w-0 break-words">
                       <p className="font-semibold text-ink">{cat.name}</p>
                       <p className="mt-0.5 text-xs text-muted">
                         {t('landing.courseCount', { count: cat.courseCount })}
@@ -314,7 +314,7 @@ export default function Landing() {
                     </Reveal>
                   ))
                 : (
-                    <div className="col-span-4 py-12 text-center text-muted">
+                    <div className="col-span-full py-12 text-center text-muted">
                       <p className="text-sm">{t('landing.noFeatured')}</p>
                       <Button variant="outline" className="mt-4" onClick={() => nav('/courses')}>
                         {t('landing.browseCourses')}

@@ -1681,6 +1681,7 @@ export default {
     noPlans: "Babu tsare-tsare a halin yanzu.",
     noInstructors: "Babu malamai a halin yanzu.",
     noPosts: "Babu rubutu a halin yanzu.",
+    contactTopic: "Batu",
     openEmailApp: "Buɗe manhajar imel",
     simpleFlexible: 'Farashi mai sauki, mai sassauci',
     investFuture: 'Saka hannun jari a makomarka',

@@ -134,8 +134,8 @@ export function InstructorStudents() {
         <p className="mt-1 text-sm text-muted">{t('instrDash.manageStudents')}</p>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('instrDash.searchStudents')} className="input-base max-w-xs" />
-        <select value={courseId} onChange={(e) => setCourseId(e.target.value)} className="input-base max-w-xs">
+        <input type="search" aria-label={t('instrDash.searchStudents')} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('instrDash.searchStudents')} className="input-base max-w-xs" />
+        <select aria-label={t('common.course')} value={courseId} onChange={(e) => setCourseId(e.target.value)} className="input-base max-w-xs">
           <option value="all">{t('instrDash.allCourses')}</option>
           {myCourses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>

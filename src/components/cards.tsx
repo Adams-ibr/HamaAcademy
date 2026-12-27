@@ -1,4 +1,5 @@
-import { Link, useNavigate } from 'react-router'
+import { useState } from 'react'
+import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BarChart3, BookOpen, Clock, Heart, Users } from 'lucide-react'
 import type { Course, User } from '../lib/types'
@@ -9,16 +10,21 @@ import { useApp } from '../lib/store'
 import { Avatar, Badge, Rating } from './ui'
 import { cn } from '../lib/utils'
 
+export function CourseThumbnail({ src, className, eager }: { src?: string | null; className?: string; eager?: boolean }) {
+  const [failedSrc, setFailedSrc] = useState<string>()
+  if (!src || failedSrc === src) {
+    return <div aria-hidden className="flex h-full w-full items-center justify-center bg-brand-900 text-brand-200"><BookOpen className="h-10 w-10" /></div>
+  }
+  return <img src={src} alt="" onError={() => setFailedSrc(src)} className={cn('h-full w-full object-cover', className)} loading={eager ? 'eager' : 'lazy'} />
+}
+
 export function CourseCard({ course, large, compact }: { course: Course | AdminCourse; large?: boolean; compact?: boolean }) {
-  const nav = useNavigate()
   const { t } = useTranslation()
   const { currentUser, wishlist, toggleWishlist, toast } = useApp()
   const saved = wishlist.includes(course.id)
   const disc = discountPercent(course.price, course.discountPrice)
 
-  const go = () => nav(`/courses/${course.slug}`)
-  const toggle = async (e: React.MouseEvent) => {
-    e.stopPropagation()
+  const toggle = async () => {
     if (!currentUser) { toast(t('cards.signInRequired'), t('cards.signInRequiredBody'), 'error'); return }
     if (!await toggleWishlist(course.id)) return
     toast(saved ? t('cards.removedFromWishlist') : t('cards.savedToWishlist'), course.title)
@@ -30,44 +36,43 @@ export function CourseCard({ course, large, compact }: { course: Course | AdminC
   const rating = course.rating ?? 0
   const reviewCount = course.reviewCount ?? 0
   const price = course.price ?? 0
+  const Heading = large ? 'h2' : 'h3'
 
   return (
-    <article
-      onClick={go}
-      className="group card flex h-full cursor-pointer flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-lift"
-    >
+    <article className="group card relative flex h-full min-w-0 flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-lift focus-within:ring-2 focus-within:ring-brand-500">
       <div className="relative aspect-[16/9] overflow-hidden bg-brand-900">
-        {course.thumbnail && <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" loading="lazy" />}
+        <CourseThumbnail src={course.thumbnail} className="transition-transform duration-300 group-hover:scale-105" />
         <button
+          type="button"
           onClick={toggle}
           aria-label={saved ? t('cards.removeFromWishlist') : t('cards.addToWishlist')}
-          className={cn('absolute right-3 top-3 rounded-full bg-surface/95 p-2 shadow-card transition-colors', saved ? 'text-danger' : 'text-muted hover:text-ink')}
+          className={cn('absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-surface/95 shadow-card transition-colors', saved ? 'text-danger' : 'text-muted hover:text-ink')}
         >
           <Heart className={cn('h-4 w-4', saved && 'fill-danger')} />
         </button>
-        <div className="absolute bottom-3 left-3 flex gap-1.5">
+        <div className="absolute inset-x-3 bottom-3 flex flex-wrap gap-1.5">
           {course.level && <Badge color="ink">{t(`cards.level_${course.level.toLowerCase()}`)}</Badge>}
           {course.hasCertificate && <Badge color="brand">{t('cards.certificate')}</Badge>}
         </div>
       </div>
 
       <div className={cn('flex flex-1 flex-col gap-2 p-4', large && 'p-5')}>
-        <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{'categoryName' in course && course.categoryName || t('cards.course')}</p>
-        <h3 className={cn('line-clamp-2 font-semibold leading-snug text-ink', large ? 'text-lg' : 'text-[15px]')}><Link to={`/courses/${course.slug}`} onClick={(e) => e.stopPropagation()}>{course.title}</Link></h3>
+        <p className="break-words text-xs font-semibold uppercase tracking-wide text-brand-700">{'categoryName' in course && course.categoryName || t('cards.course')}</p>
+        <Heading className={cn('line-clamp-2 break-words font-semibold leading-snug text-ink', large ? 'text-lg' : 'text-[15px]')}><Link to={`/courses/${course.slug}`} className="after:absolute after:inset-0 after:content-['']">{course.title}</Link></Heading>
         <p className="line-clamp-1 text-xs text-muted">{course.subtitle}</p>
 
         <div className="flex items-center gap-1.5 text-xs">
           <Rating value={rating} size="xs" count={reviewCount} />
         </div>
 
-        <div className="mt-auto flex items-center gap-3 pt-2 text-xs text-muted">
+        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs text-muted">
           <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5" />{studentCount.toLocaleString()}</span>
           <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{formatDuration(duration)}</span>
           {!compact && sectionsCount > 0 && <span className="flex items-center gap-1"><BookOpen className="h-3.5 w-3.5" />{t('cards.sections', { count: sectionsCount })}</span>}
         </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <div className="flex items-baseline gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1">
+          <div className="flex flex-wrap items-baseline gap-2">
             {(course.discountPrice ?? price) === 0 ? (
               <span className="text-base font-bold text-success">{t('cards.free')}</span>
             ) : (
@@ -78,7 +83,7 @@ export function CourseCard({ course, large, compact }: { course: Course | AdminC
               </>
             )}
           </div>
-          {!compact && <span className="text-sm font-medium text-brand-700 opacity-0 transition-opacity group-hover:opacity-100">{t('cards.view')}</span>}
+          {!compact && <span aria-hidden className="text-sm font-medium text-brand-700">{t('cards.view')}</span>}
         </div>
       </div>
     </article>
@@ -86,25 +91,22 @@ export function CourseCard({ course, large, compact }: { course: Course | AdminC
 }
 
 export function InstructorCard({ instructor }: { instructor: User | PublicInstructor }) {
-  const nav = useNavigate()
   const { t } = useTranslation()
   const courses = instructor.courseCount ?? 0
   return (
-    <button onClick={() => nav(`/instructors/${instructor.id}`)} className="card group flex h-full flex-col items-center gap-3 p-6 text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">
-      <Avatar name={instructor.name} size="xl" />
-      <div>
-        <h3 className="font-display text-lg font-semibold text-ink">{instructor.name}</h3>
-        <p className="mt-0.5 text-sm text-muted">{instructor.title}</p>
+    <Link to={`/instructors/${instructor.id}`} className="card flex h-full min-w-0 flex-col items-center gap-3 p-6 text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">
+      <div aria-hidden><Avatar name={instructor.name} src={instructor.avatar} size="xl" /></div>
+      <div className="w-full min-w-0 break-words">
+        <h2 className="font-display text-lg font-semibold text-ink">{instructor.name}</h2>
+        {instructor.title && <p className="mt-0.5 text-sm text-muted">{instructor.title}</p>}
       </div>
-      <div className="flex items-center gap-1">
-        <Rating value={instructor.rating ?? 4.8} size="xs" />
-      </div>
-      <div className="flex gap-4 text-xs text-muted">
+      {!!instructor.rating && <Rating value={instructor.rating} size="xs" />}
+      <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-muted">
         <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5" />{t('cards.students', { count: instructor.studentCount ?? 0 })}</span>
         <span className="flex items-center gap-1"><BookOpen className="h-3.5 w-3.5" />{t('cards.coursesCount', { count: courses })}</span>
       </div>
-      <span className="mt-1 text-sm font-medium text-brand-700 opacity-0 transition-opacity group-hover:opacity-100">{t('cards.viewProfile')}</span>
-    </button>
+      <span className="mt-auto pt-1 text-sm font-medium text-brand-700">{t('cards.viewProfile')}</span>
+    </Link>
   )
 }
 

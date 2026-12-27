@@ -77,7 +77,7 @@ export function InstructorCourses() {
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h3 className="line-clamp-1 font-semibold text-ink">{c.title}</h3>
+                    <h2 className="line-clamp-1 font-semibold text-ink">{c.title}</h2>
                     <p className="mt-0.5 text-xs text-muted">{t('instrCourses.studentsRating', { students: c.studentCount.toLocaleString(), rating: c.rating.toFixed(1) })}</p>
                   </div>
                   <Badge color={c.status === 'published' ? 'success' : c.status === 'pending' ? 'warning' : c.status === 'draft' ? 'line' : 'ink'}>{t(`admin.status_${c.status}`)}</Badge>

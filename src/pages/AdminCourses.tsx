@@ -160,13 +160,15 @@ export default function AdminCourses() {
           <div className="relative max-w-xs flex-1 lg:w-56">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <input
+              type="search"
+              aria-label={t('admin.searchCourses')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('admin.searchCourses')}
               className="input-base pl-9"
             />
           </div>
-          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="input-base w-auto min-w-0 max-w-[50%]">
+          <select aria-label={t('admin.category')} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="input-base w-auto min-w-0 max-w-[50%]">
             <option value="all">{t('admin.allCategories')}</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
@@ -302,8 +304,7 @@ export default function AdminCourses() {
         </div>
       </div>
 
-      <CreateCourseModal
-        open={creating}
+      {creating && <CreateCourseModal
         onClose={() => setCreating(false)}
         busy={mutating}
         categories={categories}
@@ -313,7 +314,7 @@ export default function AdminCourses() {
           t('admin.courseCreated'),
           input.title
         ).then((ok) => { if (ok) setCreating(false) })}
-      />
+      />}
 
       {editing && (
         <EditCourseModal
@@ -387,8 +388,7 @@ function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string }[
   )
 }
 
-function CreateCourseModal({ open, onClose, busy, categories, instructors, onCreate }: {
-  open: boolean
+function CreateCourseModal({ onClose, busy, categories, instructors, onCreate }: {
   onClose: () => void
   busy: boolean
   categories: AdminCategory[]
@@ -404,12 +404,11 @@ function CreateCourseModal({ open, onClose, busy, categories, instructors, onCre
   const [duration, setDuration] = useState('')
   const [hasCertificate, setHasCertificate] = useState(true)
 
-  const reset = () => { setTitle(''); setCategoryId(''); setInstructorId(''); setLevel('Beginner'); setPrice(''); setDuration(''); setHasCertificate(true) }
   const valid = title.trim().length > 0 && categoryId !== '' && instructorId !== ''
 
   return (
     <Modal
-      open={open}
+      open
       onClose={onClose}
       title={t('admin.createCourse')}
       footer={
@@ -426,7 +425,6 @@ function CreateCourseModal({ open, onClose, busy, categories, instructors, onCre
               hasCertificate,
               status: 'draft'
             })
-            reset()
           }} disabled={!valid || busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {t('admin.create')}
           </Button>
@@ -435,20 +433,20 @@ function CreateCourseModal({ open, onClose, busy, categories, instructors, onCre
     >
       <div className="space-y-4">
         <div>
-          <label className="label-base">{t('admin.courseTitle')}</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('admin.courseTitlePlaceholder')} className="input-base" autoFocus />
+          <label htmlFor="new-course-title" className="label-base">{t('admin.courseTitle')}</label>
+          <input id="new-course-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('admin.courseTitlePlaceholder')} className="input-base" autoFocus />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label-base">{t('admin.category')}</label>
-            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="input-base">
+            <label htmlFor="new-course-category" className="label-base">{t('admin.category')}</label>
+            <select id="new-course-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="input-base">
               <option value="">{t('admin.selectCategory')}</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
           <div>
-            <label className="label-base">{t('admin.instructor')}</label>
-            <select value={instructorId} onChange={(e) => setInstructorId(e.target.value)} className="input-base">
+            <label htmlFor="new-course-instructor" className="label-base">{t('admin.instructor')}</label>
+            <select id="new-course-instructor" value={instructorId} onChange={(e) => setInstructorId(e.target.value)} className="input-base">
               <option value="">{t('admin.selectInstructor')}</option>
               {instructors.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
             </select>
@@ -456,25 +454,25 @@ function CreateCourseModal({ open, onClose, busy, categories, instructors, onCre
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label-base">{t('admin.level')}</label>
-            <select value={level} onChange={(e) => setLevel(e.target.value as CourseLevel)} className="input-base">
+            <label htmlFor="new-course-level" className="label-base">{t('admin.level')}</label>
+            <select id="new-course-level" value={level} onChange={(e) => setLevel(e.target.value as CourseLevel)} className="input-base">
               {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
           </div>
           <div>
-            <label className="label-base">{t('admin.price')}</label>
+            <label htmlFor="new-course-price" className="label-base">{t('admin.price')}</label>
             <div className="relative">
               <Banknote className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" className="input-base pl-9" />
+              <input id="new-course-price" type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" className="input-base pl-9" />
             </div>
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label-base">{t('instrCourses.durationMinutes')}</label>
+            <label htmlFor="new-course-duration" className="label-base">{t('instrCourses.durationMinutes')}</label>
             <div className="relative">
               <Clock3 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input type="number" min="0" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="0" className="input-base pl-9" />
+              <input id="new-course-duration" type="number" min="0" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="0" className="input-base pl-9" />
             </div>
           </div>
         </div>
@@ -548,8 +546,8 @@ function EditCourseModal({ course, busy, categories, instructors, onClose, onSav
           </div>
         </div>
         <div>
-          <label className="label-base">{t('admin.courseTitle')}</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} className="input-base" />
+          <label htmlFor="edit-course-title" className="label-base">{t('admin.courseTitle')}</label>
+          <input id="edit-course-title" value={title} onChange={(e) => setTitle(e.target.value)} className="input-base" />
         </div>
         <div>
           <label className="label-base" htmlFor="course-owner">{t('admin.instructor')}</label>
@@ -559,32 +557,32 @@ function EditCourseModal({ course, busy, categories, instructors, onClose, onSav
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label-base">{t('admin.category')}</label>
-            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="input-base">
+            <label htmlFor="edit-course-category" className="label-base">{t('admin.category')}</label>
+            <select id="edit-course-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="input-base">
               <option value="">{t('admin.selectCategory')}</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
           <div>
-            <label className="label-base">{t('admin.level')}</label>
-            <select value={level} onChange={(e) => setLevel(e.target.value as CourseLevel)} className="input-base">
+            <label htmlFor="edit-course-level" className="label-base">{t('admin.level')}</label>
+            <select id="edit-course-level" value={level} onChange={(e) => setLevel(e.target.value as CourseLevel)} className="input-base">
               {LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label-base">{t('admin.price')}</label>
+            <label htmlFor="edit-course-price" className="label-base">{t('admin.price')}</label>
             <div className="relative">
               <Banknote className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} className="input-base pl-9" />
+              <input id="edit-course-price" type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} className="input-base pl-9" />
             </div>
           </div>
           <div>
-            <label className="label-base">{t('instrCourses.durationMinutes')}</label>
+            <label htmlFor="edit-course-duration" className="label-base">{t('instrCourses.durationMinutes')}</label>
             <div className="relative">
               <Clock3 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input type="number" min="0" value={duration} onChange={(e) => setDuration(e.target.value)} className="input-base pl-9" />
+              <input id="edit-course-duration" type="number" min="0" value={duration} onChange={(e) => setDuration(e.target.value)} className="input-base pl-9" />
             </div>
           </div>
         </div>

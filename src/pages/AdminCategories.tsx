@@ -131,8 +131,7 @@ export default function AdminCategories() {
         </div>
       )}
 
-      <CreateCategoryModal
-        open={creating}
+      {creating && <CreateCategoryModal
         busy={mutating}
         onClose={() => setCreating(false)}
         onCreate={(input) => runMutation(
@@ -140,7 +139,7 @@ export default function AdminCategories() {
           t('admin.categoryCreated'),
           input.name
         ).then((ok) => { if (ok) setCreating(false) })}
-      />
+      />}
 
       {editing && (
         <EditCategoryModal
@@ -185,8 +184,7 @@ function StatCardMini({ label, value, icon, tone }: { label: string; value: numb
   )
 }
 
-function CreateCategoryModal({ open, busy, onClose, onCreate }: {
-  open: boolean
+function CreateCategoryModal({ busy, onClose, onCreate }: {
   busy: boolean
   onClose: () => void
   onCreate: (input: AdminCategoryInput) => void
@@ -197,12 +195,11 @@ function CreateCategoryModal({ open, busy, onClose, onCreate }: {
   const [description, setDescription] = useState('')
   const [color, setColor] = useState('#1B4E9B')
 
-  const reset = () => { setName(''); setSlug(''); setDescription(''); setColor('#1B4E9B') }
   const valid = name.trim().length > 0
 
   return (
     <Modal
-      open={open}
+      open
       onClose={onClose}
       title={t('admin.createCategory')}
       footer={
@@ -210,7 +207,6 @@ function CreateCategoryModal({ open, busy, onClose, onCreate }: {
           <Button variant="outline" onClick={onClose} disabled={busy}>{t('admin.cancel')}</Button>
           <Button variant="primary" onClick={() => {
             onCreate({ name: name.trim(), slug: slug.trim() || undefined, description: description.trim(), color })
-            reset()
           }} disabled={!valid || busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {t('admin.create')}
           </Button>
@@ -219,22 +215,22 @@ function CreateCategoryModal({ open, busy, onClose, onCreate }: {
     >
       <div className="space-y-4">
         <div>
-          <label className="label-base">{t('admin.categoryName')}</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('admin.categoryNamePlaceholder')} className="input-base" autoFocus />
+          <label htmlFor="new-category-name" className="label-base">{t('admin.categoryName')}</label>
+          <input id="new-category-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('admin.categoryNamePlaceholder')} className="input-base" autoFocus />
         </div>
         <div>
-          <label className="label-base">{t('admin.categorySlug')}</label>
-          <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="e.g. machine-learning" className="input-base" />
+          <label htmlFor="new-category-slug" className="label-base">{t('admin.categorySlug')}</label>
+          <input id="new-category-slug" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="e.g. machine-learning" className="input-base" />
         </div>
         <div>
-          <label className="label-base">{t('admin.categoryDescription')}</label>
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('admin.categoryDescriptionPlaceholder')} rows={3} className="input-base resize-none" />
+          <label htmlFor="new-category-description" className="label-base">{t('admin.categoryDescription')}</label>
+          <textarea id="new-category-description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('admin.categoryDescriptionPlaceholder')} rows={3} className="input-base resize-none" />
         </div>
         <div>
-          <label className="label-base">{t('admin.categoryColor')}</label>
+          <label htmlFor="new-category-color" className="label-base">{t('admin.categoryColor')}</label>
           <div className="flex items-center gap-3">
-            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-9 w-12 cursor-pointer rounded border border-line bg-transparent p-1" />
-            <input value={color} onChange={(e) => setColor(e.target.value)} className="input-base flex-1" />
+            <input id="new-category-color" type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-11 w-12 shrink-0 cursor-pointer rounded border border-line bg-transparent p-1" />
+            <input aria-label={t('admin.categoryColor')} value={color} onChange={(e) => setColor(e.target.value)} className="input-base min-w-0 flex-1" />
           </div>
         </div>
       </div>
@@ -281,22 +277,22 @@ function EditCategoryModal({ category, busy, onClose, onSave }: {
           </div>
         </div>
         <div>
-          <label className="label-base">{t('admin.categoryName')}</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} className="input-base" />
+          <label htmlFor="edit-category-name" className="label-base">{t('admin.categoryName')}</label>
+          <input id="edit-category-name" value={name} onChange={(e) => setName(e.target.value)} className="input-base" />
         </div>
         <div>
-          <label className="label-base">{t('admin.categorySlug')}</label>
-          <input value={slug} onChange={(e) => setSlug(e.target.value)} className="input-base" />
+          <label htmlFor="edit-category-slug" className="label-base">{t('admin.categorySlug')}</label>
+          <input id="edit-category-slug" value={slug} onChange={(e) => setSlug(e.target.value)} className="input-base" />
         </div>
         <div>
-          <label className="label-base">{t('admin.categoryDescription')}</label>
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className="input-base resize-none" />
+          <label htmlFor="edit-category-description" className="label-base">{t('admin.categoryDescription')}</label>
+          <textarea id="edit-category-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className="input-base resize-none" />
         </div>
         <div>
-          <label className="label-base">{t('admin.categoryColor')}</label>
+          <label htmlFor="edit-category-color" className="label-base">{t('admin.categoryColor')}</label>
           <div className="flex items-center gap-3">
-            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-9 w-12 cursor-pointer rounded border border-line bg-transparent p-1" />
-            <input value={color} onChange={(e) => setColor(e.target.value)} className="input-base flex-1" />
+            <input id="edit-category-color" type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-11 w-12 shrink-0 cursor-pointer rounded border border-line bg-transparent p-1" />
+            <input aria-label={t('admin.categoryColor')} value={color} onChange={(e) => setColor(e.target.value)} className="input-base min-w-0 flex-1" />
           </div>
         </div>
       </div>

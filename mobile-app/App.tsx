@@ -256,16 +256,14 @@ function Academy() {
         {tall(to.name) ? screen : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>{screen}</ScrollView>}
       </Active.Provider></View>
     })}
-    {!keyboard && !tall(route.name) && <View accessibilityRole="tablist" style={[s.row, { backgroundColor: 'white', gap: 0 }]}>
+    {!keyboard && !tall(route.name) && <View accessibilityRole="tablist" style={[s.row, { backgroundColor: 'white', gap: 0, alignItems: 'stretch' }]}>
       {tabs.map((tab, i) => <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={t(`page.${tab}`)} accessibilityState={{ selected: root === tab }}
-        style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center' }} onPress={() => {
+        style={{ flex: 1, minHeight: 56, paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center' }} onPress={() => {
           if (tab === route.name) refresh()
           else move({ type: 'reset', tab })
         }}>
         <Ionicons name={icons[i]} size={23} color={root === tab ? green : '#607168'} />
-        {/* Kwasa-kwasai has no room to grow with large text, and would break in the middle of the word. */}
-        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.15}
-          style={[s.muted, { fontSize: 12, lineHeight: 16, textAlign: 'center', alignSelf: 'stretch' }]}>{t(`page.${tab}`)}</Text>
+        <Text style={[s.muted, { fontSize: 12, lineHeight: 16, textAlign: 'center', alignSelf: 'stretch' }]}>{t(`page.${tab}`)}</Text>
       </Pressable>)}
     </View>}
   </>}</Frame></LeaveGuard.Provider>

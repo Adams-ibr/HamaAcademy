@@ -8,7 +8,7 @@ import {
 import type { AdminCourse, PublicInstructor } from '../lib/api/auth'
 import { Course } from '../lib/types'
 import { useApp } from '../lib/store'
-import { CourseCard } from '../components/cards'
+import { CourseCard, CourseThumbnail } from '../components/cards'
 import { Accordion, Avatar, Badge, Button, LoadError, Rating } from '../components/ui'
 import { formatDuration, formatPrice, timeAgo } from '../lib/localFormat'
 import { discountPercent, withNext } from '../lib/utils'
@@ -162,14 +162,11 @@ export default function CourseDetails() {
             <div className="min-w-0 lg:order-last">
               <div className="card overflow-hidden shadow-panel lg:sticky lg:top-24">
                 <div className="relative aspect-video bg-brand-900">
-                  {course.thumbnail && <img src={course.thumbnail} alt={course.title} className="h-full w-full object-cover" />}
-                  <button className="absolute inset-0 flex items-center justify-center bg-black/20 text-white transition-colors hover:bg-black/30" onClick={() => toast(t('course.preview'), t('course.previewBody'), 'info')}>
-                    <PlayCircle className="h-14 w-14" />
-                  </button>
+                  <CourseThumbnail src={course.thumbnail} eager />
                 </div>
                 <div className="p-5">
-                  <div className="flex items-baseline gap-2">
-                    {course.price === 0 ? (
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    {displayPrice === 0 ? (
                       <span className="text-3xl font-bold text-success">{t('course.free')}</span>
                     ) : (
                       <>
@@ -206,7 +203,7 @@ export default function CourseDetails() {
             <div className="overflow-x-auto border-b border-line scrollbar-none">
               <div className="flex gap-1">
                 {tabs.map((t) => (
-                  <button key={t.id} onClick={() => setTab(t.id)} className={cn('whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium', tab === t.id ? 'border-brand-500 text-brand-700' : 'border-transparent text-muted hover:text-ink')}>
+                  <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)} className={cn('whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium', tab === t.id ? 'border-brand-500 text-brand-700' : 'border-transparent text-muted hover:text-ink')}>
                     {t.label}
                   </button>
                 ))}
@@ -349,10 +346,10 @@ export default function CourseDetails() {
             </div>
           </div>
 
-          <aside className="hidden lg:block">
+          <div className="hidden lg:block">
             <div className="sticky top-24 space-y-6">
               <div className="card p-5">
-                <h3 className="mb-3 font-semibold text-ink">{t('course.thisCourseIncludes')}</h3>
+                <h2 className="mb-3 font-semibold text-ink">{t('course.thisCourseIncludes')}</h2>
                 <ul className="space-y-2.5 text-sm text-muted">
                   <li className="flex items-center gap-2.5"><ListVideo className="h-4 w-4 text-brand-500" /> {t('course.lessonsOnDemand', { count: totalLessons })}</li>
                   <li className="flex items-center gap-2.5"><Award className="h-4 w-4 text-brand-500" /> {course.hasCertificate ? t('course.certificate') : t('course.noCertificate')}</li>
@@ -362,7 +359,7 @@ export default function CourseDetails() {
                 </ul>
               </div>
             </div>
-          </aside>
+          </div>
         </div>
       </section>
     </div>

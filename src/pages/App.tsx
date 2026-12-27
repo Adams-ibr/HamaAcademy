@@ -82,8 +82,8 @@ class RouteBoundary extends Component<{ children: ReactNode }> {
 
   render() {
     if (!this.state.failed) return this.props.children
-    return <main className="container-page py-20 text-center" role="alert">
-      <p>{i18n.t('common.loadFailed')}</p>
+    return <main className="container-page py-20 text-center">
+      <p role="alert">{i18n.t('common.loadFailed')}</p>
       <button className="btn-primary mt-4" onClick={() => window.location.reload()}>{i18n.t('common.reload')}</button>
     </main>
   }
@@ -192,12 +192,12 @@ function NotFound() {
   const nav = useNavigate()
   const { t } = useTranslation()
   return (
-    <div className="container-page py-24 text-center">
+    <main className="container-page py-24 text-center">
       <p className="font-display text-6xl font-bold text-brand-700">404</p>
       <h1 className="mt-4 font-display text-2xl font-bold text-ink">{t('common.pageNotFound')}</h1>
       <p className="mt-2 text-muted">{t('common.pageNotFoundBody')}</p>
       <button onClick={() => nav('/')} className="btn-primary mt-6">{t('common.backToHome')}</button>
-    </div>
+    </main>
   )
 }
 
@@ -307,7 +307,7 @@ export default function App() {
         <Route path="/verify-email" element={<VerifyEmail />} />
 
         <Route element={<RequireAuth />}>
-          <Route path="/checkout" element={<Checkout />} />
+          <Route path="/checkout" element={<main><Checkout /></main>} />
         </Route>
 
         <Route element={<RequireAuth />}>

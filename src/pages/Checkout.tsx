@@ -190,7 +190,7 @@ export default function Checkout() {
               onClick={() => setOutcome(null)}
               className={cn('flex w-full items-center gap-3 rounded-control border p-4 text-left transition-colors', problem ? 'border-danger/40 bg-danger/5 text-danger' : 'border-brand-500 bg-brand-50 text-brand-700')}
             >
-              <span className="flex h-9 w-14 items-center justify-center rounded-md bg-[#0ba4db] font-display text-sm font-bold text-white">Paystack</span>
+              <span className="flex h-9 w-14 items-center justify-center rounded-md bg-[#0ba4db] font-display text-sm font-bold text-brand-900">Paystack</span>
               <span className="text-sm font-medium">{t('checkout.paystack')}</span>
               <ShieldCheck className="ml-auto h-5 w-5" />
             </button>

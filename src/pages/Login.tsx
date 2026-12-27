@@ -17,7 +17,6 @@ export default function Login() {
   const next = safeNext(params.get('next'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [remember, setRemember] = useState(true)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -57,11 +56,7 @@ export default function Login() {
       <form onSubmit={submit} className="space-y-4">
         <Input label={t('auth.login.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} />
         <PasswordInput label={t('auth.login.password')} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
-        <div className="flex items-center justify-between text-sm">
-          <label className="flex items-center gap-2 text-muted">
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded border-line accent-brand-500" />
-            {t('auth.login.remember')}
-          </label>
+        <div className="text-right text-sm">
           <Link to="/forgot-password" className="font-medium text-brand-700 hover:underline">{t('auth.login.forgot')}</Link>
         </div>
         <FormError>{error}</FormError>

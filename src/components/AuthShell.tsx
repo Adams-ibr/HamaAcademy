@@ -6,15 +6,15 @@ import { LanguageSwitcher } from './LanguageSwitcher'
 export function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
   const { t } = useTranslation()
   return (
-    <div className="flex min-h-screen">
+    <main className="flex min-h-screen">
       <div className="hidden w-[45%] flex-col justify-between bg-brand-900 p-10 lg:flex">
         <Link to="/" className="flex items-center">
           <img src="/logo.png" alt="HamaAcademy" className="h-14 w-auto" />
         </Link>
         <div>
-          <h2 className="max-w-md font-display text-3xl font-bold leading-snug text-white">
+          <p className="max-w-md font-display text-3xl font-bold leading-snug text-white">
             {t('brand.tagline')}
-          </h2>
+          </p>
           <p className="mt-4 max-w-md text-brand-200">{t('landing.heroBody')}</p>
         </div>
       </div>
@@ -23,15 +23,15 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
           <LanguageSwitcher />
         </div>
         <div className="w-full max-w-md">
-          <div className="mb-8 lg:hidden">
+          <Link to="/" className="mb-8 inline-block lg:hidden">
             <img src="/logo.png" alt="HamaAcademy" className="h-14 w-auto" />
-          </div>
+          </Link>
           <h1 className="font-display text-2xl font-bold text-ink">{title}</h1>
           <p className="mt-1.5 text-sm text-muted">{subtitle}</p>
           <div className="mt-8">{children}</div>
           <div className="mt-6 text-center text-sm text-muted">{footer}</div>
         </div>
       </div>
-    </div>
+    </main>
   )
 }

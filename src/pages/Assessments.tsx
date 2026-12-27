@@ -81,7 +81,7 @@ export function Assessments() {
 
                 {/* Title + status */}
                 <div className="flex-1">
-                  <h3 className="font-display font-semibold text-ink">{a.title}</h3>
+                  <h2 className="font-display font-semibold text-ink">{a.title}</h2>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <span className="flex items-center gap-1 text-xs text-muted">
                       <Clock className="h-3.5 w-3.5" />
@@ -353,6 +353,7 @@ export function AssessmentPlayer() {
   if (error || !assessment) {
     return (
       <div className="space-y-4 py-10 text-center">
+        <h1 className="font-display text-2xl font-bold text-ink">{t('assess.title')}</h1>
         {error && !notFound
           ? <LoadError message={error} onRetry={() => setLoadAttempt((n) => n + 1)} />
           : <p className="text-sm text-danger">{t('assess.notFound')}</p>}

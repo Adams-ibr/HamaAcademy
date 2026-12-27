@@ -431,8 +431,8 @@ export default function AdminInstructors() {
               placeholder="e.g. Expert in Web Security & Hausa Media Analysis"
             />
             <div>
-              <label className="label-base">{t('adminInstructors.labelSkills', 'Specialties / Skills (comma separated)')}</label>
-              <input
+              <label htmlFor="admininstructors-labelskills" className="label-base">{t('adminInstructors.labelSkills', 'Specialties / Skills (comma separated)')}</label>
+              <input id="admininstructors-labelskills"
                 type="text"
                 value={formSkills}
                 onChange={(e) => setFormSkills(e.target.value)}
@@ -441,8 +441,8 @@ export default function AdminInstructors() {
               />
             </div>
             <div>
-              <label className="label-base">{t('adminInstructors.labelBio', 'Biography')}</label>
-              <textarea
+              <label htmlFor="admininstructors-labelbio" className="label-base">{t('adminInstructors.labelBio', 'Biography')}</label>
+              <textarea id="admininstructors-labelbio"
                 value={formBio}
                 onChange={(e) => setFormBio(e.target.value)}
                 rows={3}

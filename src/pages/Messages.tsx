@@ -31,17 +31,17 @@ export default function Messages() {
       ? <FormError>{error}</FormError>
       : <><LoadError message={error} onRetry={() => void request()} />{peer && <Button variant="outline" onClick={() => setParams({})}>{t('msg.viewContacts')}</Button>}</>)}
     {(data || !error) && <div className="card grid overflow-hidden md:grid-cols-[280px_1fr]">
-      <aside className="max-h-[60vh] overflow-y-auto border-r border-line">
-        <div className="p-3"><input className="input-base" placeholder={t('msg.search')} value={search} onChange={e => setSearch(e.target.value)} /></div>
+      <section aria-label={t('msg.viewContacts')} className="max-h-[60vh] overflow-y-auto border-r border-line">
+        <div className="p-3"><input type="search" aria-label={t('msg.search')} className="input-base" placeholder={t('msg.search')} value={search} onChange={e => setSearch(e.target.value)} /></div>
         {data && !data.contacts.length && <p className="p-4 text-muted">{t('msg.noContacts')}</p>}
         {data?.contacts.filter(c => c.name.toLowerCase().includes(search.toLowerCase())).map(c =>
-          <button key={c.id} disabled={saving} onClick={() => setParams({ peer: c.id })}
+          <button key={c.id} type="button" aria-pressed={c.id === peer} disabled={saving} onClick={() => setParams({ peer: c.id })}
             className={cn('flex w-full items-center gap-3 border-t border-line p-4 text-left', c.id === peer && 'bg-brand-50')}>
             <Avatar name={c.name} size="sm" />
             <span className="min-w-0 flex-1"><strong>{c.name}</strong><span className="block truncate text-xs text-muted">{c.last || c.title}</span></span>
             {!!c.unread && <span className="chip">{c.unread}</span>}
           </button>)}
-      </aside>
+      </section>
       {active ? <div className="min-w-0">
         <h2 className="border-b border-line p-4 font-semibold">{active.name}</h2>
         <div ref={thread} className="h-[45vh] space-y-3 overflow-y-auto bg-paper p-4">
