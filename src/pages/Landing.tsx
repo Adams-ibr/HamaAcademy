@@ -190,7 +190,7 @@ export default function Landing() {
               </div>
             </motion.div>
             <motion.div variants={HERO_ITEM}>
-              <a href="https://github.com/Adams-ibr/hama-academy-android/releases/download/mobile-v1.0.0/app-release.apk" className="mt-4 inline-flex items-center gap-2 rounded-control border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 shadow-sm transition-colors hover:bg-brand-50" download>
+              <a href="https://github.com/Adams-ibr/hama-academy-android/releases/latest/download/app-release.apk" className="mt-4 inline-flex items-center gap-2 rounded-control border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 shadow-sm transition-colors hover:bg-brand-50" download>
                 <Download className="h-4 w-4" /> {t('landing.androidDownload')}
               </a>
               <p className="mt-1.5 text-xs text-muted">{t('landing.androidNote')}</p>

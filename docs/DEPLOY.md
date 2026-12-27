@@ -390,7 +390,8 @@ Do this after step 6, because the workflow builds the app for `https://www.hamaa
 
 5. **Download the result** from the **Build Android APK** run: `hama-academy-signed-aab` for Google Play, `hama-academy-signed` for direct installs. The run fails if a secret is missing or the build is not signed with your key.
 6. Install the APK and go through the smoke test in the [mobile README](../mobile-app/README.md#device-smoke-test).
-7. Once learners have the new app, set `ASSESSMENT_START_REQUIRED`, so that exam time limits cannot be avoided. See [Assessments and older clients](#assessments-and-older-clients).
+7. Publish the signed `app-release.apk` as a stable release in `Adams-ibr/hama-academy-android`. Keep the asset name unchanged: the website links to `releases/latest/download/app-release.apk`. Include the source commit and SHA-256 digest in the release notes. The public 1.0.0 APK used a debug certificate, so users switching to the production key must uninstall that version first.
+8. Once learners have the new app, set `ASSESSMENT_START_REQUIRED`, so that exam time limits cannot be avoided. See [Assessments and older clients](#assessments-and-older-clients).
 
 ## 9. Supply the missing content
 
