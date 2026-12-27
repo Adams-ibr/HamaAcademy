@@ -700,7 +700,8 @@ export default function CourseStudio() {
   if (loadError) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4">
-        <p className="text-sm text-danger">{loadError}</p>
+        <h1 className="font-display text-2xl font-bold text-ink">{t('instrCourses.editCourse')}</h1>
+        <p role="alert" className="text-sm text-danger">{loadError}</p>
         <Button variant="outline" onClick={() => nav('/instructor/courses')}><ArrowLeft className="h-4 w-4" /> {t('instrCourses.backToCourses')}</Button>
       </div>
     )
@@ -752,29 +753,29 @@ export default function CourseStudio() {
             <Input label={t('instrCourses.courseTitle')} value={draft.title} onChange={(e) => patch({ title: e.target.value })} placeholder={t('instrCourses.titlePlaceholder')} />
             <Input label={t('instrCourses.subtitle')} value={draft.subtitle} onChange={(e) => patch({ subtitle: e.target.value })} placeholder={t('instrCourses.subtitlePlaceholder')} />
             <div>
-              <label className="label-base">{t('instrCourses.description')}</label>
-              <textarea value={draft.description} onChange={(e) => patch({ description: e.target.value })} rows={3} className="input-base" placeholder={t('instrCourses.descriptionPlaceholder')} />
+              <label htmlFor="coursestudio-description" className="label-base">{t('instrCourses.description')}</label>
+              <textarea id="coursestudio-description" value={draft.description} onChange={(e) => patch({ description: e.target.value })} rows={3} className="input-base" placeholder={t('instrCourses.descriptionPlaceholder')} />
             </div>
             <div>
-              <label className="label-base">{t('instrCourses.longDescription')}</label>
-              <textarea value={draft.longDescription} onChange={(e) => patch({ longDescription: e.target.value })} rows={5} className="input-base" placeholder={t('instrCourses.longDescriptionPlaceholder')} />
+              <label htmlFor="coursestudio-longdescription" className="label-base">{t('instrCourses.longDescription')}</label>
+              <textarea id="coursestudio-longdescription" value={draft.longDescription} onChange={(e) => patch({ longDescription: e.target.value })} rows={5} className="input-base" placeholder={t('instrCourses.longDescriptionPlaceholder')} />
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <label className="label-base">{t('instrCourses.category')}</label>
-                <select value={draft.categoryId} onChange={(e) => patch({ categoryId: e.target.value })} className="input-base">
+                <label htmlFor="coursestudio-category" className="label-base">{t('instrCourses.category')}</label>
+                <select id="coursestudio-category" value={draft.categoryId} onChange={(e) => patch({ categoryId: e.target.value })} className="input-base">
                   {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </div>
               <div>
-                <label className="label-base">{t('instrCourses.level')}</label>
-                <select value={draft.level} onChange={(e) => patch({ level: e.target.value as StudioDraft['level'] })} className="input-base">
+                <label htmlFor="coursestudio-level" className="label-base">{t('instrCourses.level')}</label>
+                <select id="coursestudio-level" value={draft.level} onChange={(e) => patch({ level: e.target.value as StudioDraft['level'] })} className="input-base">
                   {(['Beginner', 'Intermediate', 'Advanced'] as const).map((l) => <option key={l}>{l}</option>)}
                 </select>
               </div>
               <div>
-                <label className="label-base">{t('instrCourses.language')}</label>
-                <input value={draft.language} onChange={(e) => patch({ language: e.target.value })} className="input-base" placeholder={t('instrCourses.languagePlaceholder')} />
+                <label htmlFor="coursestudio-language" className="label-base">{t('instrCourses.language')}</label>
+                <input id="coursestudio-language" value={draft.language} onChange={(e) => patch({ language: e.target.value })} className="input-base" placeholder={t('instrCourses.languagePlaceholder')} />
               </div>
             </div>
 
@@ -907,14 +908,14 @@ export default function CourseStudio() {
                   <Input value={l.title} onChange={(e) => patchLesson(sel.section, sel.lesson!, { title: e.target.value })} placeholder={t('instrCourses.lessonTitlePlaceholder')} />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="label-base">{t('instrCourses.lessonType')}</label>
-                      <select value={l.type} onChange={(e) => patchLesson(sel.section, sel.lesson!, { type: e.target.value as LessonType })} className="input-base">
+                      <label htmlFor="coursestudio-lessontype" className="label-base">{t('instrCourses.lessonType')}</label>
+                      <select id="coursestudio-lessontype" value={l.type} onChange={(e) => patchLesson(sel.section, sel.lesson!, { type: e.target.value as LessonType })} className="input-base">
                         {LESSON_TYPES.map((lt) => <option key={lt} value={lt}>{t(lessonTypeKey(lt))}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label className="label-base">{t('instrCourses.durationMinutes')}</label>
-                      <input type="number" min={0} value={l.duration} onChange={(e) => patchLesson(sel.section, sel.lesson!, { duration: Number(e.target.value) || 0 })} className="input-base" />
+                      <label htmlFor="coursestudio-durationminutes" className="label-base">{t('instrCourses.durationMinutes')}</label>
+                      <input id="coursestudio-durationminutes" type="number" min={0} value={l.duration} onChange={(e) => patchLesson(sel.section, sel.lesson!, { duration: Number(e.target.value) || 0 })} className="input-base" />
                     </div>
                   </div>
                   {(l.type === 'video' || l.type === 'audio') && (
@@ -924,7 +925,7 @@ export default function CourseStudio() {
                     <Input label={t('instrCourses.resourceUrl')} value={l.resourceUrl ?? ''} onChange={(e) => patchLesson(sel.section, sel.lesson!, { resourceUrl: e.target.value })} placeholder={t('instrCourses.resourceUrlPlaceholder')} />
                   )}
                   <div>
-                    <label className="label-base">{t('instrCourses.lessonContent')}</label>
+                    <label htmlFor={`lesson-content-${sel.section}-${sel.lesson}`} className="label-base">{t('instrCourses.lessonContent')}</label>
                     <div className="mb-2 flex flex-wrap gap-1 rounded-t-card border border-line bg-paper p-2">
                       <button type="button" className="chip" onClick={() => insertLessonMarkup(sel.section, sel.lesson!, '', ['<h2>', '</h2>'])}>{t('instrCourses.heading')}</button>
                       <button type="button" className="chip" onClick={() => insertLessonMarkup(sel.section, sel.lesson!, '', ['<strong>', '</strong>'])}><strong>{t('instrCourses.bold')}</strong></button>
@@ -972,19 +973,19 @@ export default function CourseStudio() {
                 <Input className="flex-1" label={t('instrCourses.assessmentTitle')} value={a.title} onChange={(e) => patchAssessment(ai, { title: e.target.value })} placeholder={t('instrCourses.assessmentTitlePlaceholder')} />
                 <button onClick={() => removeAssessment(ai)} className="rounded p-2 text-muted hover:text-danger" aria-label={t('common.delete')}><Trash2 className="h-4 w-4" /></button>
               </div>
-              <textarea value={a.description} onChange={(e) => patchAssessment(ai, { description: e.target.value })} rows={2} className="input-base" placeholder={t('instrCourses.assessmentDescPlaceholder')} />
+              <textarea aria-label={t('instrCourses.description')} value={a.description} onChange={(e) => patchAssessment(ai, { description: e.target.value })} rows={2} className="input-base" placeholder={t('instrCourses.assessmentDescPlaceholder')} />
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
-                  <label className="label-base">{t('instrCourses.timeLimit')}</label>
-                  <input type="number" min={1} value={a.timeLimit || ''} onChange={(e) => patchAssessment(ai, { timeLimit: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} placeholder={t('assess.untimed')} className="input-base" />
+                  <label htmlFor={`assessment-time-limit-${a.id}`} className="label-base">{t('instrCourses.timeLimit')}</label>
+                  <input id={`assessment-time-limit-${a.id}`} type="number" min={1} value={a.timeLimit || ''} onChange={(e) => patchAssessment(ai, { timeLimit: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} placeholder={t('assess.untimed')} className="input-base" />
                 </div>
                 <div>
-                  <label className="label-base">{t('instrCourses.passingScore')}</label>
-                  <input type="number" min={0} max={100} value={a.passingScore} onChange={(e) => patchAssessment(ai, { passingScore: Number(e.target.value) || 0 })} className="input-base" />
+                  <label htmlFor={`assessment-passing-score-${a.id}`} className="label-base">{t('instrCourses.passingScore')}</label>
+                  <input id={`assessment-passing-score-${a.id}`} type="number" min={0} max={100} value={a.passingScore} onChange={(e) => patchAssessment(ai, { passingScore: Number(e.target.value) || 0 })} className="input-base" />
                 </div>
                 <div>
-                  <label className="label-base">{t('instrCourses.retakeLimit')}</label>
-                  <input type="number" min={0} value={a.retakeLimit} onChange={(e) => patchAssessment(ai, { retakeLimit: Number(e.target.value) || 0 })} className="input-base" />
+                  <label htmlFor={`assessment-retake-limit-${a.id}`} className="label-base">{t('instrCourses.retakeLimit')}</label>
+                  <input id={`assessment-retake-limit-${a.id}`} type="number" min={0} value={a.retakeLimit} onChange={(e) => patchAssessment(ai, { retakeLimit: Number(e.target.value) || 0 })} className="input-base" />
                 </div>
               </div>
 
@@ -997,14 +998,14 @@ export default function CourseStudio() {
                   <div key={q.id} className="rounded-card border border-line bg-paper p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex-1">
-                        <label className="label-base">{t('instrCourses.questionText')} {qi + 1}</label>
-                        <textarea value={q.question} onChange={(e) => patchQuestion(ai, qi, { question: e.target.value })} rows={2} className="input-base" placeholder={t('instrCourses.questionTextPlaceholder')} />
+                        <label htmlFor={`coursestudio-questiontext-${q.id}`} className="label-base">{t('instrCourses.questionText')} {qi + 1}</label>
+                        <textarea id={`coursestudio-questiontext-${q.id}`} value={q.question} onChange={(e) => patchQuestion(ai, qi, { question: e.target.value })} rows={2} className="input-base" placeholder={t('instrCourses.questionTextPlaceholder')} />
                       </div>
                       <button onClick={() => removeQuestion(ai, qi)} className="mt-6 shrink-0 rounded p-1.5 text-muted hover:text-danger" aria-label={t('common.remove')}><Trash2 className="h-4 w-4" /></button>
                     </div>
                     <div className="mt-3">
-                      <label className="label-base">{t('instrCourses.questionType')}</label>
-                      <select value={q.type} onChange={(e) => {
+                      <label htmlFor={`coursestudio-questiontype-${q.id}`} className="label-base">{t('instrCourses.questionType')}</label>
+                      <select id={`coursestudio-questiontype-${q.id}`} value={q.type} onChange={(e) => {
                         const type = e.target.value as AssessmentQuestion['type']
                         patchQuestion(ai, qi, { type, answer: type === 'mc' || type === 'truefalse' ? '0' : '' })
                       }} className="input-base">
@@ -1049,14 +1050,14 @@ export default function CourseStudio() {
 
                     {(q.type === 'short' || q.type === 'essay' || q.type === 'fill') && (
                       <div className="mt-3">
-                        <label className="label-base">{t('instrCourses.correctAnswer')}</label>
-                        <input value={q.answer} onChange={(e) => patchQuestion(ai, qi, { answer: e.target.value })} className="input-base" placeholder={t('instrCourses.questionTextPlaceholder')} />
+                        <label htmlFor={`coursestudio-correctanswer-${q.id}`} className="label-base">{t('instrCourses.correctAnswer')}</label>
+                        <input id={`coursestudio-correctanswer-${q.id}`} value={q.answer} onChange={(e) => patchQuestion(ai, qi, { answer: e.target.value })} className="input-base" placeholder={t('instrCourses.questionTextPlaceholder')} />
                       </div>
                     )}
 
                     <div className="mt-3">
-                      <label className="label-base">{t('instrCourses.explanation')}</label>
-                      <textarea value={q.explanation} onChange={(e) => patchQuestion(ai, qi, { explanation: e.target.value })} rows={2} className="input-base" placeholder={t('instrCourses.explanationPlaceholder')} />
+                      <label htmlFor={`coursestudio-explanation-${q.id}`} className="label-base">{t('instrCourses.explanation')}</label>
+                      <textarea id={`coursestudio-explanation-${q.id}`} value={q.explanation} onChange={(e) => patchQuestion(ai, qi, { explanation: e.target.value })} rows={2} className="input-base" placeholder={t('instrCourses.explanationPlaceholder')} />
                     </div>
                   </div>
                 ))}

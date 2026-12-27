@@ -35,9 +35,11 @@ export default function Search() {
 
   return (
     <div className="container-page py-10">
+      <h1 className="sr-only">{t('nav.searchCourses')}</h1>
       <div className="relative mx-auto max-w-2xl">
         <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" />
         <input
+          type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t('search.placeholder')}

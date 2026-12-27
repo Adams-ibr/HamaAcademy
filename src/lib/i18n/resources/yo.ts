@@ -1680,6 +1680,7 @@ export default {
     noPlans: "Kò sí ètò ní báyìí.",
     noInstructors: "Kò sí olùkọ́ ní báyìí.",
     noPosts: "Kò sí àpilẹ̀kọ ní báyìí.",
+    contactTopic: "Kókó",
     openEmailApp: "Ṣí áàpù ímèèlì",
     simpleFlexible: 'Ìdíyelé rọrùn, tó ń ṣe àyípadà',
     investFuture: 'Fi sí ìwájú ìgbésí ayé rẹ',

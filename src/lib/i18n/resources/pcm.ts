@@ -1680,6 +1680,7 @@ export default {
     noPlans: "No plan dey now.",
     noInstructors: "No teacher dey now.",
     noPosts: "No post dey now.",
+    contactTopic: "Topic",
     openEmailApp: "Open email app",
     simpleFlexible: 'Simple, flexible price',
     investFuture: 'Invest for your future',

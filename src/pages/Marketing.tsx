@@ -9,7 +9,7 @@ import { useLearning, type Editorial } from '../lib/api/learning'
 import type { PublicInstructor, AdminCourseListResult } from '../lib/api/auth'
 import { useTranslation } from 'react-i18next'
 import { CourseCard, InstructorCard } from '../components/cards'
-import { Accordion, Avatar, Badge, Button, LoadError, Loading, Rating } from '../components/ui'
+import { Accordion, Avatar, Badge, Button, Input, LoadError, Loading, Rating } from '../components/ui'
 import { formatPrice } from '../lib/localFormat'
 import { cn } from '../lib/utils'
 import { Reveal } from '../lib/motion'
@@ -135,14 +135,16 @@ export function Instructors() {
         </div>
       </section>
       <section className="container-page py-14">
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {!INSTRUCTORS.length && (error ? <LoadError className="col-span-full" message={error} onRetry={() => void request()} /> : data ? <p>{t('mktg.noInstructors')}</p> : <Loading />)}
+        {!INSTRUCTORS.length ? (
+          error ? <LoadError message={error} onRetry={() => void request()} /> :
+            data ? <p className="card p-10 text-center text-sm text-muted">{t('mktg.noInstructors')}</p> : <Loading />
+        ) : <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {INSTRUCTORS.map((i, idx) => (
             <Reveal key={i.id} delay={Math.min(idx * 0.06, 0.3)}>
               <InstructorCard instructor={i} />
             </Reveal>
           ))}
-        </div>
+        </div>}
       </section>
     </div>
   )
@@ -171,13 +173,13 @@ export function InstructorProfile() {
         <div className="container-page py-12">
           <Reveal>
             <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
-              <Avatar name={instructor.name} size="xl" />
-              <div className="flex-1 text-center sm:text-left">
+              <Avatar name={instructor.name} src={instructor.avatar} size="xl" />
+              <div className="min-w-0 flex-1 break-words text-center sm:text-left">
                 <h1 className="font-display text-2xl font-bold text-ink">{instructor.name}</h1>
                 <p className="text-muted">{instructor.title}</p>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{instructor.headline}</p>
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-sm text-muted sm:justify-start">
-                  <Rating value={instructor.rating ?? 4.8} />
+                  {instructor.rating > 0 && <Rating value={instructor.rating} />}
                   <span className="flex items-center gap-1.5"><Users className="h-4 w-4" /> {t('mktg.students', { count: instructor.studentCount ?? 0 })}</span>
                   <span className="flex items-center gap-1.5"><BookOpen className="h-4 w-4" /> {t('mktg.coursesCount', { count: courses.length })}</span>
                 </div>
@@ -323,7 +325,8 @@ export function Support() {
   const { data } = useLearning<{ settings: { supportEmail: string } }>('settings')
   const address = data?.settings.supportEmail || 'info@hamaacademy.com'
   const { t } = useTranslation()
-  const [form, setForm] = useState({ name: '', email: '', topic: t('mktg.courseHelp'), message: '' })
+  const topics = ['courseHelp', 'billing', 'certificates', 'technicalIssue', 'other']
+  const [form, setForm] = useState({ name: '', email: '', topic: 'courseHelp', message: '' })
   return (
     <div>
       <section className="border-b border-line bg-surface py-14 text-center">
@@ -333,7 +336,7 @@ export function Support() {
             <h1 className="font-display text-4xl font-bold text-ink">{t('mktg.howCanWeHelp')}</h1>
             <div className="relative mx-auto mt-6 max-w-lg">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input id="help-search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('mktg.searchHelp')} className="input-base py-3 pl-10" />
+              <input id="help-search" type="search" aria-label={t('mktg.searchHelp')} value={query} onChange={e => setQuery(e.target.value)} placeholder={t('mktg.searchHelp')} className="input-base py-3 pl-10" />
             </div>
           </Reveal>
         </div>
@@ -374,14 +377,20 @@ export function Support() {
             <form className="space-y-3" onSubmit={(e) => {
               e.preventDefault()
               const body = `${form.message}\n\n${form.name}\n${form.email}`
-              window.location.href = `mailto:${address}?subject=${encodeURIComponent(form.topic)}&body=${encodeURIComponent(body)}`
+              window.location.href = `mailto:${address}?subject=${encodeURIComponent(t(`mktg.${form.topic}`))}&body=${encodeURIComponent(body)}`
             }}>
-              <input id="contact-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required placeholder={t('mktg.yourName')} className="input-base" />
-              <input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required type="email" placeholder={t('mktg.emailAddress')} className="input-base" />
-              <select value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} className="input-base">
-                <option>{t('mktg.courseHelp')}</option><option>{t('mktg.billing')}</option><option>{t('mktg.certificates')}</option><option>{t('mktg.technicalIssue')}</option><option>{t('mktg.other')}</option>
-              </select>
-              <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} required rows={4} placeholder={t('mktg.howCanWeHelpShort')} className="input-base" />
+              <Input id="contact-name" label={t('mktg.yourName')} autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required placeholder={t('auth.register.namePlaceholder')} />
+              <Input label={t('mktg.emailAddress')} autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required type="email" placeholder={t('common.emailPlaceholder')} />
+              <div>
+                <label htmlFor="contact-topic" className="label-base">{t('mktg.contactTopic')}</label>
+                <select id="contact-topic" value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} className="input-base">
+                  {topics.map(topic => <option key={topic} value={topic}>{t(`mktg.${topic}`)}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="contact-message" className="label-base">{t('mktg.howCanWeHelpShort')}</label>
+                <textarea id="contact-message" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} required rows={4} className="input-base" />
+              </div>
               <Button variant="primary" type="submit" className="w-full">{t('mktg.openEmailApp')}</Button>
             </form>
           </div>

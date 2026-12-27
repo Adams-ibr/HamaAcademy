@@ -1,20 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
-import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, BookOpen, ChevronDown, LogOut, MessageSquare, Settings, ShoppingBag, Users, X, Home, Search, PanelLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../lib/store'
-import { Avatar, LoadError } from '../components/ui'
+import { Avatar, LoadError, useModalDialog } from '../components/ui'
+import { useDisclosure } from '../components/useDisclosure'
 import { cn } from '../lib/utils'
-import { EASE } from '../lib/motion'
 
 export interface NavItem { label: string; to: string; icon: React.ReactNode; end?: boolean }
 
-function SidebarContent({ nav, role }: { nav: NavItem[]; role: string }) {
+function SidebarContent({ nav, role, onNavigate }: { nav: NavItem[]; role: string; onNavigate?: () => void }) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-5">
-      <Link to="/" className="flex items-center px-2">
+      <Link to="/" onClick={onNavigate} className="flex items-center px-2">
         <img src="/logo.png" alt="HamaAcademy" className="h-12 w-auto" />
       </Link>
       <div>
@@ -25,6 +24,7 @@ function SidebarContent({ nav, role }: { nav: NavItem[]; role: string }) {
               key={item.to}
               to={item.to}
               end={item.end}
+              onClick={onNavigate}
               className={({ isActive }) => cn(
                 'flex items-center gap-3 rounded-control px-2.5 py-2 text-sm font-medium transition-colors',
                 isActive ? 'bg-brand-50 text-brand-700' : 'text-muted hover:bg-line/40 hover:text-ink'
@@ -36,10 +36,10 @@ function SidebarContent({ nav, role }: { nav: NavItem[]; role: string }) {
         </nav>
       </div>
       <div className="mt-auto border-t border-line pt-3">
-        <NavLink to="/settings" className={({ isActive }) => cn('flex items-center gap-3 rounded-control px-2.5 py-2 text-sm font-medium', isActive ? 'bg-brand-50 text-brand-700' : 'text-muted hover:bg-line/40 hover:text-ink')}>
+        <NavLink to="/settings" onClick={onNavigate} className={({ isActive }) => cn('flex items-center gap-3 rounded-control px-2.5 py-2 text-sm font-medium', isActive ? 'bg-brand-50 text-brand-700' : 'text-muted hover:bg-line/40 hover:text-ink')}>
           <Settings className="h-4 w-4" />{t('nav.settings')}
         </NavLink>
-        <Link to="/" className="flex items-center gap-3 rounded-control px-2.5 py-2 text-sm font-medium text-muted hover:bg-line/40 hover:text-ink">
+        <Link to="/" onClick={onNavigate} className="flex items-center gap-3 rounded-control px-2.5 py-2 text-sm font-medium text-muted hover:bg-line/40 hover:text-ink">
           <Home className="h-4 w-4" />{t('nav.backToSite')}
         </Link>
       </div>
@@ -59,21 +59,30 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
   const { currentUser, signOut, notifications, studentData, reloadStudentData, unreadMsg, cart } = useApp()
   const { t } = useTranslation()
   const [mobileNav, setMobileNav] = useState(false)
-  const [notifOpen, setNotifOpen] = useState(false)
-  const [profileOpen, setProfileOpen] = useState(false)
+  const drawer = useModalDialog(mobileNav)
+  const drawerId = useId()
+  const notificationsMenu = useDisclosure()
+  const profile = useDisclosure()
   const navTo = useNavigate()
+  useEffect(() => {
+    if (!mobileNav) return
+    const desktop = window.matchMedia('(min-width: 1024px)')
+    const closeOnDesktop = () => { if (desktop.matches) setMobileNav(false) }
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => desktop.removeEventListener('change', closeOnDesktop)
+  }, [mobileNav])
   if (!currentUser) return null
 
   const unread = (notifications ?? []).filter((n) => !n.read).length
   return (
     <div className="min-h-screen bg-paper">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-line bg-surface px-3 py-5 lg:block">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 overflow-y-auto overscroll-contain border-r border-line bg-surface px-3 py-5 lg:block">
         <SidebarContent nav={nav} role={role} />
       </aside>
 
       <div className="lg:pl-60">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6">
-          <button className="rounded p-2 text-ink lg:hidden" onClick={() => setMobileNav(true)} aria-label={t('nav.openNavigation')}>
+          <button type="button" className="rounded p-3 text-ink lg:hidden" onClick={() => setMobileNav(true)} aria-label={t('nav.openNavigation')} aria-haspopup="dialog" aria-controls={drawerId}>
             <PanelLeft className="h-5 w-5" />
           </button>
           <div className="hidden text-sm text-muted lg:block">
@@ -92,73 +101,48 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
               <Search className="h-4.5 h-5 w-5" />
             </Link>
 
-            <div className="relative">
-              <button onClick={() => { setNotifOpen(!notifOpen); setProfileOpen(false) }} className="relative rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('nav.notifications')}>
+            <div ref={notificationsMenu.container} onBlur={notificationsMenu.onBlur} onKeyDown={notificationsMenu.onKeyDown}>
+              <button ref={notificationsMenu.trigger} type="button" onClick={() => notificationsMenu.setOpen(!notificationsMenu.open)} className="relative rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('nav.notifications')} aria-expanded={notificationsMenu.open} aria-controls={notificationsMenu.id}>
                 <Bell className="h-5 w-5" />
                 {unread > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white">{unread}</span>}
               </button>
-              {notifOpen && (
-                <AnimatePresence>
-                  <motion.div
-                    key="notif-menu"
-                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                    transition={{ duration: 0.15, ease: EASE }}
-                  >
-                    <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
-                    <div className="card absolute right-0 z-50 mt-2 w-80 p-0 shadow-panel">
-                      <div className="flex items-center justify-between border-b border-line px-4 py-3">
-                        <p className="text-sm font-semibold text-ink">{t('nav.notifications')}</p>
-                        <Link to="/notifications" onClick={() => setNotifOpen(false)} className="text-xs font-medium text-brand-700 hover:underline">{t('common.seeAll')}</Link>
+              <div id={notificationsMenu.id} hidden={!notificationsMenu.open} className="card absolute right-4 top-full z-50 mt-2 w-80 max-w-[calc(100%-2rem)] shadow-panel">
+                <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                  <p className="text-sm font-semibold text-ink">{t('nav.notifications')}</p>
+                  <Link to="/notifications" onClick={() => notificationsMenu.setOpen(false)} className="text-xs font-medium text-brand-700 hover:underline">{t('common.seeAll')}</Link>
+                </div>
+                <div className="max-h-80 overflow-y-auto">
+                  {studentData.notifications === 'ready' && !notifications.length && <p className="px-4 py-3 text-sm text-muted">{t('notif.emptyBody')}</p>}
+                  {studentData.notifications === 'error' && <LoadError className="border-0 p-6" onRetry={reloadStudentData} />}
+                  {notifications.slice(0, 5).map((n) => (
+                    <Link key={n.id} to={n.link ?? '/notifications'} onClick={() => notificationsMenu.setOpen(false)} className="flex gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-line/30">
+                      <div className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-line' : 'bg-brand-500')} />
+                      <div>
+                        <p className="text-sm font-medium text-ink">{n.title}</p>
+                        <p className="mt-0.5 line-clamp-1 text-xs text-muted">{n.message}</p>
                       </div>
-                      <div className="max-h-80 overflow-y-auto">
-                        {studentData.notifications === 'error' && <LoadError className="border-0 p-6" onRetry={reloadStudentData} />}
-                        {notifications.slice(0, 5).map((n) => (
-                          <Link key={n.id} to={n.link ?? '/notifications'} onClick={() => setNotifOpen(false)} className="flex gap-3 border-b border-line px-4 py-3 last:border-0 hover:bg-line/30">
-                            <div className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-line' : 'bg-brand-500')} />
-                            <div>
-                              <p className="text-sm font-medium text-ink">{n.title}</p>
-                              <p className="mt-0.5 line-clamp-1 text-xs text-muted">{n.message}</p>
-                            </div>
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
-              )}
+                    </Link>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="relative">
-              <button onClick={() => { setProfileOpen(!profileOpen); setNotifOpen(false) }} className="flex items-center gap-2 rounded p-1.5 hover:bg-line/40">
+            <div ref={profile.container} onBlur={profile.onBlur} onKeyDown={profile.onKeyDown} className="relative">
+              <button ref={profile.trigger} type="button" onClick={() => profile.setOpen(!profile.open)} className="flex items-center gap-2 rounded p-1.5 hover:bg-line/40" aria-label={t('nav.profile')} aria-expanded={profile.open} aria-controls={profile.id}>
                 <Avatar name={currentUser.name} size="sm" />
                 <ChevronDown className="hidden h-4 w-4 text-muted sm:block" />
               </button>
-              {profileOpen && (
-                <AnimatePresence>
-                  <motion.div
-                    key="profile-menu"
-                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                    transition={{ duration: 0.15, ease: EASE }}
-                  >
-                    <div className="fixed inset-0 z-40" onClick={() => setProfileOpen(false)} />
-                    <div className="card absolute right-0 z-50 mt-2 w-56 p-1.5 shadow-panel">
-                      <div className="border-b border-line px-3 py-2.5">
-                        <p className="text-sm font-semibold text-ink">{currentUser.name}</p>
-                        <p className="text-xs text-muted">{currentUser.email}</p>
-                      </div>
-                      <Link to="/profile" onClick={() => setProfileOpen(false)} className="mt-1 block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.profile')}</Link>
-                      <Link to="/settings" onClick={() => setProfileOpen(false)} className="block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.settings')}</Link>
-                      <button onClick={() => { signOut(); navTo('/') }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-danger/5">
-                        <LogOut className="h-4 w-4" />{t('nav.signOut')}
-                      </button>
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
-              )}
+              <div id={profile.id} hidden={!profile.open} className="card absolute right-0 z-50 mt-2 w-56 p-1.5 shadow-panel">
+                <div className="border-b border-line px-3 py-2.5">
+                  <p className="text-sm font-semibold text-ink">{currentUser.name}</p>
+                  <p className="break-all text-xs text-muted">{currentUser.email}</p>
+                </div>
+                <Link to="/profile" onClick={() => profile.setOpen(false)} className="mt-1 block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.profile')}</Link>
+                <Link to="/settings" onClick={() => profile.setOpen(false)} className="block rounded px-3 py-2 text-sm text-ink hover:bg-line/40">{t('nav.settings')}</Link>
+                <button type="button" onClick={() => { profile.setOpen(false); signOut(); navTo('/') }} className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-danger hover:bg-danger/5">
+                  <LogOut className="h-4 w-4" />{t('nav.signOut')}
+                </button>
+              </div>
             </div>
           </div>
         </header>
@@ -168,32 +152,21 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
         </main>
       </div>
 
-      <AnimatePresence>
-        {mobileNav && (
-          <div className="fixed inset-0 z-50 lg:hidden">
-            <motion.div
-              className="absolute inset-0 bg-black/50"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setMobileNav(false)}
-            />
-            <motion.div
-              className="absolute inset-y-0 left-0 w-64 overflow-y-auto bg-surface p-4"
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ duration: 0.25, ease: EASE }}
-            >
-              <div className="mb-4 flex justify-end">
-                <button onClick={() => setMobileNav(false)} className="rounded p-2 text-muted hover:text-ink" aria-label={t('nav.closeNavigation')}><X className="h-5 w-5" /></button>
-              </div>
-              <SidebarContent nav={nav} role={role} />
-            </motion.div>
+      <dialog
+        ref={drawer}
+        id={drawerId}
+        aria-label={t(`nav.${role}Dashboard`)}
+        onCancel={(event) => { event.preventDefault(); setMobileNav(false) }}
+        onClick={(event) => { if (event.target === event.currentTarget) setMobileNav(false) }}
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-64 max-w-[85vw] overflow-y-auto overscroll-contain bg-surface p-0 text-ink backdrop:bg-black/50"
+      >
+        {mobileNav && <div className="min-h-full p-4">
+          <div className="mb-4 flex justify-end">
+            <button type="button" onClick={() => setMobileNav(false)} className="rounded p-3 text-muted hover:text-ink" aria-label={t('nav.closeNavigation')}><X className="h-5 w-5" /></button>
           </div>
-        )}
-      </AnimatePresence>
+          <SidebarContent nav={nav} role={role} onNavigate={() => setMobileNav(false)} />
+        </div>}
+      </dialog>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-line bg-surface py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] lg:hidden" aria-label={t('footer.quickLinks')}>
         {MOBILE_NAV.map((item) => (

@@ -111,6 +111,8 @@ export default function Courses() {
       <section className="container-page py-8">
         <div className="mb-4 flex gap-2 overflow-x-auto pb-1 scrollbar-none">
           <button
+            type="button"
+            aria-pressed={category === 'all'}
             onClick={() => change({ category: 'all' })}
             className={cn('chip shrink-0', category === 'all' && 'border-brand-500 bg-brand-50 text-brand-700')}
           >
@@ -119,6 +121,8 @@ export default function Courses() {
           {categories.map((c) => (
             <button
               key={c.id}
+              type="button"
+              aria-pressed={category === c.slug}
               onClick={() => change({ category: c.slug })}
               className={cn('chip shrink-0', category === c.slug && 'border-brand-500 bg-brand-50 text-brand-700')}
             >
@@ -128,21 +132,21 @@ export default function Courses() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button onClick={() => setShowFilters(!showFilters)} className="btn-outline">
+          <button type="button" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)} className="btn-outline">
             <Filter className="h-4 w-4" /> {t('catalog.filters')} <ChevronDown className={cn('h-4 w-4 transition-transform', showFilters && 'rotate-180')} />
           </button>
           <div className="ml-auto flex items-center gap-2 text-sm">
             <span className="hidden text-muted sm:inline">{t('catalog.coursesCount', { count: total })}</span>
-            <label className="hidden items-center gap-2 text-muted md:flex">
+            <div className="hidden items-center gap-2 text-muted md:flex">
               <SlidersHorizontal className="h-4 w-4" />
-              <select value={sort} onChange={(e) => change({ sort: e.target.value })} className="input-base w-auto py-1.5 pr-8">
+              <select aria-label={t('catalog.sort')} value={sort} onChange={(e) => change({ sort: e.target.value })} className="input-base w-auto py-1.5 pr-8">
                 <option value="popular">{t('catalog.mostPopular')}</option>
                 <option value="rating">{t('catalog.highestRated')}</option>
                 <option value="new">{t('catalog.newest')}</option>
                 <option value="price-asc">{t('catalog.priceLowHigh')}</option>
                 <option value="price-desc">{t('catalog.priceHighLow')}</option>
               </select>
-            </label>
+            </div>
           </div>
         </div>
 
@@ -157,15 +161,15 @@ export default function Courses() {
           >
             <div className="card mt-4 grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <label className="label-base">{t('catalog.level')}</label>
-                <select value={level} onChange={(e) => change({ level: e.target.value })} className="input-base">
+                <label htmlFor="catalog-level" className="label-base">{t('catalog.level')}</label>
+                <select id="catalog-level" value={level} onChange={(e) => change({ level: e.target.value })} className="input-base">
                   <option value="all">{t('catalog.allLevels')}</option>
                   {LEVELS.map((l) => <option key={l} value={l}>{t(`cards.level_${l.toLowerCase()}`)}</option>)}
                 </select>
               </div>
               <div>
-                <label className="label-base">{t('catalog.price')}</label>
-                <select value={price} onChange={(e) => change({ price: e.target.value })} className="input-base">
+                <label htmlFor="catalog-price" className="label-base">{t('catalog.price')}</label>
+                <select id="catalog-price" value={price} onChange={(e) => change({ price: e.target.value })} className="input-base">
                   <option value="all">{t('catalog.allPrices')}</option>
                   <option value="free">{t('catalog.free')}</option>
                   <option value="paid">{t('catalog.paid')}</option>
@@ -173,15 +177,15 @@ export default function Courses() {
                 </select>
               </div>
               <div>
-                <label className="label-base">{t('catalog.certificate')}</label>
+                <p className="label-base">{t('catalog.certificate')}</p>
                 <label className="flex items-center gap-2 pt-2 text-sm text-ink">
                   <input type="checkbox" checked={certOnly} onChange={(e) => change({ certOnly: e.target.checked })} className="h-4 w-4 rounded border-line accent-brand-500" />
                   {t('catalog.certificateAvailable')}
                 </label>
               </div>
               <div className="md:hidden">
-                <label className="label-base">{t('catalog.sort')}</label>
-                <select value={sort} onChange={(e) => change({ sort: e.target.value })} className="input-base">
+                <label htmlFor="catalog-sort" className="label-base">{t('catalog.sort')}</label>
+                <select id="catalog-sort" value={sort} onChange={(e) => change({ sort: e.target.value })} className="input-base">
                   <option value="popular">{t('catalog.mostPopular')}</option>
                   <option value="rating">{t('catalog.highestRated')}</option>
                   <option value="new">{t('catalog.newest')}</option>
@@ -194,6 +198,7 @@ export default function Courses() {
         )}
 
         <div className="mt-6">
+          {!loading && !error && courses.length > 0 && <h2 className="sr-only">{t('catalog.coursesCount', { count: total })}</h2>}
           {loading ? (
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-80" />)}

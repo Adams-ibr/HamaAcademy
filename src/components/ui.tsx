@@ -1,27 +1,27 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, Check, Eye, EyeOff, Minus, Plus, Search, Star, X } from 'lucide-react'
 import { cn, initials } from '../lib/utils'
 import { EASE } from '../lib/motion'
 
-export function Button({ className, variant, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'outline' | 'ghost' }) {
-  return <button className={cn(variant === 'primary' ? 'btn-primary' : variant === 'outline' ? 'btn-outline' : 'btn-ghost', 'active:scale-[0.98]', className)} {...props} />
+export function Button({ className, variant, type = 'button', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'outline' | 'ghost' }) {
+  return <button type={type} className={cn(variant === 'primary' ? 'btn-primary' : variant === 'outline' ? 'btn-outline' : 'btn-ghost', 'active:scale-[0.98]', className)} {...props} />
 }
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & { label?: string; error?: string; trailing?: ReactNode }
 
-export function Input({ className, label, error, trailing, id, ...props }: InputProps) {
+export function Input({ className, label, error, trailing, id, 'aria-describedby': helpId, 'aria-invalid': invalid, ...props }: InputProps) {
   const autoId = useId()
   const inputId = id ?? autoId
   const errorId = `${inputId}-error`
   const input = (
     <input
       id={inputId}
-      aria-invalid={error ? true : undefined}
-      aria-describedby={error ? errorId : undefined}
-      className={cn('input-base', error && 'border-danger focus:border-danger focus:ring-danger/20', trailing && 'pr-10', className)}
+      aria-invalid={error ? true : invalid}
+      aria-describedby={[helpId, error && errorId].filter(Boolean).join(' ') || undefined}
+      className={cn('input-base', error && 'border-danger focus:border-danger focus:ring-danger/20', trailing && 'pr-12', className)}
       {...props}
     />
   )
@@ -38,17 +38,20 @@ export function Input({ className, label, error, trailing, id, ...props }: Input
 export function PasswordInput(props: Omit<InputProps, 'type' | 'trailing'>) {
   const { t } = useTranslation()
   const [show, setShow] = useState(false)
+  const autoId = useId()
+  const id = props.id ?? autoId
   return (
     <Input
       {...props}
+      id={id}
       type={show ? 'text' : 'password'}
       trailing={
         <button
           type="button"
           onClick={() => setShow(!show)}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
-          aria-label={t('common.showPassword')}
-          aria-pressed={show}
+          className="absolute right-0 top-0 flex h-full w-11 items-center justify-center rounded-control text-muted hover:text-ink"
+          aria-label={t(show ? 'common.hidePassword' : 'common.showPassword')}
+          aria-controls={id}
         >
           {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
@@ -79,15 +82,16 @@ export function Loading() {
   return <p role="status" className="py-16 text-center text-sm text-muted">{t('common.loading')}</p>
 }
 
-const AVATAR_COLORS = ['bg-brand-500', 'bg-[#1E7B4F]', 'bg-[#B7791F]', 'bg-[#16417F]', 'bg-[#5B6472]', 'bg-[#8AADD9]']
+const AVATAR_COLORS = ['bg-brand-500 text-white', 'bg-success text-white', 'bg-warning text-white', 'bg-brand-600 text-white', 'bg-muted text-white', 'bg-brand-300 text-brand-900']
 
 export function Avatar({ name, src, size = 'md', className }: { name?: string; src?: string; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'; className?: string }) {
   const safeName = name || ''
+  const [failedSrc, setFailedSrc] = useState<string>()
   const sizes = { xs: 'h-6 w-6 text-[10px]', sm: 'h-8 w-8 text-xs', md: 'h-10 w-10 text-sm', lg: 'h-14 w-14 text-lg', xl: 'h-20 w-20 text-2xl' }
-  const color = AVATAR_COLORS[(safeName.length ?? 0) % AVATAR_COLORS.length]
+  const color = AVATAR_COLORS[safeName.length % AVATAR_COLORS.length]
   return (
-    <div className={cn('flex shrink-0 items-center justify-center rounded-full font-semibold text-white', sizes[size], color, className)}>
-      {src ? <img src={src} alt={safeName} className="h-full w-full rounded-full object-cover" /> : initials(safeName)}
+    <div className={cn('flex shrink-0 items-center justify-center rounded-full font-semibold', sizes[size], color, className)}>
+      {src && failedSrc !== src ? <img src={src} alt={safeName} onError={() => setFailedSrc(src)} className="h-full w-full rounded-full object-cover" /> : initials(safeName)}
     </div>
   )
 }
@@ -143,15 +147,15 @@ export function StatCard({ label, value, sub, icon }: { label: string; value: Re
   )
 }
 
-let tabsKey = 0
-
 export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string }[]; active: string; onChange: (id: string) => void }) {
-  const [uid] = useState(() => `tabs-${tabsKey++}`)
+  const uid = useId()
   return (
     <div className="flex gap-1 overflow-x-auto border-b border-line scrollbar-none">
       {tabs.map((t) => (
         <button
           key={t.id}
+          type="button"
+          aria-pressed={active === t.id}
           onClick={() => onChange(t.id)}
           className={cn(
             'relative whitespace-nowrap px-4 py-2.5 text-sm font-medium transition-colors',
@@ -170,9 +174,10 @@ export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: st
 
 export function Accordion({ title, defaultOpen, children, right }: { title: ReactNode; defaultOpen?: boolean; children: ReactNode; right?: ReactNode }) {
   const [open, setOpen] = useState(!!defaultOpen)
+  const panelId = useId()
   return (
     <div className="border-b border-line">
-      <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-3 py-4 text-left">
+      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-3 py-4 text-left">
         <div className="flex items-center gap-3">
           <div className="flex h-4 w-4 items-center justify-center">
             <AnimatePresence mode="wait" initial={false}>
@@ -191,52 +196,51 @@ export function Accordion({ title, defaultOpen, children, right }: { title: Reac
         </div>
         {right}
       </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: EASE }}
-            className="overflow-hidden"
-          >
-            <div className="pb-4 pl-7">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <div id={panelId} hidden={!open}>
+        {open && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="pb-4 pl-7">{children}</motion.div>}
+      </div>
     </div>
   )
 }
 
+export function useModalDialog(open: boolean) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    if (!open || !dialog) return
+    const opener = document.activeElement
+    dialog.showModal()
+    return () => {
+      dialog.close()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [open])
+  return ref
+}
+
 export function Modal({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+  const { t } = useTranslation()
+  const titleId = useId()
+  const dialog = useModalDialog(open)
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-        >
-          <motion.div className="absolute inset-0 bg-black/50" onClick={onClose} />
-          <motion.div
-            className="relative w-full max-w-lg rounded-card bg-surface shadow-panel"
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ duration: 0.2, ease: EASE }}
-          >
-            <div className="flex items-center justify-between border-b border-line px-5 py-4">
-              <h3 className="font-display text-lg font-semibold text-ink">{title}</h3>
-              <button onClick={onClose} className="rounded p-1 text-muted hover:bg-line/50 hover:text-ink"><X className="h-5 w-5" /></button>
-            </div>
-            <div className="max-h-[70vh] overflow-y-auto px-5 py-4">{children}</div>
-            {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); onClose() }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
+      className="m-auto w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-card bg-surface p-0 text-ink shadow-panel backdrop:bg-black/50"
+    >
+      {open && <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-2">
+          <h3 id={titleId} className="font-display text-lg font-semibold text-ink">{title}</h3>
+          <button type="button" onClick={onClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-muted hover:bg-line/50 hover:text-ink" aria-label={t('common.close')}>
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
+        {footer && <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+      </div>}
+    </dialog>
   )
 }
 
@@ -244,7 +248,7 @@ export function EmptyState({ icon, title, message, action }: { icon?: ReactNode;
   return (
     <div className="flex flex-col items-center justify-center rounded-card border border-dashed border-line bg-surface px-6 py-14 text-center">
       {icon && <div className="mb-4 rounded-full bg-brand-50 p-4 text-brand-700">{icon}</div>}
-      <h3 className="font-display text-lg font-semibold text-ink">{title}</h3>
+      <h2 className="font-display text-lg font-semibold text-ink">{title}</h2>
       <p className="mt-1 max-w-sm text-sm text-muted">{message}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -256,10 +260,11 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 export function SearchInput({ value, onChange, placeholder, className }: { value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
+  const { t } = useTranslation()
   return (
     <div className={cn('relative', className)}>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} className="input-base pl-9" />
+      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder || t('common.search')} className="input-base pl-9" />
     </div>
   )
 }

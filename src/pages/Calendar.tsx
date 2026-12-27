@@ -23,21 +23,21 @@ export default function Calendar() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold text-ink">{t('cal.title')}</h1>
           <p className="mt-1 text-sm text-muted">{t('cal.subtitle')}</p>
         </div>
-        <div className="flex items-center gap-1">
-          <button onClick={() => setMonth(new Date(year, m - 1, 1))} className="rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('cal.prevMonth')}><ChevronLeft className="h-5 w-5" /></button>
-          <span className="w-36 text-center text-sm font-semibold text-ink">{monthName}</span>
-          <button onClick={() => setMonth(new Date(year, m + 1, 1))} className="rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('cal.nextMonth')}><ChevronRight className="h-5 w-5" /></button>
+        <div className="flex items-center justify-between gap-1 sm:justify-start">
+          <button type="button" onClick={() => setMonth(new Date(year, m - 1, 1))} className="rounded p-3 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('cal.prevMonth')}><ChevronLeft className="h-5 w-5" /></button>
+          <span aria-live="polite" className="text-center text-sm font-semibold text-ink sm:w-36">{monthName}</span>
+          <button type="button" onClick={() => setMonth(new Date(year, m + 1, 1))} className="rounded p-3 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('cal.nextMonth')}><ChevronRight className="h-5 w-5" /></button>
         </div>
       </div>
 
       <div className="card p-4">
         <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold uppercase text-muted">
-          {dayNames.map((d) => <div key={d} className="py-2">{d}</div>)}
+          {dayNames.map((d, i) => <div key={i} className="min-w-0 break-words py-2">{d}</div>)}
         </div>
         <div className="grid grid-cols-7 gap-1">
           {Array.from({ length: firstDay }).map((_, i) => <div key={`e${i}`} />)}
@@ -46,7 +46,7 @@ export default function Calendar() {
             const isToday = today.getFullYear() === year && today.getMonth() === m && today.getDate() === day
             const items = deadlines.filter((d) => d.date.getDate() === day)
             return (
-              <div key={day} className={cn('min-h-20 rounded-card border p-1.5', isToday ? 'border-brand-500 bg-brand-50' : 'border-line bg-surface')}>
+              <div key={day} className={cn('min-h-16 min-w-0 rounded-card border p-1 sm:min-h-20 sm:p-1.5', isToday ? 'border-brand-500 bg-brand-50' : 'border-line bg-surface')} aria-current={isToday ? 'date' : undefined}>
                 <span className={cn('text-xs font-medium', isToday ? 'text-brand-700' : 'text-muted')}>{day}</span>
                 {items.map(it => (
                   <Link to={`/assignments#${it.id}`} key={it.id} className="mt-1 block truncate rounded bg-brand-500/10 px-1 py-0.5 text-[10px] font-medium text-brand-700">{it.title}</Link>

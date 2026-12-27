@@ -6,6 +6,9 @@ import { createServer } from 'vite'
 
 test('the edit dialog reassigns a course, and keeps a suspended owner unless changed', async t => {
   const { window } = new JSDOM('<div id="root"></div>', { url: 'https://academy.test/', pretendToBeVisual: true })
+  // jsdom does not implement the browser dialog API.
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  window.HTMLDialogElement.prototype.close = function () { this.open = false }
   const added = ['window', 'document', 'navigator', 'localStorage', 'HTMLElement', 'Element', 'Node', 'SVGElement']
   const before = added.map(key => Object.getOwnPropertyDescriptor(globalThis, key))
   for (const key of added) Object.defineProperty(globalThis, key, { value: key === 'window' ? window : window[key], configurable: true, writable: true })

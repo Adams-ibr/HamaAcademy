@@ -134,6 +134,8 @@ export default function AdminUsers() {
         <div className="relative max-w-xs flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
+            type="search"
+            aria-label={t('admin.searchNameEmail')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('admin.searchNameEmail')}
@@ -141,14 +143,14 @@ export default function AdminUsers() {
           />
         </div>
         <div className="flex gap-3">
-          <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | AdminRole)} className="input-base">
+          <select aria-label={t('admin.role')} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | AdminRole)} className="input-base">
             <option value="all">{t('admin.allRoles')}</option>
             <option value="student">{t('admin.studentsLabel')}</option>
             <option value="instructor">{t('admin.instructorsLabel')}</option>
             <option value="admin">{t('admin.adminsLabel')}</option>
             <option value="support">{t('admin.supportLabel')}</option>
           </select>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'suspended')} className="input-base">
+          <select aria-label={t('admin.status')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'suspended')} className="input-base">
             <option value="all">{t('admin.allStatuses')}</option>
             <option value="active">{t('admin.active')}</option>
             <option value="suspended">{t('admin.suspended')}</option>
@@ -264,8 +266,7 @@ export default function AdminUsers() {
         </div>
       </div>
 
-      <CreateUserModal
-        open={creating}
+      {creating && <CreateUserModal
         onClose={() => setCreating(false)}
         busy={mutating}
         onCreate={(input) => runMutation(
@@ -273,7 +274,7 @@ export default function AdminUsers() {
           t('admin.userCreated'),
           input.name
         ).then((ok) => { if (ok) setCreating(false) })}
-      />
+      />}
 
       {editing && (
         <EditUserModal
@@ -313,8 +314,7 @@ export default function AdminUsers() {
   )
 }
 
-function CreateUserModal({ open, onClose, busy, onCreate }: {
-  open: boolean
+function CreateUserModal({ onClose, busy, onCreate }: {
   onClose: () => void
   busy: boolean
   onCreate: (input: { name: string; email: string; password: string; role: AdminRole }) => void
@@ -325,18 +325,17 @@ function CreateUserModal({ open, onClose, busy, onCreate }: {
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<AdminRole>('student')
 
-  const reset = () => { setName(''); setEmail(''); setPassword(''); setRole('student') }
   const valid = name.trim().length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && password.length >= 8
 
   return (
     <Modal
-      open={open}
+      open
       onClose={onClose}
       title={t('admin.createUser')}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={busy}>{t('admin.cancel')}</Button>
-          <Button variant="primary" onClick={() => { onCreate({ name: name.trim(), email: email.trim(), password, role }); reset() }} disabled={!valid || busy}>
+          <Button variant="primary" onClick={() => { onCreate({ name: name.trim(), email: email.trim(), password, role }) }} disabled={!valid || busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} {t('admin.create')}
           </Button>
         </>
@@ -344,21 +343,21 @@ function CreateUserModal({ open, onClose, busy, onCreate }: {
     >
       <div className="space-y-4">
         <div>
-          <label className="label-base">{t('admin.fullName')}</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('admin.fullNamePlaceholder')} className="input-base" autoFocus />
+          <label htmlFor="new-user-name" className="label-base">{t('admin.fullName')}</label>
+          <input id="new-user-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('admin.fullNamePlaceholder')} className="input-base" autoFocus />
         </div>
         <div>
-          <label className="label-base">{t('admin.email')}</label>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} className="input-base" />
+          <label htmlFor="new-user-email" className="label-base">{t('admin.email')}</label>
+          <input id="new-user-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} className="input-base" />
         </div>
         <div>
-          <label className="label-base">{t('admin.password')}</label>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="input-base" />
+          <label htmlFor="new-user-password" className="label-base">{t('admin.password')}</label>
+          <input id="new-user-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="input-base" />
           <p className="mt-1 text-xs text-muted">{t('admin.passwordHint')}</p>
         </div>
         <div>
-          <label className="label-base">{t('admin.role')}</label>
-          <select value={role} onChange={(e) => setRole(e.target.value as AdminRole)} className="input-base">
+          <label htmlFor="new-user-role" className="label-base">{t('admin.role')}</label>
+          <select id="new-user-role" value={role} onChange={(e) => setRole(e.target.value as AdminRole)} className="input-base">
             {ROLES.map((r) => <option key={r} value={r}>{t(`admin.role_${r}`)}</option>)}
           </select>
         </div>
@@ -402,22 +401,22 @@ function EditUserModal({ user, busy, onClose, onSave }: {
           </div>
         </div>
         <div>
-          <label className="label-base">{t('admin.fullName')}</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} className="input-base" />
+          <label htmlFor="edit-user-name" className="label-base">{t('admin.fullName')}</label>
+          <input id="edit-user-name" value={name} onChange={(e) => setName(e.target.value)} className="input-base" />
         </div>
         <div>
-          <label className="label-base">{t('admin.role')}</label>
-          <select value={role} onChange={(e) => setRole(e.target.value as AdminRole)} className="input-base">
+          <label htmlFor="edit-user-role" className="label-base">{t('admin.role')}</label>
+          <select id="edit-user-role" value={role} onChange={(e) => setRole(e.target.value as AdminRole)} className="input-base">
             {ROLES.map((r) => <option key={r} value={r}>{t(`admin.role_${r}`)}</option>)}
           </select>
         </div>
         <div>
-          <label className="label-base">{t('admin.title')}</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('admin.titlePlaceholder')} className="input-base" />
+          <label htmlFor="edit-user-title" className="label-base">{t('admin.title')}</label>
+          <input id="edit-user-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('admin.titlePlaceholder')} className="input-base" />
         </div>
         <div>
-          <label className="label-base">{t('admin.bio')}</label>
-          <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} placeholder={t('admin.bioPlaceholder')} className="input-base" />
+          <label htmlFor="edit-user-biography" className="label-base">{t('admin.bio')}</label>
+          <textarea id="edit-user-biography" value={bio} onChange={(e) => setBio(e.target.value)} rows={3} placeholder={t('admin.bioPlaceholder')} className="input-base" />
         </div>
       </div>
     </Modal>

@@ -20,7 +20,7 @@
   --brand-900: 10 30 56;
   --success: 30 123 79;
   --danger: 192 57 43;
-  --warning: 183 121 31;
+  --warning: 143 83 18;
 }
 
 @layer base {
@@ -39,7 +39,7 @@
     background: rgba(27, 78, 155, 0.18);
   }
   :focus-visible {
-    outline: 2px solid #1B4E9B;
+    outline: 2px solid rgb(var(--brand-500));
     outline-offset: 2px;
   }
 }
@@ -71,13 +71,13 @@
     @apply rounded-card border border-line bg-surface shadow-card;
   }
   .input-base {
-    @apply w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20;
+    @apply min-h-11 w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20;
   }
   .label-base {
     @apply mb-1.5 block text-sm font-medium text-ink;
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-control px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
     @apply btn bg-brand-500 text-white hover:bg-brand-600;

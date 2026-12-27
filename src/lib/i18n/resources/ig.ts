@@ -1680,6 +1680,7 @@ export default {
     noPlans: "Enweghị atụmatụ ugbu a.",
     noInstructors: "Enweghị ndị nkuzi ugbu a.",
     noPosts: "Enweghị edemede ugbu a.",
+    contactTopic: "Isiokwu",
     openEmailApp: "Mepee ngwa ozi ịntanetị",
     simpleFlexible: 'Ọnụahịa dị mfe, na-agbanwe agbanwe',
     investFuture: "Tinye ego n'ọdịnihu gị",
