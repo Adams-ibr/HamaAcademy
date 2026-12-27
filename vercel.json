@@ -16,6 +16,18 @@
       "destination": "https://firbojtflhjdkhnjvgwd.supabase.co/functions/v1/auth/:path*"
     },
     {
+      "source": "/",
+      "destination": "/_home.html"
+    },
+    {
+      "source": "/courses",
+      "destination": "/_catalogue.html"
+    },
+    {
+      "source": "/categories",
+      "destination": "/_catalogue.html"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
