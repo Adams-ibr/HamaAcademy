@@ -5,7 +5,8 @@ import { WebView } from 'react-native-webview'
 import { checkoutReturn, client, type Client, origin, type Payment, paymentChecks, supportAddress, supportFallback, supportLink } from './api'
 import { t } from './i18n'
 import type { Go } from './navigation'
-import { Button, green, openExternal, s, useLeaveGuard } from './ui'
+import { Button, openExternal, s, useLeaveGuard } from './ui'
+import { useTheme } from './theme'
 
 /** The unconfirmed payment of one student. It outlives the app until the server or the student settles it. */
 export const paymentKey = (userId: string) => `hama.payment.${userId}`
@@ -19,6 +20,7 @@ const mayLoad = (url: string) => /^https:\/\//i.test(url) || url.startsWith('abo
 export function Checkout({ api, ids, userId, go, back, paid }: {
   api: Client; ids: string[]; userId: string; go: Go; back: () => void; paid: (courseIds: string[]) => void
 }) {
+  const { palette } = useTheme()
   const key = paymentKey(userId)
   const [phase, setPhase] = useState<Phase>('checking')
   const [url, setUrl] = useState('')
@@ -106,7 +108,7 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
   })
 
   if (phase === 'paying') return <WebView source={{ uri: url }} style={{ flex: 1 }} originWhitelist={['*']} setSupportMultipleWindows={false}
-    startInLoadingState renderLoading={() => <ActivityIndicator style={StyleSheet.absoluteFill} color={green} />}
+    startInLoadingState renderLoading={() => <ActivityIndicator style={StyleSheet.absoluteFill} color={palette.green} />}
     onShouldStartLoadWithRequest={({ url: next, isTopFrame }) => {
       // Android leaves isTopFrame out, and asks only about the page itself.
       if (isTopFrame === false) return true
@@ -120,7 +122,7 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
     onError={() => { setUrl(''); show('unknown', t('pay.pageFailed')) }} />
 
   if (phase === 'checking' || phase === 'starting') return <View style={[s.body, { alignItems: 'center' }]}>
-    <ActivityIndicator color={green} /><Text accessibilityLiveRegion="polite" style={s.text}>{t(`pay.${phase}`)}</Text>
+    <ActivityIndicator color={palette.green} /><Text accessibilityLiveRegion="polite" style={s.text}>{t(`pay.${phase}`)}</Text>
   </View>
   const waiting = phase === 'pending' || phase === 'unpaid' || phase === 'unsure' || phase === 'mismatch' || phase === 'unknown'
   return <View style={s.body}><View style={s.card}>

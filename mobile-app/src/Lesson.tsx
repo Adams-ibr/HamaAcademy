@@ -10,7 +10,8 @@ import { t } from './i18n'
 import { articlePage, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, playerPage, resign, unsigned } from './media'
 import type { Go } from './navigation'
 import { CourseCover } from './Cover'
-import { Active, Button, Empty, green, openExternal, s, Status, useResource } from './ui'
+import { Active, Button, Empty, openExternal, s, Status, useResource } from './ui'
+import { useTheme } from './theme'
 
 const kinds = {
   video: 'play-circle-outline', audio: 'headset-outline', article: 'document-text-outline', pdf: 'document-attach-outline',
@@ -24,15 +25,16 @@ const facts = (lesson: { type: string; duration?: number }) => [t(`lesson.${kind
 export function LessonFacts({ lesson, done, current, onPress }: {
   lesson: { title: string; type: string; duration?: number }; done?: boolean; current?: boolean; onPress?: () => void
 }) {
+  const { palette } = useTheme()
   const label = [lesson.title, facts(lesson), done && t('lesson.isDone'), current && t('lesson.lastOpened')].filter(Boolean).join(', ')
   return <Pressable accessible accessibilityLabel={label} accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress}
     style={({ pressed }) => [s.row, { minHeight: 52, justifyContent: 'flex-start', gap: 12, opacity: pressed ? 0.6 : 1 }]}>
-    <Ionicons name={done ? 'checkmark-circle' : kinds[kind(lesson.type)]} size={24} color={green} />
+    <Ionicons name={done ? 'checkmark-circle' : kinds[kind(lesson.type)]} size={24} color={palette.green} />
     <View style={{ flex: 1 }}>
-      <Text style={[s.text, { color: '#233A2E', fontWeight: current ? '800' : '600' }]}>{lesson.title}</Text>
+      <Text style={[s.text, { color: palette.title, fontWeight: current ? '800' : '600' }]}>{lesson.title}</Text>
       <Text style={s.muted}>{facts(lesson)}</Text>
     </View>
-    {!!onPress && <Ionicons name="chevron-forward" size={18} color="#607168" />}
+    {!!onPress && <Ionicons name="chevron-forward" size={18} color={palette.tabInactive} />}
   </Pressable>
 }
 
@@ -66,6 +68,7 @@ type Props = { api: Client; go: Go; id: string; force: boolean }
 
 export function Contents({ api, go, id, force }: Props) {
   const study = useStudy(api, id, force)
+  const { palette } = useTheme()
   const { course, enrollment, done } = study
   const active = useContext(Active)
   useEffect(() => { if (active) void study.session.renew() }, [active, study.session])
@@ -81,8 +84,8 @@ export function Contents({ api, go, id, force }: Props) {
     <CourseCover course={course} />
     <Text accessibilityRole="header" style={s.hero}>{course.title}</Text>
     <Text style={s.muted}>{t('lesson.percent', { percent: progress })} · {t('lesson.count', { done: done.length, total: lessons.length })}</Text>
-    <View accessible={false} style={{ height: 8, borderRadius: 4, backgroundColor: '#E1E7E0' }}>
-      <View style={{ height: 8, borderRadius: 4, width: `${Math.min(100, progress)}%`, backgroundColor: green }} /></View>
+    <View accessible={false} style={{ height: 8, borderRadius: 4, backgroundColor: palette.border }}>
+      <View style={{ height: 8, borderRadius: 4, width: `${Math.min(100, progress)}%`, backgroundColor: palette.green }} /></View>
     <Unsaved study={study} />
     {next ? <Button label={t(progress >= 100 ? 'lesson.review' : done.length || current ? 'lesson.continue' : 'lesson.start', { title: next.title })}
       onPress={() => go({ name: 'Lesson', id, lesson: next.id })} /> :
@@ -185,6 +188,7 @@ function Player({ url, renew, open }: { url?: string; renew: () => Promise<strin
 
 export function LessonScreen({ api, go, id, force, lesson: lessonId }: Props & { lesson: string }) {
   const study = useStudy(api, id, force)
+  const { palette } = useTheme()
   const { session, course, done } = study
   const lessons = session.lessons()
   const index = lessons.findIndex(l => l.id === lessonId)
@@ -213,7 +217,7 @@ export function LessonScreen({ api, go, id, force, lesson: lessonId }: Props & {
       <Unsaved study={study} />
       <View style={s.row}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('lesson.previous')} accessibilityState={{ disabled: !previous }} disabled={!previous}
-          onPress={() => show(previous)} style={[s.icon, { opacity: previous ? 1 : 0.3 }]}><Ionicons name="chevron-back" size={24} color={green} /></Pressable>
+          onPress={() => show(previous)} style={[s.icon, { opacity: previous ? 1 : 0.3 }]}><Ionicons name="chevron-back" size={24} color={palette.green} /></Pressable>
         <View style={{ flex: 1 }}><Button secondary={finished} disabled={finished} label={t(finished ? 'lesson.completed' : 'lesson.complete')} onPress={() => session.complete(lesson.id)} /></View>
         <View style={{ flex: 1 }}><Button secondary={!finished} label={t(next ? 'lesson.next' : 'lesson.all')} onPress={() => next ? show(next) : contents()} /></View>
       </View>
@@ -223,9 +227,10 @@ export function LessonScreen({ api, go, id, force, lesson: lessonId }: Props & {
 
 function Body({ lesson, position, go, open }: { lesson: Lesson; position: string; go: Go; open: (url: string) => void }) {
   const active = useContext(Active)
+  const { dark } = useTheme()
   const content = lesson.content ?? ''
   // New signatures alone must not reload a page the student is reading. Its links are renewed when they are opened.
-  const html = useMemo(() => isHtml(content) ? articlePage(content) : '', [unsigned(content)])
+  const html = useMemo(() => isHtml(content) ? articlePage(content, dark) : '', [unsigned(content), dark])
   const heading = <View style={{ gap: 4 }}>
     <Text style={s.muted}>{position} · {facts(lesson)}</Text>
     <Text accessibilityRole="header" style={s.title}>{lesson.title}</Text>
