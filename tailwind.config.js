@@ -36,8 +36,8 @@ export default {
         panel: '0 1px 2px rgba(20,24,31,0.06), 0 8px 24px rgba(20,24,31,0.06)'
       },
       borderRadius: {
-        control: '4px',
-        card: '8px'
+        control: '8px',
+        card: '14px'
       }
     }
   },

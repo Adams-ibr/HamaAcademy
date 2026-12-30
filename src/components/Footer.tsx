@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Facebook, Instagram, Linkedin, Twitter, Youtube } from 'lucide-react'
 import { isWebLink } from '../lib/utils'
+import { BrandLogo } from './BrandLogo'
 
 // Platform settings have no social addresses. Fill one in here and its icon appears.
 const SOCIAL = [
@@ -19,7 +20,7 @@ export function Footer() {
     { title: t('footer.platform'), links: [{ label: t('nav.courses'), to: '/courses' }, { label: t('nav.categories'), to: '/courses' }, { label: t('footer.learningPaths'), to: '/courses' }, { label: t('nav.instructors'), to: '/instructors' }, { label: t('nav.pricing'), to: '/pricing' }] },
     { title: t('footer.resources'), links: [{ label: t('nav.blog'), to: '/blog' }, { label: t('footer.helpCenter'), to: '/support' }, { label: t('footer.verifyCertificate'), to: '/verify-certificate' }, { label: t('nav.community'), to: '/community' }, { label: t('nav.about'), to: '/about' }] },
     { title: t('footer.company'), links: [{ label: t('footer.aboutUs'), to: '/about' }, { label: t('footer.careers'), to: '/about' }, { label: t('footer.forBusiness'), to: '/pricing' }, { label: t('footer.becomeInstructor'), to: '/support' }] },
-    { title: t('footer.support'), links: [{ label: t('footer.contact'), to: '/support' }, { label: t('footer.faqs'), to: '/support' }, { label: t('footer.terms'), to: '/terms' }, { label: t('footer.privacy'), to: '/privacy' }] }
+    { title: t('footer.support'), links: [{ label: t('footer.contact'), to: '/support' }, { label: t('footer.faqs'), to: '/support' }, { label: t('footer.terms'), to: '/terms' }, { label: t('footer.privacy'), to: '/privacy' }, { label: t('settings.deleteAccount'), to: '/delete-account' }] }
   ]
 
   return (
@@ -28,7 +29,7 @@ export function Footer() {
         <div className="grid gap-10 lg:grid-cols-[1.4fr_2fr]">
           <div>
             <div className="flex items-center">
-              <img src="/logo.png" alt="HamaAcademy" className="h-14 w-auto" />
+              <BrandLogo className="h-14 w-auto" />
             </div>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted">
               {t('footer.tagline')}

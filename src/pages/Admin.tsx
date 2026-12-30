@@ -169,7 +169,7 @@ export function AdminEnrollments() {
         <div className="card p-12 text-center text-sm text-muted">{t('admin.noData')}</div>
       ) : (
         <div className="card overflow-hidden">
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label={t('admin.enrollments')} className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">

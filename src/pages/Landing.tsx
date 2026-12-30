@@ -7,12 +7,13 @@ import {
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
-import { useApp } from '../lib/store'
 import { publicApi } from '../lib/api/auth'
 import type { AdminCourse, AdminCategory, PublicInstructor } from '../lib/api/auth'
 import { FAQS } from '../lib/faqs'
 import { useLearning, type Editorial } from '../lib/api/learning'
 import { CourseCard, InstructorCard } from '../components/cards'
+import { CategoryCarousel } from '../components/CategoryCarousel'
+import { LogoScene } from '../components/LogoScene'
 import { Accordion, Avatar, Badge, Button, LoadError, Rating, Skeleton } from '../components/ui'
 import { formatPrice } from '../lib/localFormat'
 import { cn } from '../lib/utils'
@@ -67,18 +68,6 @@ function CourseSkeleton() {
   )
 }
 
-function CategorySkeleton() {
-  return (
-    <div className="card flex items-start gap-3 p-5">
-      <Skeleton className="h-10 w-10 rounded-card" />
-      <div className="space-y-1.5 flex-1">
-        <Skeleton className="h-4 w-24" />
-        <Skeleton className="h-3 w-16" />
-      </div>
-    </div>
-  )
-}
-
 function InstructorSkeleton() {
   return (
     <div className="card flex flex-col items-center gap-3 p-6">
@@ -95,10 +84,8 @@ function InstructorSkeleton() {
 // ---------------------------------------------------------------------------
 export default function Landing() {
   const nav = useNavigate()
-  const { currentUser, enrollments, certificates } = useApp()
   const { data, error: editorialError, request: reloadEditorial } = useLearning<Editorial>('editorial')
   const { paths: LEARNING_PATHS = [], plans: PLANS = [], testimonials: TESTIMONIALS = [] } = data ?? {}
-  const current = enrollments.find(e => e.status === 'active' && e.course)
   const { t } = useTranslation()
 
   // API data
@@ -156,159 +143,109 @@ export default function Landing() {
 
   const why = WHY(t)
   const flow = FLOW(t)
+  const showcase = featured.length ? featured : trending
+  const showcaseIsTrending = !featured.length && trending.length > 0
+  const showcaseLoading = loadingFeatured || (!featured.length && loadingTrending)
+  const showcaseFailed = !showcase.length && failed.featured && (failed.trending || !loadingTrending)
 
   return (
     <div>
       {/* ── HERO ─────────────────────────────────────────────────────────── */}
-      <section className="relative overflow-hidden border-b border-line">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-40 -top-40 z-0 h-[480px] w-[480px] rounded-full bg-brand-50 blur-3xl" />
-        <div className="container-page relative z-10 grid items-center gap-12 py-16 lg:grid-cols-2 lg:py-24">
-          <motion.div variants={HERO_LEFT} initial="hidden" animate="show">
-            <motion.div variants={HERO_ITEM}>
-              <Badge color="brand" className="mb-5">
-                <Sparkles className="h-3.5 w-3.5" /> {t('landing.heroBadge')}
-              </Badge>
+      <section className="relative isolate overflow-hidden border-b border-line bg-paper">
+        <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0 -z-10" />
+        <div aria-hidden="true" className="pointer-events-none absolute -left-32 top-1/2 -z-10 h-[420px] w-[420px] -translate-y-1/2 rounded-full bg-brand-500/10 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-32 -z-10 h-[520px] w-[520px] rounded-full bg-brand-500/15 blur-3xl" />
+        <div className="container-page relative z-10 py-12 sm:py-16 lg:py-24">
+          <div className="grid items-center gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-6">
+            <motion.div variants={HERO_LEFT} initial="hidden" animate="show" className="max-w-2xl">
+              <motion.div variants={HERO_ITEM}>
+                <Badge color="brand" className="mb-5 px-3 py-1 text-xs uppercase tracking-[0.12em]">
+                  <Sparkles className="h-3.5 w-3.5" /> {t('landing.heroBadge')}
+                </Badge>
+              </motion.div>
+              <motion.div variants={HERO_ITEM}>
+                <h1 className="text-balance text-4xl font-bold leading-[1.05] tracking-[-0.035em] text-ink sm:text-5xl lg:text-[3.65rem]">
+                  {t('landing.heroTitle')}
+                </h1>
+              </motion.div>
+              <motion.div variants={HERO_ITEM}>
+                <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
+                  {t('landing.heroBody')}
+                </p>
+              </motion.div>
+              <motion.div variants={HERO_ITEM}>
+                <div className="mt-7 flex flex-wrap gap-3">
+                  <Button variant="primary" onClick={() => nav('/courses')} className="px-5 py-3 text-base shadow-sm sm:px-6">
+                    {t('landing.exploreCourses')} <ChevronRight className="h-4 w-4" />
+                  </Button>
+                  <Button variant="outline" onClick={() => nav('/support')} className="px-5 py-3 text-base sm:px-6">
+                    {t('landing.becomeInstructor')}
+                  </Button>
+                </div>
+              </motion.div>
             </motion.div>
-            <motion.div variants={HERO_ITEM}>
-              <h1 className="text-4xl font-bold leading-tight tracking-tight text-ink sm:text-5xl">
-                {t('landing.heroTitle')}
-              </h1>
+
+            <motion.div initial={{ opacity: 0, y: 28, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.75, ease: EASE }} className="mx-auto w-full max-w-[600px]">
+              <LogoScene />
             </motion.div>
-            <motion.div variants={HERO_ITEM}>
-              <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">
-                {t('landing.heroBody')}
-              </p>
-            </motion.div>
-            <motion.div variants={HERO_ITEM}>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Button variant="primary" onClick={() => nav('/courses')} className="px-6 py-3 text-base">
-                  {t('landing.exploreCourses')} <ChevronRight className="h-4 w-4" />
-                </Button>
-                <Button variant="outline" onClick={() => nav('/support')} className="px-6 py-3 text-base">
-                  {t('landing.becomeInstructor')}
-                </Button>
+          </div>
+
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.55, ease: EASE }}
+            className="mt-4 flex flex-col items-start gap-5 border-t border-line/80 pt-5 sm:flex-row sm:items-center sm:justify-between lg:mt-6">
+            <div className="flex items-center gap-4 text-sm text-muted">
+              <div aria-hidden className="flex -space-x-2">
+                {instructors.slice(0, 3).map((ins) => (
+                  <Avatar key={ins.id} name={ins.name} src={ins.avatar} size="sm" className="ring-2 ring-paper" />
+                ))}
+                {loadingInstructors && [1, 2, 3].map((n) => (
+                  <Skeleton key={n} className="h-8 w-8 rounded-full ring-2 ring-paper" />
+                ))}
               </div>
-            </motion.div>
-            <motion.div variants={HERO_ITEM}>
-              <a href="https://github.com/Adams-ibr/hama-academy-android/releases/latest/download/app-release.apk" className="mt-4 inline-flex items-center gap-2 rounded-control border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-700 shadow-sm transition-colors hover:bg-brand-50" download>
+              <Link to="/instructors" className="font-medium text-brand-700 hover:underline">{t('mktg.allInstructors')}</Link>
+            </div>
+            <div>
+              <a href="https://github.com/Adams-ibr/hama-academy-android/releases/latest/download/app-release.apk" className="inline-flex items-center gap-2 rounded-control border border-line bg-surface/80 px-4 py-2.5 text-sm font-semibold text-brand-700 shadow-sm backdrop-blur transition-colors hover:border-brand-300 hover:bg-brand-50" download>
                 <Download className="h-4 w-4" /> {t('landing.androidDownload')}
               </a>
-              <p className="mt-1.5 text-xs text-muted">{t('landing.androidNote')}</p>
-            </motion.div>
-            <motion.div variants={HERO_ITEM}>
-              <div className="mt-8 flex items-center gap-4 text-sm text-muted">
-                <div aria-hidden className="flex -space-x-2">
-                  {instructors.slice(0, 3).map((ins) => (
-                    <Avatar key={ins.id} name={ins.name} src={ins.avatar} size="sm" className="ring-2 ring-paper" />
-                  ))}
-                  {loadingInstructors && [1, 2, 3].map((n) => (
-                    <Skeleton key={n} className="h-8 w-8 rounded-full ring-2 ring-paper" />
-                  ))}
-                </div>
-                <Link to="/instructors" className="font-medium text-brand-700">{t('mktg.allInstructors')}</Link>
-              </div>
-            </motion.div>
-          </motion.div>
-
-          <motion.div initial={{ opacity: 0, y: 32 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, ease: EASE }} className="mx-auto w-full max-w-lg">
-            {currentUser ? <div className="card space-y-6 p-7 shadow-lift">
-              <div className="flex items-center gap-3">
-                <Avatar name={currentUser.name} size="lg" />
-                <h2 className="font-display text-2xl font-semibold">{currentUser.name}</h2>
-              </div>
-              {current?.course && <Link to={`/learning/${current.courseId}`} className="block space-y-3 rounded-card bg-brand-50 p-5">
-                <p className="font-semibold">{current.course.title}</p>
-                <div className="h-2 rounded-full bg-white"><div className="h-full rounded-full bg-brand-500" style={{ width: `${current.progress}%` }} /></div>
-                <p className="text-sm">{current.progress}% · {t('course.continueLearning')}</p>
-              </Link>}
-              <div className="flex justify-between text-brand-700">
-                <Link to="/my-learning">{t('nav.myLearning')} · {enrollments.length}</Link>
-                <Link to="/certificates">{t('nav.certificates')} · {certificates.length}</Link>
-              </div>
-            </div> : featured[0] || trending[0] ? <CourseCard course={featured[0] ?? trending[0]} large />
-              : <img src="/logo.png" alt="Hama Academy" className="mx-auto w-3/4" />}
+              <p className="mt-1 text-xs text-muted">{t('landing.androidNote')}</p>
+            </div>
           </motion.div>
         </div>
       </section>
 
-      {/* ── CATEGORY PILLS ───────────────────────────────────────────────── */}
-      <section className="border-b border-line bg-surface py-10">
+      {/* ── CATEGORIES CAROUSEL ──────────────────────────────────────────── */}
+      <section className="overflow-hidden border-b border-line bg-paper py-16 lg:py-20">
         <div className="container-page">
-          <Reveal y={16}>
-            <p className="mb-6 text-center text-xs font-semibold uppercase tracking-widest text-muted">{t('landing.trustedTeams')}</p>
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3">
-              {loadingCats
-                ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-9 w-32 rounded-full" />)
-                : categories.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      to={`/courses?category=${cat.slug}`}
-                      className="flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-medium text-muted transition-colors hover:border-brand-400 hover:text-brand-700"
-                    >
-                      <ShieldCheck className="h-4 w-4" /> {cat.name}
-                    </Link>
-                  ))}
+          <Reveal>
+            <div className="mb-8 flex items-end justify-between">
+              <div>
+                <p className="text-sm font-semibold text-brand-700">{t('landing.categoriesEyebrow')}</p>
+                <h2 className="section-title mt-1">{t('landing.categoriesTitle')}</h2>
+              </div>
+              <Link to="/courses" className="hidden items-center gap-1 text-sm font-medium text-brand-700 hover:underline sm:flex">
+                {t('landing.allCourses')} <ChevronRight className="h-4 w-4" />
+              </Link>
             </div>
           </Reveal>
+          <CategoryCarousel categories={categories} loading={loadingCats} failed={failed.categories} onRetry={retry} />
         </div>
       </section>
 
-      {/* ── CATEGORIES GRID ──────────────────────────────────────────────── */}
-      <section className="container-page py-16 lg:py-20">
-        <Reveal>
-          <div className="mb-8 flex items-end justify-between">
-            <div>
-              <p className="text-sm font-semibold text-brand-700">{t('landing.categoriesEyebrow')}</p>
-              <h2 className="section-title mt-1">{t('landing.categoriesTitle')}</h2>
-            </div>
-            <Link to="/courses" className="hidden items-center gap-1 text-sm font-medium text-brand-700 hover:underline sm:flex">
-              {t('landing.allCourses')} <ChevronRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </Reveal>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {loadingCats
-            ? Array.from({ length: 8 }).map((_, i) => <CategorySkeleton key={i} />)
-            : failed.categories ? <LoadError className="col-span-full" onRetry={retry} /> : categories.map((cat, i) => (
-                <Reveal key={cat.id} delay={Math.min(i * 0.05, 0.3)}>
-                  <Link
-                    to={`/courses?category=${cat.slug}`}
-                    className="card group flex h-full min-w-0 flex-col items-start gap-3 p-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift sm:flex-row sm:p-5"
-                  >
-                    <div
-                      className="shrink-0 rounded-card p-2.5 text-white transition-transform duration-300 group-hover:scale-110"
-                      style={{ backgroundColor: cat.color ?? '#1B4E9B' }}
-                    >
-                      <ShieldCheck className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 break-words">
-                      <p className="font-semibold text-ink">{cat.name}</p>
-                      <p className="mt-0.5 text-xs text-muted">
-                        {t('landing.courseCount', { count: cat.courseCount })}
-                      </p>
-                    </div>
-                  </Link>
-                </Reveal>
-              ))
-          }
-        </div>
-      </section>
-
-      {/* ── FEATURED COURSES ─────────────────────────────────────────────── */}
+      {/* ── COURSES ──────────────────────────────────────────────────────── */}
       <section className="border-y border-line bg-surface py-16 lg:py-20">
         <div className="container-page">
           <Reveal>
             <div className="mb-8 text-center">
-              <p className="text-sm font-semibold text-brand-700">{t('landing.featuredEyebrow')}</p>
-              <h2 className="section-title mt-1">{t('landing.featuredTitle')}</h2>
+              <p className="text-sm font-semibold text-brand-700">{t(showcaseIsTrending ? 'landing.trendingEyebrow' : 'landing.featuredEyebrow')}</p>
+              <h2 className="section-title mt-1">{t(showcaseIsTrending ? 'landing.trendingTitle' : 'landing.featuredTitle')}</h2>
             </div>
           </Reveal>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {loadingFeatured
+            {showcaseLoading
               ? Array.from({ length: 4 }).map((_, i) => <CourseSkeleton key={i} />)
-              : failed.featured ? <LoadError className="col-span-full" onRetry={retry} /> : featured.length > 0
-                ? featured.map((c, i) => (
+              : showcaseFailed ? <LoadError className="col-span-full" onRetry={retry} /> : showcase.length > 0
+                ? showcase.map((c, i) => (
                     <Reveal key={c.id} delay={Math.min(i * 0.07, 0.28)}>
                       <CourseCard course={c} />
                     </Reveal>
@@ -350,25 +287,26 @@ export default function Landing() {
       </section>
 
       {/* ── HOW IT WORKS ─────────────────────────────────────────────────── */}
-      <section className="border-y border-line bg-surface py-16 lg:py-20">
-        <div className="container-page">
+      <section className="relative overflow-hidden border-y border-line bg-brand-900 py-16 lg:py-20">
+        <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-0 h-[360px] w-[720px] -translate-x-1/2 rounded-full bg-brand-500/20 blur-3xl" />
+        <div className="container-page relative">
           <Reveal>
             <div className="mb-10 text-center">
-              <p className="text-sm font-semibold text-brand-700">{t('landing.experienceEyebrow')}</p>
-              <h2 className="section-title mt-1">{t('landing.experienceTitle')}</h2>
+              <p className="text-sm font-semibold text-brand-200">{t('landing.experienceEyebrow')}</p>
+              <h2 className="section-title mt-1 text-white">{t('landing.experienceTitle')}</h2>
             </div>
           </Reveal>
           <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-6">
             {flow.map((f, i) => (
               <Reveal key={f.step} delay={Math.min(i * 0.07, 0.35)} className="group">
                 <div className="relative text-center">
-                  {i < flow.length - 1 && <div className="absolute left-[60%] top-8 hidden h-px w-[80%] bg-line lg:block" />}
-                  <div className="relative mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-brand-200 bg-brand-50 text-brand-700 transition-transform duration-300 group-hover:scale-110">
+                  {i < flow.length - 1 && <div className="absolute left-[60%] top-8 hidden h-px w-[80%] bg-white/20 lg:block" />}
+                  <div className="relative mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition-transform duration-300 group-hover:scale-110">
                     {f.icon}
-                    <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand-500 text-[10px] font-bold text-white">{i + 1}</span>
+                    <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px] font-bold text-brand-900">{i + 1}</span>
                   </div>
-                  <p className="font-semibold text-ink">{f.step}</p>
-                  <p className="mt-1 text-xs text-muted">{f.text}</p>
+                  <p className="font-semibold text-white">{f.step}</p>
+                  <p className="mt-1 text-xs text-brand-200">{f.text}</p>
                 </div>
               </Reveal>
             ))}
@@ -515,35 +453,6 @@ export default function Landing() {
         </div>
       </section>}
 
-      {/* ── TRENDING COURSES ─────────────────────────────────────────────── */}
-      <section className="container-page py-16 lg:py-20">
-        <Reveal>
-          <div className="mb-8 text-center">
-            <p className="text-sm font-semibold text-brand-700">{t('landing.trendingEyebrow')}</p>
-            <h2 className="section-title mt-1">{t('landing.trendingTitle')}</h2>
-          </div>
-        </Reveal>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {loadingTrending
-            ? Array.from({ length: 4 }).map((_, i) => <CourseSkeleton key={i} />)
-            : failed.trending ? <LoadError className="col-span-full" onRetry={retry} /> : trending.length > 0
-              ? trending.map((c, i) => (
-                  <Reveal key={c.id} delay={Math.min(i * 0.07, 0.28)}>
-                    <CourseCard course={c} />
-                  </Reveal>
-                ))
-              : (
-                  <div className="col-span-4 py-12 text-center text-muted">
-                    <p className="text-sm">{t('landing.noTrending')}</p>
-                    <Button variant="outline" className="mt-4" onClick={() => nav('/courses')}>
-                      {t('landing.browseCourses')}
-                    </Button>
-                  </div>
-                )
-          }
-        </div>
-      </section>
-
       {/* ── PRICING ──────────────────────────────────────────────────────── */}
       {!!PLANS.length && <section className="border-y border-line bg-surface py-16 lg:py-20">
         <div className="container-page">
@@ -620,7 +529,7 @@ export default function Landing() {
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Button
                 onClick={() => nav('/register')}
-                className="bg-white px-6 py-3 text-base text-brand-900 hover:bg-brand-50"
+                className="bg-white px-6 py-3 text-base text-brand-900 hover:bg-white/90"
               >
                 {t('landing.createFreeAccount')}
               </Button>

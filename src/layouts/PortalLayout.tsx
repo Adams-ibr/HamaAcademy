@@ -4,6 +4,8 @@ import { Bell, BookOpen, ChevronDown, LogOut, MessageSquare, Settings, ShoppingB
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../lib/store'
 import { Avatar, LoadError, useModalDialog } from '../components/ui'
+import { BrandLogo } from '../components/BrandLogo'
+import { ThemeToggle } from '../components/ThemeToggle'
 import { useDisclosure } from '../components/useDisclosure'
 import { cn } from '../lib/utils'
 
@@ -14,7 +16,7 @@ function SidebarContent({ nav, role, onNavigate }: { nav: NavItem[]; role: strin
   return (
     <div className="flex flex-col gap-5">
       <Link to="/" onClick={onNavigate} className="flex items-center px-2">
-        <img src="/logo.png" alt="HamaAcademy" className="h-12 w-auto" />
+        <BrandLogo className="h-12 w-auto" />
       </Link>
       <div>
         <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">{t(`nav.${role}Dashboard`)}</p>
@@ -100,6 +102,7 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
             <Link to="/search" className="rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('common.search')}>
               <Search className="h-4.5 h-5 w-5" />
             </Link>
+            <ThemeToggle compact className="h-9 px-2.5" />
 
             <div ref={notificationsMenu.container} onBlur={notificationsMenu.onBlur} onKeyDown={notificationsMenu.onKeyDown}>
               <button ref={notificationsMenu.trigger} type="button" onClick={() => notificationsMenu.setOpen(!notificationsMenu.open)} className="relative rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('nav.notifications')} aria-expanded={notificationsMenu.open} aria-controls={notificationsMenu.id}>

@@ -100,7 +100,7 @@ export default function AdminCategories() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((c) => (
-            <div key={c.id} className="card group p-4">
+            <div key={c.id} className="card group min-w-0 p-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card text-white" style={{ backgroundColor: c.color || '#1B4E9B' }}>
                   <BookOpen className="h-5 w-5" />

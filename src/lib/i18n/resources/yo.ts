@@ -169,7 +169,19 @@ export default {
   },
 
   legal: {
-    pending: "A ṣì ń parí ìwé yìí. Kàn sí ìrànlọ́wọ́ tí o bá ní ìbéèrè nípa rẹ̀."
+    pending: "A ṣì ń parí ìwé yìí. Kàn sí ìrànlọ́wọ́ tí o bá ní ìbéèrè nípa rẹ̀.",
+    deleteTitle: 'Pa àkọọ́lẹ̀ Hama Academy rẹ́',
+    deleteIntro: 'O lè pa àkọọ́lẹ̀ Hama Academy rẹ́ pẹ̀lú àwọn dátà tó so mọ́ rẹ̀ pátápátá. Wọlé nísàlẹ̀ láti bẹ̀rẹ̀ ìparẹ́ náà.',
+    deleteData: 'Pípà àkọọ́lẹ̀ rẹ́ yóò yọ profáìlì rẹ, àwọn àlàyé ìwọlé, ìforúkọsílẹ̀, ìtẹ̀síwájú ẹ̀kọ́, àwọn ìgbìyànjú ìdánwò, àwọn ẹ̀rí, àwọn ìfiránṣẹ́, àkójọ ifẹ́, kàtì, àti àwọn àkọsílẹ̀ àṣẹ tó so mọ́ àkọọ́lẹ̀ rẹ.',
+    deleteCourses: 'Tí o bá ní àwọn ẹ̀kọ́ tí o ní, olùṣàkóso kan gbọ́dọ̀ pín wọn fún olùkọ́ mìíràn kí a tó lè pa àkọọ́lẹ̀ rẹ́.',
+    deleteSignIn: 'Wọlé sí àkọọ́lẹ̀ tí o fẹ́ pa. Tí o kò bá lè wọlé, kàn sí ìrànlọ́wọ́ láti àdírẹ́sì ímèèlì tó wà nínú àkọọ́lẹ̀ náà.',
+    deleteSignedIn: 'O wọlé gẹ́gẹ́ bí {{email}}.'
+  },
+  theme: {
+    night: 'Ipò òru',
+    day: 'Ipò ọ̀sán',
+    switchToNight: 'Yí padà sí ipò òru',
+    switchToDay: 'Yí padà sí ipò ọ̀sán'
   },
   auth: {
     login: {
@@ -1678,8 +1690,11 @@ export default {
 
   mktg: {
     noPlans: "Kò sí ètò ní báyìí.",
+    noPlansBody: "A ń múra sílẹ̀ fún àwọn ètò tuntun. Ní báyìí, ṣàwárí àwọn ẹ̀kọ́ aládàáṣe nínú kátalọ́gì.",
     noInstructors: "Kò sí olùkọ́ ní báyìí.",
+    noInstructorsBody: "Àwọn profáìlì olùkọ́ yóò farahàn níbí nígbà tí wọ́n bá darapọ̀ mọ́ HamaAcademy.",
     noPosts: "Kò sí àpilẹ̀kọ ní báyìí.",
+    noPostsBody: "Àwọn àpilẹ̀kọ tuntun láti ọ̀dọ̀ àwọn olùkọ́ wa yóò farahàn níbí nígbà tí a bá tẹ̀ wọ́n jáde.",
     contactTopic: "Kókó",
     openEmailApp: "Ṣí áàpù ímèèlì",
     simpleFlexible: 'Ìdíyelé rọrùn, tó ń ṣe àyípadà',

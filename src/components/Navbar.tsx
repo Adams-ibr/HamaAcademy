@@ -4,14 +4,16 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, LogOut, Menu, Search, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Avatar } from './ui'
+import { BrandLogo } from './BrandLogo'
 import { LanguageSwitcher } from './LanguageSwitcher'
+import { ThemeToggle } from './ThemeToggle'
 import { cn } from '../lib/utils'
 import { useDisclosure } from './useDisclosure'
 
 function Logo() {
   return (
     <Link to="/" className="flex items-center">
-      <img src="/logo.png" alt="HamaAcademy" className="h-14 w-auto" />
+      <BrandLogo className="h-14 w-auto" />
     </Link>
   )
 }
@@ -61,6 +63,7 @@ export function Navbar() {
         </nav>
 
         <div className="hidden items-center gap-2 lg:flex">
+          <ThemeToggle />
           <LanguageSwitcher />
           {currentUser ? (
             <div ref={profile.container} onBlur={profile.onBlur} onKeyDown={profile.onKeyDown} className="relative">
@@ -110,7 +113,10 @@ export function Navbar() {
                 <Link to="/register" onClick={() => setOpen(false)} className="btn-primary flex-1 text-center">{t('nav.getStarted')}</Link>
               </div>
             )}
-            <LanguageSwitcher inline className="px-3 pt-1" />
+            <div className="flex items-center justify-between gap-2 px-3 pt-1">
+              <ThemeToggle compact />
+              <LanguageSwitcher inline />
+            </div>
           </div>
         )}
       </nav>

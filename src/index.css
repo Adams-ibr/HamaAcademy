@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --paper: 250 249 247;
   --surface: 255 255 255;
   --ink: 20 24 31;
@@ -18,15 +19,38 @@
   --brand-700: 18 53 100;
   --brand-800: 14 41 78;
   --brand-900: 10 30 56;
-  --success: 30 123 79;
+  --success: 28 115 74;
   --danger: 192 57 43;
   --warning: 143 83 18;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: 8 11 18;
+  --surface: 14 19 30;
+  --ink: 237 241 247;
+  --muted: 154 165 184;
+  --line: 36 45 61;
+  --brand-50: 16 29 50;
+  --brand-100: 22 40 69;
+  --brand-200: 105 141 198;
+  --brand-300: 138 173 217;
+  --brand-400: 89 130 190;
+  --brand-500: 50 100 195;
+  --brand-600: 59 111 208;
+  --brand-700: 156 196 252;
+  --brand-800: 25 45 75;
+  --brand-900: 8 15 28;
+  --success: 45 160 100;
+  --danger: 248 113 113;
+  --warning: 251 191 36;
 }
 
 @layer base {
   html {
     background-color: rgb(var(--paper));
     scroll-behavior: smooth;
+    transition: background-color 180ms ease, color 180ms ease;
   }
   body {
     @apply bg-paper text-ink antialiased;
@@ -36,12 +60,37 @@
     font-family: 'Source Serif 4', Georgia, serif;
   }
   ::selection {
-    background: rgba(27, 78, 155, 0.18);
+    background: rgb(var(--brand-500) / 0.24);
   }
   :focus-visible {
     outline: 2px solid rgb(var(--brand-500));
     outline-offset: 2px;
   }
+  :root[data-theme='dark'] .bg-success.text-white,
+  :root[data-theme='dark'] .bg-warning.text-white {
+    color: rgb(var(--brand-900));
+  }
+}
+
+.cert-sheet {
+  --paper: 250 249 247;
+  --surface: 255 255 255;
+  --ink: 20 24 31;
+  --muted: 91 100 114;
+  --line: 230 228 223;
+  --brand-200: 180 201 234;
+  --brand-500: 27 78 155;
+  --brand-700: 18 53 100;
+  color: rgb(var(--ink));
+}
+
+.hero-grid {
+  background-image:
+    linear-gradient(rgb(var(--line) / 0.42) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--line) / 0.42) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 70% 68% at 70% 45%, black 10%, transparent 76%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 68% at 70% 45%, black 10%, transparent 76%);
 }
 
 @keyframes float {

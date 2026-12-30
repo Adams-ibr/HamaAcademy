@@ -262,18 +262,24 @@ export default function AdminCourses() {
                           <button
                             onClick={() => setConfirming({ course: c, mode: 'publish' })}
                             className="rounded px-2 py-1 text-xs font-medium text-success hover:bg-success/10"
+                            aria-label={t('admin.publishCourse')}
+                            title={t('admin.publishCourse')}
                           ><CheckCircle2 className="h-3.5 w-3.5" /></button>
                         )}
                         {c.status === 'published' && (
                           <button
                             onClick={() => setConfirming({ course: c, mode: 'unpublish' })}
                             className="rounded px-2 py-1 text-xs font-medium text-warning hover:bg-warning/10"
+                            aria-label={t('admin.unpublishCourse')}
+                            title={t('admin.unpublishCourse')}
                           ><CloudDownload className="h-3.5 w-3.5" /></button>
                         )}
                         {(c.status === 'published' || c.status === 'pending' || c.status === 'approved') && (
                           <button
                             onClick={() => setConfirming({ course: c, mode: 'archive' })}
                             className="rounded px-2 py-1 text-xs font-medium text-warning hover:bg-warning/10"
+                            aria-label={t('admin.archiveCourse')}
+                            title={t('admin.archiveCourse')}
                           ><Flag className="h-3.5 w-3.5" /></button>
                         )}
                         <button

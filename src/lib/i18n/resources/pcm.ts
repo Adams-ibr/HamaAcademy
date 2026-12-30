@@ -169,7 +169,19 @@ export default {
   },
 
   legal: {
-    pending: "We still dey finish this document. Contact support if you get question about am."
+    pending: "We still dey finish this document. Contact support if you get question about am.",
+    deleteTitle: 'Delete your Hama Academy account',
+    deleteIntro: 'You can permanently delete your Hama Academy account and the data connected to am. Sign in below to start the deletion.',
+    deleteData: 'When you delete your account, we go remove your profile, sign-in details, enrollments, lesson progress, assessment attempts, certificates, messages, wishlist, cart, and order records wey connect to your account.',
+    deleteCourses: 'If you own courses, one admin must give dem to another instructor before we fit delete the account.',
+    deleteSignIn: 'Sign in to the account you wan delete. If you no fit sign in, contact support from the email address on the account.',
+    deleteSignedIn: 'You sign in as {{email}}.'
+  },
+  theme: {
+    night: 'Night mode',
+    day: 'Day mode',
+    switchToNight: 'Switch to night mode',
+    switchToDay: 'Switch to day mode'
   },
   auth: {
     login: {
@@ -1678,8 +1690,11 @@ export default {
 
   mktg: {
     noPlans: "No plan dey now.",
+    noPlansBody: "We dey prepare new plans. For now, explore self-paced courses for catalog.",
     noInstructors: "No teacher dey now.",
+    noInstructorsBody: "Teacher profiles go show here when dem join HamaAcademy.",
     noPosts: "No post dey now.",
+    noPostsBody: "New articles from our teachers go show here when dem publish.",
     contactTopic: "Topic",
     openEmailApp: "Open email app",
     simpleFlexible: 'Simple, flexible price',

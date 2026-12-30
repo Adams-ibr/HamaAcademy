@@ -127,6 +127,7 @@ function Academy() {
   }, [token, userId, forget])
   /** An expired sign-in keeps unsent lessons and answers for the next one. Signing out does not. */
   const [leaving, setLeaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const signOut = async () => {
     setLeaving(true)
     const unsent = await unsentProgress(api).finally(() => setLeaving(false))
@@ -142,6 +143,24 @@ function Academy() {
     if (active.current === token) Alert.alert(t('account.unsentTitle'), t('account.unsentText'), [
       { text: t('account.stay'), style: 'cancel' },
       { text: t('common.signOut'), style: 'destructive', onPress: finish }
+    ])
+  }
+  const deleteAccount = async () => {
+    setDeleting(true)
+    try {
+      await api('account', undefined, 'DELETE')
+      await Promise.all([progress?.clear().catch(() => {}), answers?.clear().catch(() => {})])
+      await forget()
+    } catch (e) {
+      Alert.alert(t('account.deleteFailedTitle'), (e as Error).message, [{ text: t('common.close') }])
+    } finally {
+      setDeleting(false)
+    }
+  }
+  const removeAccount = () => {
+    Alert.alert(t('account.deleteTitle'), t('account.deleteText'), [
+      { text: t('account.stay'), style: 'cancel' },
+      { text: t('account.delete'), style: 'destructive', onPress: () => { void deleteAccount() } }
     ])
   }
   useEffect(() => {
@@ -231,6 +250,7 @@ function Academy() {
         <LanguageSwitch />
         {['admin', 'instructor'].includes(session.user.role) && <Button label={t('account.teaching')} onPress={() => go('Teaching')} />}
         {tools.map(label => <Button key={label} label={t(`page.${label}`)} secondary onPress={() => go(label)} />)}
+        <Button label={t(deleting ? 'common.wait' : 'account.delete')} secondary disabled={deleting} onPress={removeAccount} />
         <Button label={t(leaving ? 'common.wait' : 'common.signOut')} disabled={leaving} onPress={signOut} />
       </>
     }

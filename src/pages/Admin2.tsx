@@ -347,7 +347,7 @@ export function AdminPayments() {
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="font-semibold text-ink">{t('admin2.recentTransactions')}</h2>
         </div>
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label={t('admin2.recentTransactions')} className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">
@@ -562,10 +562,10 @@ export function AdminReports() {
       res.attempts.map((a) => [a.studentName, a.assessmentTitle, a.courseTitle ?? '', a.awaitingReview ? '' : a.score, a.awaitingReview ? t('assess.awaitingReview') : a.passed ? t('admin2.yes') : t('admin2.no'), new Date(a.attemptedAt).toLocaleString()]))
   })
 
-  const btn = (kind: string, fn: () => void, label?: string) => (
-    <Button variant="outline" onClick={fn} disabled={busy !== null}>
+  const btn = (kind: string, fn: () => void, label: string) => (
+    <Button variant="outline" onClick={fn} disabled={busy !== null} aria-label={label} title={label}>
       {busy === kind ? <RefreshCcw className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-      <span className="ml-2 hidden sm:inline">{label ?? t('admin2.export')}</span>
+      <span className="ml-2 hidden sm:inline">{t('admin2.export')}</span>
     </Button>
   )
 
@@ -598,7 +598,7 @@ export function AdminReports() {
                     <p className="text-xs text-muted">{t('admin2.userGrowthDesc')}</p>
                   </div>
                 </div>
-                {btn('users', exportUsers)}
+                {btn('users', exportUsers, `${t('admin2.export')} ${t('admin2.usersShort')}`)}
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <MiniStat label={t('admin2.totalUsers')} value={report.users.total.toLocaleString()} />
@@ -625,7 +625,7 @@ export function AdminReports() {
                     <p className="text-xs text-muted">{t('admin2.coursePerformanceDesc')}</p>
                   </div>
                 </div>
-                {btn('courses', exportCourses)}
+                {btn('courses', exportCourses, `${t('admin2.export')} ${t('admin2.coursesShort')}`)}
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <MiniStat label={t('admin2.published')} value={report.courses.published.toLocaleString()} />
@@ -655,7 +655,7 @@ export function AdminReports() {
                     <p className="text-xs text-muted">{t('admin2.revenueSummaryDesc')}</p>
                   </div>
                 </div>
-                {btn('revenue', exportRevenue)}
+                {btn('revenue', exportRevenue, `${t('admin2.export')} ${t('admin2.revenue')}`)}
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <MiniStat label={t('admin2.gross')} value={formatAmount(report.revenue.gross)} />
@@ -675,7 +675,7 @@ export function AdminReports() {
                     <p className="text-xs text-muted">{t('admin2.certIssuanceDesc')}</p>
                   </div>
                 </div>
-                {btn('certs', exportCerts)}
+                {btn('certs', exportCerts, `${t('admin2.export')} ${t('admin2.certificates')}`)}
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <MiniStat label={t('admin2.issuedTotal')} value={report.certificates.total.toLocaleString()} />
@@ -700,7 +700,7 @@ export function AdminReports() {
                     <p className="text-xs text-muted">{t('admin2.assessAnalyticsDesc')}</p>
                   </div>
                 </div>
-                {btn('assessments', exportAssessments)}
+                {btn('assessments', exportAssessments, `${t('admin2.export')} ${t('admin2.assessments')}`)}
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <MiniStat label={t('admin2.assessments')} value={report.assessments.totalAssessments.toLocaleString()} />
@@ -839,12 +839,12 @@ export function AdminAnalytics() {
             {byCategory.length === 0 ? <NoData t={t} /> : (
               <div className="space-y-3">
                 {byCategory.map((c) => (
-                  <div key={c.id} className="flex items-center gap-3">
-                    <span className="w-40 shrink-0 truncate text-sm text-ink">{c.name}</span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-line">
+                  <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <span className="min-w-0 flex-1 truncate text-sm text-ink">{c.name}</span>
+                    <span className="shrink-0 text-right text-xs text-muted sm:w-32">{c.count} {t('admin2.coursesShort')} · {c.students} {t('admin2.students')}</span>
+                    <div className="order-last h-2 w-full overflow-hidden rounded-full bg-line sm:order-none sm:flex-1">
                       <div className="h-full rounded-full bg-brand-500" style={{ width: `${(c.students / maxCatStudents) * 100}%` }} />
                     </div>
-                    <span className="w-32 shrink-0 text-right text-xs text-muted">{c.count} {t('admin2.coursesShort')} · {c.students} {t('admin2.students')}</span>
                   </div>
                 ))}
               </div>

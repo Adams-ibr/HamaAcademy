@@ -169,7 +169,19 @@ export default {
   },
 
   legal: {
-    pending: "Har yanzu muna kammala wannan takarda. Tuntuɓi masu tallafi idan kana da tambaya a kanta."
+    pending: "Har yanzu muna kammala wannan takarda. Tuntuɓi masu tallafi idan kana da tambaya a kanta.",
+    deleteTitle: 'Goge asusunka na Hama Academy',
+    deleteIntro: 'Za ka iya goge asusunka na Hama Academy da bayanan da ke da alaƙa da shi har abada. Shiga a ƙasa don fara gogewa.',
+    deleteData: 'Goge asusunka yana cire bayanin martabarka, bayanan shiga, rijistar kwasa-kwasai, ci gaban darussa, yunƙurin jarrabawa, shaidun kammalawa, saƙonni, jerin so, kwando, da bayanan umarnin da ke da alaƙa da asusunka.',
+    deleteCourses: 'Idan kana da kwasa-kwasan da suka mallaka, dole ne admin ya ba wa wani malami su kafin a goge asusun.',
+    deleteSignIn: 'Shiga cikin asusun da kake son gogewa. Idan ba za ka iya shiga ba, tuntuɓi masu tallafi daga adireshin imel ɗin asusun.',
+    deleteSignedIn: 'Kana shiga a matsayin {{email}}.'
+  },
+  theme: {
+    night: 'Yanayin dare',
+    day: 'Yanayin rana',
+    switchToNight: 'Koma yanayin dare',
+    switchToDay: 'Koma yanayin rana'
   },
   auth: {
     login: {
@@ -1679,8 +1691,11 @@ export default {
 
   mktg: {
     noPlans: "Babu tsare-tsare a halin yanzu.",
+    noPlansBody: "Muna shirya sabbin tsare-tsare. A halin yanzu, bincika kwasa-kwasai masu zaman kansu a cikin kasida.",
     noInstructors: "Babu malamai a halin yanzu.",
+    noInstructorsBody: "Bayanan malamai za su bayyana a nan idan suka shiga HamaAcademy.",
     noPosts: "Babu rubutu a halin yanzu.",
+    noPostsBody: "Sabbin kasidu daga malamanmu za su bayyana a nan idan an wallafa su.",
     contactTopic: "Batu",
     openEmailApp: "Buɗe manhajar imel",
     simpleFlexible: 'Farashi mai sauki, mai sassauci',
