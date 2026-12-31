@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+Disallow: /instructor/
+Disallow: /dashboard
+Disallow: /settings
+Disallow: /checkout
+Disallow: /messages
+Disallow: /notifications
+
+Sitemap: https://www.hamaacademy.com/sitemap.xml

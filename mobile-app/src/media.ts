@@ -149,20 +149,20 @@ const policy = ["default-src 'none'", "style-src 'unsafe-inline'", 'img-src http
   'frame-src https://www.youtube-nocookie.com https://player.vimeo.com', "base-uri 'none'", "form-action 'none'"].join('; ')
 
 /** Android 10 may still have the WebView it came with, Chrome 74, which knows neither `aspect-ratio` nor `inset`. */
-const styles = `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:#F7F8F5;color:#2B3F33;font:16px/1.65 system-ui,sans-serif;overflow-wrap:break-word}
+const styles = (dark: boolean) => `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:${dark ? '#07120E' : '#F2EDDF'};color:${dark ? '#C7D8CE' : '#1F3A2E'};font:16px/1.65 system-ui,sans-serif;overflow-wrap:break-word}
 .article{padding:4px 18px 28px}.player{background:#000;height:100vh;overflow:hidden}.player iframe{display:block;width:100%;height:100vh;border:0}
-h1,h2,h3,h4{color:#233A2E;line-height:1.3;margin:1.4em 0 .5em}h1{font-size:24px}h2{font-size:20px}h3,h4{font-size:18px}
-p{margin:0 0 1em}ul,ol{padding-left:1.4em;margin:0 0 1em}li{margin:.3em 0}a{color:#245C46;font-weight:700}
-img,video{max-width:100%;height:auto;border-radius:12px}figure{margin:1.2em 0}figcaption{color:#607168;font-size:14px;margin-top:6px}
-pre{overflow-x:auto;background:#E5EFE5;border-radius:12px;padding:14px;font-size:14px}
-blockquote{margin:1em 0;padding:4px 16px;background:#E5EFE5;border-radius:12px}
-table{border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #E1E7E0;padding:8px}
+h1,h2,h3,h4{color:${dark ? '#F5F8F4' : '#0F2D23'};line-height:1.3;margin:1.4em 0 .5em}h1{font-size:24px}h2{font-size:20px}h3,h4{font-size:18px}
+p{margin:0 0 1em}ul,ol{padding-left:1.4em;margin:0 0 1em}li{margin:.3em 0}a{color:${dark ? '#6FD3A0' : '#007A4E'};font-weight:700}
+img,video{max-width:100%;height:auto;border-radius:12px}figure{margin:1.2em 0}figcaption{color:${dark ? '#9FB2A9' : '#4A6054'};font-size:14px;margin-top:6px}
+pre{overflow-x:auto;background:${dark ? '#123025' : '#E5F2EA'};border-radius:12px;padding:14px;font-size:14px}
+blockquote{margin:1em 0;padding:4px 16px;background:${dark ? '#123025' : '#E5F2EA'};border-radius:12px}
+table{border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid ${dark ? '#253D33' : '#D8D2C1'};padding:8px}
 .embed{position:relative;width:100%;height:0;padding-bottom:56.25%;margin:1.2em 0;border-radius:12px;overflow:hidden;background:#000}
 .embed iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}`
 
-const page = (kind: string, body: string) =>
-  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style></head><body class="${kind}">${body}</body></html>`
+const page = (kind: string, body: string, dark = false) =>
+  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles(dark)}</style></head><body class="${kind}">${body}</body></html>`
 
 const frame = (url: string) =>
   `<iframe src="${attribute(url)}" title="${attribute(t('lesson.videoTitle'))}" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
@@ -181,7 +181,7 @@ export const hasPlayer = (html: string) => /<iframe\b/i.test(html)
 
 export const playerPage = (url: string) => page('player', frame(url))
 
-export function articlePage(content: string) {
+export function articlePage(content: string, dark = false) {
   const cleaned = content.replace(/\r\n?/g, '\n')
     .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
     .replace(/<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '')
@@ -193,7 +193,7 @@ export function articlePage(content: string) {
     .replace(/<[^<>]*>/g, whole => whole.replace(/\s*\n\s*/g, ' '))
   // The editor puts markup between plain lines, so the lines without any become paragraphs.
   return page('article', /<pre[\s>]/i.test(safe) ? safe :
-    safe.split('\n').map(line => line.trim() && !blockTag.test(line) ? `<p>${line}</p>` : line).join('\n'))
+    safe.split('\n').map(line => line.trim() && !blockTag.test(line) ? `<p>${line}</p>` : line).join('\n'), dark)
 }
 
 /** Uploaded files get a new signature on every load. This is what stays the same. */

@@ -7,6 +7,7 @@ import { minutes } from './media'
 import type { Go } from './navigation'
 import { paymentKey } from './Checkout'
 import { CourseCover } from './Cover'
+import { CategoryCarousel, type Category } from './CategoryCarousel'
 import { LessonFacts } from './Lesson'
 import { Active, Button, Empty, Failed, Field, s, Status, useResource } from './ui'
 
@@ -18,7 +19,16 @@ const priceChoices = [
   { value: 'paid', label: 'courses.paid' }
 ] as const
 
-export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
+function HomeCategories({ api, go }: Navigation) {
+  const categories = useResource<{ categories: Category[] }>(api, 'categories')
+  if (!categories.data?.categories.length) return null
+  return <View style={{ gap: 10 }}>
+    <Text accessibilityRole="header" style={s.title}>{t('courses.topCategories')}</Text>
+    <CategoryCarousel categories={categories.data.categories} onOpen={slug => go({ name: 'Courses', category: slug })} />
+  </View>
+}
+
+export function Catalogue({ api, go, home, category }: Navigation & { home: boolean; category?: string }) {
   const [query, setQuery] = useState('')
   const [term, setTerm] = useState('')
   const [priceFilter, setPriceFilter] = useState<typeof priceChoices[number]['value']>('all')
@@ -26,10 +36,12 @@ export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
     const timer = setTimeout(() => setTerm(query.trim()), 300)
     return () => clearTimeout(timer)
   }, [query])
-  const cataloguePath = `courses?limit=20&search=${encodeURIComponent(term)}`
+  const categoryParam = category ? `&category=${encodeURIComponent(category)}` : ''
+  const cataloguePath = `courses?limit=20&search=${encodeURIComponent(term)}${categoryParam}`
   const priceParam = priceFilter === 'all' ? '' : `&price=${priceFilter}`
   const path = home ? 'courses?limit=4' : cataloguePath + priceParam
   const clearFilters = () => {
+    if (category) { go('Courses'); return }
     setQuery('')
     setTerm('')
     setPriceFilter('all')
@@ -37,6 +49,8 @@ export function Catalogue({ api, go, home }: Navigation & { home: boolean }) {
 
   return <>
     <Text accessibilityRole="header" style={s.title}>{t('courses.explore')}</Text>
+    {home && <HomeCategories api={api} go={go} />}
+    {category && <Button secondary label={t('courses.showAll')} onPress={() => go('Courses')} />}
     {!home && <>
       <Field label={t('courses.search')} placeholder={t('courses.searchPlaceholder')} returnKeyType="search" autoCorrect={false} value={query} onChangeText={setQuery} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

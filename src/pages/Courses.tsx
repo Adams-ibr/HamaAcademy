@@ -154,7 +154,7 @@ export default function Courses() {
           </button>
           <div className="ml-auto flex items-center gap-2 text-sm">
             {!loading && !error && (
-              <span className="hidden text-muted sm:inline">{t('catalog.coursesCount', { count: total })}</span>
+              <span className="text-muted">{t('catalog.coursesCount', { count: total })}</span>
             )}
             <div className="hidden items-center gap-2 text-muted md:flex">
               <SlidersHorizontal className="h-4 w-4" />

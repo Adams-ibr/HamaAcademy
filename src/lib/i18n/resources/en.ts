@@ -169,7 +169,19 @@ export default {
   },
 
   legal: {
-    pending: "We're still finalising this document. Contact support if you have a question about it."
+    pending: "We're still finalising this document. Contact support if you have a question about it.",
+    deleteTitle: 'Delete your Hama Academy account',
+    deleteIntro: 'You can permanently delete your Hama Academy account and the data linked to it. Sign in below to start the deletion.',
+    deleteData: 'Deleting your account removes your profile, sign-in details, enrollments, lesson progress, assessment attempts, certificates, messages, wishlist, cart, and order records linked to your account.',
+    deleteCourses: 'If you own courses, an admin must reassign them to another instructor before the account can be deleted.',
+    deleteSignIn: 'Sign in to the account you want to delete. If you cannot sign in, contact support from the email address on the account.',
+    deleteSignedIn: 'Signed in as {{email}}.'
+  },
+  theme: {
+    night: 'Night mode',
+    day: 'Day mode',
+    switchToNight: 'Switch to night mode',
+    switchToDay: 'Switch to day mode'
   },
   auth: {
     login: {
@@ -1678,8 +1690,11 @@ export default {
 
   mktg: {
     noPlans: "No plans available.",
+    noPlansBody: "We're preparing new plans. In the meantime, explore self-paced courses in the catalog.",
     noInstructors: "No instructors available.",
+    noInstructorsBody: "Instructor profiles will appear here when they join HamaAcademy.",
     noPosts: "No posts available.",
+    noPostsBody: "New articles from our instructors will appear here when they are published.",
     contactTopic: "Topic",
     openEmailApp: "Open email app",
     simpleFlexible: 'Simple, flexible pricing',

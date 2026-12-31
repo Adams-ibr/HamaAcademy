@@ -12,7 +12,7 @@ const looks = [
   [/data|\bai\b|machine/i, 'analytics-outline', '#4C6130'],
   [/software|web|program|develop|code/i, 'code-slash-outline', '#2F5D7C'],
   [/business|market|finance/i, 'briefcase-outline', '#6B5420'],
-  [/./, 'school-outline', '#245C46']
+  [/./, 'school-outline', '#007A4E']
 ] as const
 
 /** The uploaded cover, or a branded block when there is none or it cannot be drawn. */

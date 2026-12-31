@@ -169,7 +169,19 @@ export default {
   },
 
   legal: {
-    pending: "Anyị ka na-arụcha akwụkwọ a. Kpọtụrụ nkwado ma ị nwee ajụjụ banyere ya."
+    pending: "Anyị ka na-arụcha akwụkwọ a. Kpọtụrụ nkwado ma ị nwee ajụjụ banyere ya.",
+    deleteTitle: 'Hichapụ akaụntụ Hama Academy gị',
+    deleteIntro: "Ị nwere ike ihichapụ akaụntụ Hama Academy gị na data jikọtara ya kpamkpam. Banye n'okpuru ka ịmalite ihichapụ ya.",
+    deleteData: 'Ihichapụ akaụntụ gị na-ewepụ profaịlụ gị, nkọwa mbanye, ndebanye aha, ọganihu ihe ọmụmụ, mgbalị nnwale, asambodo, ozi, ndepụta ọchịchọ, ụgbọ ala, na ndekọ iwu jikọtara na akaụntụ gị.',
+    deleteCourses: 'Ọ bụrụ na ị nwere ihe ọmụmụ, onye nchịkwa ga-ekenye ha nye onye nkuzi ọzọ tupu ehichapụ akaụntụ ahụ.',
+    deleteSignIn: 'Banye na akaụntụ ị chọrọ ihichapụ. Ọ bụrụ na ịnweghị ike ịbanye, kpọtụrụ nkwado site na adreesị ozi ịntanetị dị na akaụntụ ahụ.',
+    deleteSignedIn: 'Ị banyere dịka {{email}}.'
+  },
+  theme: {
+    night: 'Ọnọdụ abalị',
+    day: 'Ọnọdụ ehihie',
+    switchToNight: 'Gbanwee gaa ọdịdị abalị',
+    switchToDay: 'Gbanwee gaa ọdịdị ehihie'
   },
   auth: {
     login: {
@@ -1678,8 +1690,11 @@ export default {
 
   mktg: {
     noPlans: "Enweghị atụmatụ ugbu a.",
+    noPlansBody: "Anyị na-akwadebe atụmatụ ọhụrụ. Ka ọ dị ugbu a, chọpụta ihe ọmụmụ onwe gị na katalọgụ.",
     noInstructors: "Enweghị ndị nkuzi ugbu a.",
+    noInstructorsBody: "Profaịlụ ndị nkuzi ga-apụta ebe a mgbe ha sonyere HamaAcademy.",
     noPosts: "Enweghị edemede ugbu a.",
+    noPostsBody: "Edemede ọhụrụ sitere n'aka ndị nkuzi anyị ga-apụta ebe a mgbe ebipụtara ha.",
     contactTopic: "Isiokwu",
     openEmailApp: "Mepee ngwa ozi ịntanetị",
     simpleFlexible: 'Ọnụahịa dị mfe, na-agbanwe agbanwe',

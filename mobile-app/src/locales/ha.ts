@@ -59,6 +59,15 @@ export const ha: Record<Key, string> = {
   'account.expired': 'Zamanka ya ƙare. Ka sake shiga don ci gaba.',
   'account.language': 'Harshe',
   'account.teaching': 'Allon malami',
+  'account.delete': 'Goge asusu', // new
+  'account.deleteTitle': 'Za ka goge asusunka?', // new
+  'account.deleteText': 'Wannan zai goge asusunka, bayanin martabarka, rijista, ci gaban koyo, shaidun kammalawa, saƙonni, da bayanan da suka shafi su har abada. Idan kana da kwasa-kwasan da suka mallaka, dole ne admin ya ba wa wani malami su da farko. Ba za a iya dawo da shi ba.', // new
+  'account.deleteFailedTitle': 'Ba a iya goge asusun ba', // new
+  'account.appearance': 'Kamanni', // new
+  'theme.night': 'Yanayin dare', // new
+  'theme.day': 'Yanayin rana', // new
+  'theme.switchToNight': 'Koma yanayin dare', // new
+  'theme.switchToDay': 'Koma yanayin rana', // new
   'role.student': 'Ɗalibi',
   'role.instructor': 'Malami',
   'role.admin': 'Admin',
@@ -86,6 +95,11 @@ export const ha: Record<Key, string> = {
   'login.notSent': 'An ƙirƙiri asusunka, amma ba a aika imel ɗin tabbatarwa ba. Ka sake aika shi a ƙasa.', // new
   // Courses
   'courses.explore': 'Bincika Kwasa-kwasai',
+  'courses.topCategories': 'Manyan rukunin kwasa-kwasai', // new
+  'courses.count': 'Kwasa-kwasai {count}', // new
+  'courses.view': 'Duba kwasa-kwasai', // new
+  'courses.previousCategory': 'Rukunin baya', // new
+  'courses.nextCategory': 'Rukunin gaba', // new
   'courses.search': 'Bincika kwasa-kwasai',
   'courses.searchPlaceholder': 'Python, zane, Hausa…', // new
   'courses.allPrices': 'Duk farashi',

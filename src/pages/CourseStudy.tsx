@@ -208,7 +208,7 @@ export default function CourseStudy() {
       )}
 
       <div className="flex items-center justify-between border-t border-line pt-4">
-        <Link to="/my-learning" className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">{t('study.backToMyLearning')}</Link>
+        <Link to="/my-learning" className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-500">{t('study.backToMyLearning')}</Link>
         <Flag className="h-4 w-4 text-muted" />
       </div>
     </div>

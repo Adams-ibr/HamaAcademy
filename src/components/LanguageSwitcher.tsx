@@ -15,12 +15,12 @@ export function LanguageSwitcher({ className, inline }: { className?: string; in
         ref={trigger}
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex min-h-11 items-center gap-1.5 rounded p-2 text-muted transition-colors hover:bg-line/40 hover:text-ink"
+        className="group flex min-h-11 items-center gap-1.5 rounded-full p-2 text-muted transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-50/60 hover:text-ink"
         aria-label={i18n.t('nav.switchLanguage')}
         aria-expanded={open}
         aria-controls={id}
       >
-        <Globe className="h-4 w-4" />
+        <Globe className="h-4 w-4 transition-transform duration-500 group-hover:rotate-180" />
         <span className="text-sm" aria-hidden>{current.flag}</span>
         {inline && <span lang={current.code}>{current.label}</span>}
       </button>

@@ -9,7 +9,7 @@ import { useLearning, type Editorial } from '../lib/api/learning'
 import type { PublicInstructor, AdminCourseListResult } from '../lib/api/auth'
 import { useTranslation } from 'react-i18next'
 import { CourseCard, InstructorCard } from '../components/cards'
-import { Accordion, Avatar, Badge, Button, Input, LoadError, Loading, Rating } from '../components/ui'
+import { Accordion, Avatar, Badge, Button, EmptyState, Input, LoadError, Loading, Rating } from '../components/ui'
 import { formatPrice } from '../lib/localFormat'
 import { cn } from '../lib/utils'
 import { Reveal } from '../lib/motion'
@@ -32,7 +32,16 @@ export function Pricing() {
       </section>
       <section className="container-page py-16">
         <div className="grid gap-5 lg:grid-cols-3">
-          {!PLANS.length && (error ? <LoadError className="col-span-full" message={error} onRetry={() => void request()} /> : data ? <p>{t('mktg.noPlans')}</p> : <Loading />)}
+          {!PLANS.length && (error ? <LoadError className="col-span-full" message={error} onRetry={() => void request()} /> : data ? (
+            <div className="col-span-full">
+              <EmptyState
+                icon={<Compass className="h-5 w-5" />}
+                title={t('mktg.noPlans')}
+                message={t('mktg.noPlansBody')}
+                action={<Button variant="primary" onClick={() => nav('/courses')}>{t('landing.exploreCourses')}</Button>}
+              />
+            </div>
+          ) : <Loading />)}
           {PLANS.map((p, i) => (
             <Reveal key={p.id} delay={Math.min(i * 0.08, 0.24)}>
               <div className={cn('card relative flex h-full flex-col p-7 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift', p.highlight && 'border-brand-500 ring-1 ring-brand-500')}>
@@ -137,7 +146,7 @@ export function Instructors() {
       <section className="container-page py-14">
         {!INSTRUCTORS.length ? (
           error ? <LoadError message={error} onRetry={() => void request()} /> :
-            data ? <p className="card p-10 text-center text-sm text-muted">{t('mktg.noInstructors')}</p> : <Loading />
+            data ? <EmptyState icon={<Users className="h-5 w-5" />} title={t('mktg.noInstructors')} message={t('mktg.noInstructorsBody')} /> : <Loading />
         ) : <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {INSTRUCTORS.map((i, idx) => (
             <Reveal key={i.id} delay={Math.min(idx * 0.06, 0.3)}>
@@ -247,7 +256,11 @@ export function Blog() {
           ))}
         </div>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-2">
-          {!list.length && (error ? <LoadError className="col-span-full" message={error} onRetry={() => void request()} /> : data ? <p>{t('mktg.noPosts')}</p> : <Loading />)}
+          {!list.length && (error ? <LoadError className="col-span-full" message={error} onRetry={() => void request()} /> : data ? (
+            <div className="col-span-full">
+              <EmptyState icon={<BookOpen className="h-5 w-5" />} title={t('mktg.noPosts')} message={t('mktg.noPostsBody')} />
+            </div>
+          ) : <Loading />)}
           {list.map((p, i) => (
             <Reveal key={p.id} delay={Math.min(i * 0.06, 0.24)}>
               <button onClick={() => nav(`/blog/${p.slug}`)} className="card group flex h-full w-full flex-col overflow-hidden text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">

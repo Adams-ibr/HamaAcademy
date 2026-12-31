@@ -2,7 +2,7 @@ export const tabs = ['Home', 'Courses', 'Learning', 'Profile'] as const
 export const tools = ['Updates', 'Assignments', 'Assessments', 'Calendar', 'Certificates', 'Messages', 'Community', 'Wishlist', 'Cart', 'Orders'] as const
 export type Page = typeof tabs[number] | typeof tools[number] | 'Sign in' | 'Teaching'
 export type Route =
-  | { name: Page }
+  | { name: Page; category?: string }
   | { name: 'Course' | 'Contents' | 'Quiz' | 'Chat'; id: string }
   | { name: 'Lesson'; id: string; lesson: string }
   | { name: 'Checkout'; ids: string[] }
@@ -25,7 +25,10 @@ export const top = (nav: Nav) => nav.stack[nav.stack.length - 1].route
 export const canGoBack = (nav: Nav) => nav.stack.length > 1 || top(nav).name !== 'Home'
 
 /** Lessons of one course share a screen, so moving between them replaces the lesson instead of stacking up. */
-const place = (route: Route) => `${route.name}:${'id' in route ? route.id : ''}`
+const place = (route: Route) => {
+  const extra = 'id' in route ? route.id : 'category' in route && route.category ? route.category : ''
+  return `${route.name}:${extra}`
+}
 
 export function navigate(nav: Nav, action: NavAction): Nav {
   const reset = (routes: Route[], notice = ''): Nav => ({

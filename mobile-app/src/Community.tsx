@@ -4,6 +4,7 @@ import type { Client } from './api'
 import { dateTime, t } from './i18n'
 import type { Go } from './navigation'
 import { Active, Button, Empty, Failed, Field, s, Status, useLeaveGuard, useResource } from './ui'
+import { useTheme } from './theme'
 
 /** Sends something. The reason goes to `fail` when that did not work. */
 type Send<T> = (body: T, fail: (message: string) => void) => Promise<boolean>
@@ -131,6 +132,7 @@ export function Messages({ api, go }: { api: Client; go: Go }) {
 
 /** One conversation. It opens at the newest message, and stays there unless the student scrolls up. */
 export function Chat({ api, id, userId }: { api: Client; id: string; userId: string }) {
+  const { palette } = useTheme()
   const mail = useResource<Mail>(api, `me/messages?peer=${encodeURIComponent(id)}`)
   usePolling(mail.refresh)
   const list = useRef<ScrollView>(null)
@@ -147,7 +149,7 @@ export function Chat({ api, id, userId }: { api: Client; id: string; userId: str
     <ScrollView ref={list} style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled"
       onLayout={follow} onContentSizeChange={follow} onScrollEndDrag={scrolled} onMomentumScrollEnd={scrolled}>
       {!mail.data && <Status resource={mail} />}
-      {mail.data?.messages.map(m => <View key={m.id} accessible style={[s.card, m.fromId === userId && { backgroundColor: '#E5EFE5' }]}>
+      {mail.data?.messages.map(m => <View key={m.id} accessible style={[s.card, m.fromId === userId && { backgroundColor: palette.messageMine }]}>
         <Text style={s.text}>{m.text}</Text>
         <Text style={s.muted}>{m.fromId === userId ? t('message.you') : name} · {dateTime(m.createdAt)}</Text>
       </View>)}

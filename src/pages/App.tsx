@@ -53,6 +53,7 @@ const Instructors = lazy(() => import('./Marketing').then(m => ({ default: m.Ins
 const Pricing = lazy(() => import('./Marketing').then(m => ({ default: m.Pricing })))
 const Support = lazy(() => import('./Marketing').then(m => ({ default: m.Support })))
 const LegalPage = lazy(() => import('./Legal'))
+const DeleteAccount = lazy(() => import('./DeleteAccount'))
 const InstructorDashboard = lazy(() => import('./Instructor').then(m => ({ default: m.InstructorDashboard })))
 const InstructorStudents = lazy(() => import('./Instructor').then(m => ({ default: m.InstructorStudents })))
 const InstructorAnalytics = lazy(() => import('./Instructor').then(m => ({ default: m.InstructorAnalytics })))
@@ -294,6 +295,7 @@ export default function App() {
           <Route path="/search" element={<Search />} />
           <Route path="/terms" element={<LegalPage title="footer.terms" />} />
           <Route path="/privacy" element={<LegalPage title="footer.privacy" />} />
+          <Route path="/delete-account" element={<DeleteAccount />} />
         </Route>
 
         <Route element={<PublicOnly />}>

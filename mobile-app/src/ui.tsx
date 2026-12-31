@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Client } from './api'
 import { t } from './i18n'
 import { isExternal } from './media'
+import { currentTheme, palettes, useTheme, type Palette } from './theme'
 
 /** False for a screen that is kept underneath another one. */
 export const Active = createContext(true)
@@ -81,9 +82,10 @@ export function Button({ label, onPress, secondary, disabled, selected }: {
   /** For one of several choices. */
   selected?: boolean
 }) {
+  const { palette } = useTheme()
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled, selected }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.button, secondary && s.secondary, { opacity: disabled || pressed ? 0.55 : 1 }]}>
-    <Text style={[s.action, secondary && { color: green }]}>{label}</Text>
+    <Text style={[s.action, secondary && { color: palette.green }]}>{label}</Text>
   </Pressable>
 }
 
@@ -95,21 +97,23 @@ type FieldProps = TextInputProps & {
 
 export function Field({ label, hint, error, password, style, ...input }: FieldProps) {
   const [visible, show] = useState(false)
+  const { palette } = useTheme()
   return <View style={{ gap: 5 }}>
     <Text style={s.label}>{label}</Text>
-    <View style={[s.input, !!error && { borderColor: '#A23F38' }]}>
-      <TextInput accessibilityLabel={label} accessibilityHint={error || hint} placeholderTextColor="#617267" {...input}
+    <View style={[s.input, !!error && { borderColor: palette.error }]}>
+      <TextInput accessibilityLabel={label} accessibilityHint={error || hint} placeholderTextColor={palette.placeholder} {...input}
         secureTextEntry={password && !visible}
         style={[s.entry, input.multiline && { minHeight: 90, textAlignVertical: 'top' }, style]} />
       {password && <Pressable accessibilityRole="button" accessibilityLabel={t(visible ? 'common.hidePassword' : 'common.showPassword')}
-        style={s.icon} onPress={() => show(!visible)}><Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} size={22} color={green} /></Pressable>}
+        style={s.icon} onPress={() => show(!visible)}><Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} size={22} color={palette.green} /></Pressable>}
     </View>
     {!!(error || hint) && <Text accessibilityLiveRegion={error ? 'polite' : 'none'} style={error ? s.error : s.muted}>{error || hint}</Text>}
   </View>
 }
 
 export function Status({ resource }: { resource: { busy: boolean; error: string; load: () => Promise<boolean> } }) {
-  if (resource.busy) return <ActivityIndicator color={green} />
+  const { palette } = useTheme()
+  if (resource.busy) return <ActivityIndicator color={palette.green} />
   if (!resource.error) return null
   return <View style={s.card} accessibilityLiveRegion="polite"><Text style={s.title}>{t('common.loadFailed')}</Text><Text style={s.error}>{resource.error}</Text>
     <Button label={t('common.retry')} secondary onPress={() => resource.load()} /></View>
@@ -144,26 +148,38 @@ export function Frame({ children }: { children: (keyboard: boolean) => React.Rea
   }]}>{children(keyboard !== undefined)}</View>
 }
 
-export const green = '#245C46'
-export const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F7F8F5' },
-  body: { padding: 18, gap: 14, paddingBottom: 40 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  hero: { fontSize: 28, lineHeight: 35, fontWeight: '800', color: '#233A2E' },
-  title: { fontSize: 18, fontWeight: '700', color: '#233A2E' },
-  text: { fontSize: 15, lineHeight: 22, color: '#455F52' },
-  price: { fontSize: 17, fontWeight: '800', color: green },
-  muted: { fontSize: 13, lineHeight: 19, color: '#5A6B62' },
-  error: { color: '#A23F38', fontSize: 15 },
-  card: { padding: 16, backgroundColor: 'white', borderWidth: 1, borderColor: '#E1E7E0', borderRadius: 16, gap: 10 },
-  button: { borderRadius: 12, minHeight: 48, flexShrink: 1, padding: 12, backgroundColor: green, justifyContent: 'center' },
-  secondary: { backgroundColor: '#E5EFE5' },
-  action: { fontWeight: '700', color: 'white', textAlign: 'center', fontSize: 15 },
-  label: { fontSize: 14, fontWeight: '700', color: '#233A2E' },
-  input: { flexDirection: 'row', borderColor: '#7E9184', backgroundColor: 'white', borderWidth: 1, borderRadius: 11 },
-  entry: { flex: 1, minHeight: 48, padding: 12, fontSize: 16, color: '#233A2E' },
-  icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  reading: { fontSize: 16, lineHeight: 26, color: '#2B3F33' },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 18, backgroundColor: '#E5EFE5' },
-  foot: { padding: 12, gap: 8, backgroundColor: 'white', borderTopWidth: 1, borderColor: '#E1E7E0' }
-})
+function createStyles(p: Palette) {
+  return StyleSheet.create({
+    page: { flex: 1, backgroundColor: p.page },
+    body: { padding: 18, gap: 14, paddingBottom: 40 },
+    row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    hero: { fontSize: 28, lineHeight: 35, fontWeight: '800', color: p.hero },
+    title: { fontSize: 18, fontWeight: '700', color: p.title },
+    text: { fontSize: 15, lineHeight: 22, color: p.text },
+    price: { fontSize: 17, fontWeight: '800', color: p.green },
+    muted: { fontSize: 13, lineHeight: 19, color: p.muted },
+    error: { color: p.error, fontSize: 15 },
+    card: { padding: 16, backgroundColor: p.card, borderWidth: 1, borderColor: p.border, borderRadius: 16, gap: 10 },
+    button: { borderRadius: 12, minHeight: 48, flexShrink: 1, padding: 12, backgroundColor: p.green, justifyContent: 'center' },
+    secondary: { backgroundColor: p.secondary },
+    action: { fontWeight: '700', color: p.onPrimary, textAlign: 'center', fontSize: 15 },
+    label: { fontSize: 14, fontWeight: '700', color: p.title },
+    input: { flexDirection: 'row', borderColor: p.inputBorder, backgroundColor: p.card, borderWidth: 1, borderRadius: 11 },
+    entry: { flex: 1, minHeight: 48, padding: 12, fontSize: 16, color: p.title },
+    icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+    reading: { fontSize: 16, lineHeight: 26, color: p.reading },
+    notice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 18, backgroundColor: p.notice },
+    foot: { padding: 12, gap: 8, backgroundColor: p.foot, borderTopWidth: 1, borderColor: p.border }
+  })
+}
+
+const lightStyles = createStyles(palettes.light)
+const darkStyles = createStyles(palettes.dark)
+type Styles = typeof lightStyles
+export const s = {} as Styles
+for (const key of Object.keys(lightStyles) as (keyof Styles)[]) {
+  Object.defineProperty(s, key, {
+    get: () => (currentTheme() === 'dark' ? darkStyles : lightStyles)[key],
+    enumerable: true
+  })
+}

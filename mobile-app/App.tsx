@@ -9,7 +9,8 @@ import { client, RequestError, type Session, type User } from './src/api'
 import { keepProgress, sendProgress, unsentProgress } from './src/course'
 import { known, language, languageKey, languages, pickLanguage, setLanguage, subscribeLanguage, t } from './src/i18n'
 import { canGoBack, navigate, start, tabs, tools, top, type Go, type NavAction, type Route } from './src/navigation'
-import { Active, Button, Empty, Frame, green, type Guard, LeaveGuard, s } from './src/ui'
+import { Active, Button, Empty, Frame, type Guard, LeaveGuard, s } from './src/ui'
+import { loadStoredTheme, useTheme } from './src/theme'
 import { Catalogue, CourseDetail, PendingPayment, Saved, Purchases } from './src/Catalogue'
 import { Checkout } from './src/Checkout'
 import { Contents, LessonScreen } from './src/Lesson'
@@ -27,13 +28,17 @@ const icons = ['home-outline', 'grid-outline', 'play-circle-outline', 'person-ou
 
 export default function App() {
   const [ready, setReady] = useState(false)
+  const { dark } = useTheme()
   useEffect(() => {
     // Not Intl: on Android it says English on a Hausa phone. Android puts the first language that the app declares in front,
     // so app.json declares the other Nigerian languages too. Otherwise [Yoruba, English] would arrive here as English.
     const device = I18nManager.getConstants().localeIdentifier ?? undefined
-    AsyncStorage.getItem(languageKey).catch(() => null).then(saved => { setLanguage(pickLanguage(saved, device)); setReady(true) })
+    Promise.all([AsyncStorage.getItem(languageKey).catch(() => null), loadStoredTheme()]).then(([saved]) => {
+      setLanguage(pickLanguage(saved, device))
+      setReady(true)
+    })
   }, [])
-  return <SafeAreaProvider><StatusBar style="dark" />{ready && <Academy />}</SafeAreaProvider>
+  return <SafeAreaProvider><StatusBar style={dark ? 'light' : 'dark'} />{ready && <Academy />}</SafeAreaProvider>
 }
 
 function LanguageSwitch() {
@@ -47,9 +52,18 @@ function LanguageSwitch() {
   </View>
 }
 
+function ThemeSwitch() {
+  const { dark, toggle } = useTheme()
+  return <View style={s.card}>
+    <Text accessibilityRole="header" style={s.label}>{t('account.appearance')}</Text>
+    <Button label={t(dark ? 'theme.switchToDay' : 'theme.switchToNight')} secondary onPress={toggle} />
+  </View>
+}
+
 function Academy() {
   // Everything below is drawn again when the language changes.
   useSyncExternalStore(subscribeLanguage, language)
+  const { palette, dark } = useTheme()
   const [session, setSession] = useState<Session>()
   const [ready, setReady] = useState(false)
   const [restoring, setRestoring] = useState(false)
@@ -127,6 +141,7 @@ function Academy() {
   }, [token, userId, forget])
   /** An expired sign-in keeps unsent lessons and answers for the next one. Signing out does not. */
   const [leaving, setLeaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const signOut = async () => {
     setLeaving(true)
     const unsent = await unsentProgress(api).finally(() => setLeaving(false))
@@ -142,6 +157,24 @@ function Academy() {
     if (active.current === token) Alert.alert(t('account.unsentTitle'), t('account.unsentText'), [
       { text: t('account.stay'), style: 'cancel' },
       { text: t('common.signOut'), style: 'destructive', onPress: finish }
+    ])
+  }
+  const deleteAccount = async () => {
+    setDeleting(true)
+    try {
+      await api('account', undefined, 'DELETE')
+      await Promise.all([progress?.clear().catch(() => {}), answers?.clear().catch(() => {})])
+      await forget()
+    } catch (e) {
+      Alert.alert(t('account.deleteFailedTitle'), (e as Error).message, [{ text: t('common.close') }])
+    } finally {
+      setDeleting(false)
+    }
+  }
+  const removeAccount = () => {
+    Alert.alert(t('account.deleteTitle'), t('account.deleteText'), [
+      { text: t('account.stay'), style: 'cancel' },
+      { text: t('account.delete'), style: 'destructive', onPress: () => { void deleteAccount() } }
     ])
   }
   useEffect(() => {
@@ -179,13 +212,13 @@ function Academy() {
   }, [forget, adopt])
   useEffect(() => { void restore() }, [restore])
 
-  if (!ready) return <ActivityIndicator style={{ flex: 1 }} color={green} />
+  if (!ready) return <ActivityIndicator style={{ flex: 1 }} color={palette.green} />
 
   const user = session?.user
   const account = !session && (restoreError ? <View style={s.card}><Text style={s.error}>{t(restoreError)}</Text>
     <Button label={t('common.retry')} onPress={restore} />
     <Button secondary label={t('common.signOut')} onPress={() => forget()} /></View> :
-    restoring && <Empty title={t('account.restoring')}><ActivityIndicator color={green} /></Empty>)
+    restoring && <Empty title={t('account.restoring')}><ActivityIndicator color={palette.green} /></Empty>)
 
   const render = (to: Route, revision: number) => {
     const force = revision > 0
@@ -198,14 +231,14 @@ function Academy() {
         {user && <View style={[s.row, { flexWrap: 'wrap' }]}>{(['Assignments', 'Messages', 'Cart'] as const).map(label =>
           <Button key={label} secondary label={t(`page.${label}`)} onPress={() => go(label)} />)}</View>}
       </>}
-      <Catalogue api={api} home={to.name === 'Home'} go={go} />
+      <Catalogue api={api} home={to.name === 'Home'} go={go} category={to.name === 'Courses' && 'category' in to ? to.category : undefined} />
     </>
     if (to.name === 'Course') return <CourseDetail api={api} id={to.id} signedIn={!!user} go={go} />
     if (!session) return account || <><Login success={async next => {
       await SecureStore.setItemAsync(tokenKey, next.token)
       adopt(next)
       dispatch({ type: 'signedIn' })
-    }} /><LanguageSwitch /></>
+    }} /><LanguageSwitch /><ThemeSwitch /></>
     switch (to.name) {
       case 'Contents': return <Contents api={api} go={go} id={to.id} force={force} />
       case 'Lesson': return <LessonScreen api={api} go={go} id={to.id} lesson={to.lesson} force={force} />
@@ -229,8 +262,10 @@ function Academy() {
         <Text accessibilityRole="header" style={s.hero}>{session.user.name}</Text>
         <Text style={s.text}>{session.user.email} · {known('role', session.user.role)}</Text>
         <LanguageSwitch />
+        <ThemeSwitch />
         {['admin', 'instructor'].includes(session.user.role) && <Button label={t('account.teaching')} onPress={() => go('Teaching')} />}
         {tools.map(label => <Button key={label} label={t(`page.${label}`)} secondary onPress={() => go(label)} />)}
+        <Button label={t(deleting ? 'common.wait' : 'account.delete')} secondary disabled={deleting} onPress={removeAccount} />
         <Button label={t(leaving ? 'common.wait' : 'common.signOut')} disabled={leaving} onPress={signOut} />
       </>
     }
@@ -240,13 +275,13 @@ function Academy() {
   const root = nav.stack[0].route.name
   return <LeaveGuard.Provider value={guard}><Frame>{keyboard => <>
     <View style={[s.row, { paddingHorizontal: 6, height: 56 }]}>
-      {nav.stack.length > 1 ? <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} style={s.icon} onPress={back}><Ionicons name="arrow-back" size={24} color={green} /></Pressable> : <View style={s.icon} />}
-      <Image source={require('./assets/hama-logo.png')} accessibilityLabel="Hama Academy" resizeMode="contain" style={{ width: 134, height: 52 }} />
+      {nav.stack.length > 1 ? <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} style={s.icon} onPress={back}><Ionicons name="arrow-back" size={24} color={palette.green} /></Pressable> : <View style={s.icon} />}
+      <Image source={dark ? require('./assets/hama-logo-on-dark.png') : require('./assets/hama-logo.png')} accessibilityLabel="Hama Academy" resizeMode="contain" style={{ width: 134, height: 52 }} />
       {route.name === 'Checkout' ? <View style={s.icon} /> :
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common.refresh')} style={s.icon} onPress={refresh}><Ionicons name="refresh" size={23} color={green} /></Pressable>}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common.refresh')} style={s.icon} onPress={refresh}><Ionicons name="refresh" size={23} color={palette.green} /></Pressable>}
     </View>
     {!!nav.notice && <View accessibilityLiveRegion="polite" style={s.notice}><Text style={[s.text, { flex: 1 }]}>{nav.notice}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} style={s.icon} onPress={() => dispatch({ type: 'dismiss' })}><Ionicons name="close" size={22} color={green} /></Pressable></View>}
+      <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} style={s.icon} onPress={() => dispatch({ type: 'dismiss' })}><Ionicons name="close" size={22} color={palette.green} /></Pressable></View>}
     {/* Screens underneath are kept, so Back returns to the same search and scroll position. */}
     {nav.stack.map(({ key, route: to }, i) => {
       const revision = revisions[key] ?? 0
@@ -256,13 +291,13 @@ function Academy() {
         {tall(to.name) ? screen : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>{screen}</ScrollView>}
       </Active.Provider></View>
     })}
-    {!keyboard && !tall(route.name) && <View accessibilityRole="tablist" style={[s.row, { backgroundColor: 'white', gap: 0, alignItems: 'stretch' }]}>
+    {!keyboard && !tall(route.name) && <View accessibilityRole="tablist" style={[s.row, { backgroundColor: palette.tabBar, gap: 0, alignItems: 'stretch' }]}>
       {tabs.map((tab, i) => <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={t(`page.${tab}`)} accessibilityState={{ selected: root === tab }}
         style={{ flex: 1, minHeight: 56, paddingVertical: 6, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center' }} onPress={() => {
           if (tab === route.name) refresh()
           else move({ type: 'reset', tab })
         }}>
-        <Ionicons name={icons[i]} size={23} color={root === tab ? green : '#607168'} />
+        <Ionicons name={icons[i]} size={23} color={root === tab ? palette.green : palette.tabInactive} />
         <Text style={[s.muted, { fontSize: 12, lineHeight: 16, textAlign: 'center', alignSelf: 'stretch' }]}>{t(`page.${tab}`)}</Text>
       </Pressable>)}
     </View>}

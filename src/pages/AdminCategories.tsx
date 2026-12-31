@@ -100,9 +100,9 @@ export default function AdminCategories() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((c) => (
-            <div key={c.id} className="card group p-4">
+            <div key={c.id} className="card group min-w-0 p-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card text-white" style={{ backgroundColor: c.color || '#1B4E9B' }}>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card text-white" style={{ backgroundColor: c.color || '#0F5A44' }}>
                   <BookOpen className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -193,7 +193,7 @@ function CreateCategoryModal({ busy, onClose, onCreate }: {
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [description, setDescription] = useState('')
-  const [color, setColor] = useState('#1B4E9B')
+  const [color, setColor] = useState('#0F5A44')
 
   const valid = name.trim().length > 0
 
@@ -248,7 +248,7 @@ function EditCategoryModal({ category, busy, onClose, onSave }: {
   const [name, setName] = useState(category.name)
   const [slug, setSlug] = useState(category.slug)
   const [description, setDescription] = useState(category.description)
-  const [color, setColor] = useState(category.color || '#1B4E9B')
+  const [color, setColor] = useState(category.color || '#0F5A44')
 
   const valid = name.trim().length > 0
 

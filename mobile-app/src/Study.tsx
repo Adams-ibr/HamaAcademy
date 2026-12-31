@@ -7,6 +7,7 @@ import { minutes } from './media'
 import type { Go } from './navigation'
 import { type Answers, type AnswerStore, attemptOver, DraftSync, endedResult, finishAttempt, secondsLeft, timeoutNote } from './quiz'
 import { Button, Empty, Failed, Field, openExternal, s, Status, useLeaveGuard, useResource } from './ui'
+import { useTheme } from './theme'
 
 export function Library({ api, go }: { api: Client; go: Go }) {
   const mine = useResource<{ enrollments: Enrollment[] }>(api, 'me/enrollments')
@@ -77,6 +78,7 @@ export function Assessments({ api, go }: { api: Client; go: Go }) {
 type Running = { id: string; questions: Question[]; /** By this phone's clock. */ deadline?: number }
 
 export function Attempt({ api, id, exit, store }: { api: Client; id: string; exit: () => void; store?: AnswerStore }) {
+  const { palette } = useTheme()
   const path = `me/assessments/${id}`
   const info = useResource<{ assessment: Assessment }>(api, path)
   const item = info.data?.assessment
@@ -209,7 +211,7 @@ export function Attempt({ api, id, exit, store }: { api: Client; id: string; exi
     {/* Above the questions, so that the time left, and why nothing was sent, stay in view. */}
     {!!item && <View style={[s.row, { paddingHorizontal: 18, paddingBottom: 8 }]}>
       <Text accessibilityRole="header" style={[s.title, { flex: 1 }]}>{item.title}</Text>
-      {remaining !== undefined && <Text accessibilityRole="timer" style={[s.title, remaining <= 60 && { color: '#A23F38' }]}>{`${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}</Text>}
+      {remaining !== undefined && <Text accessibilityRole="timer" style={[s.title, remaining <= 60 && { color: palette.error }]}>{`${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}</Text>}
     </View>}
     {!!error && <View style={{ paddingHorizontal: 18, paddingBottom: 8 }}><Failed error={error} /></View>}
     <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
