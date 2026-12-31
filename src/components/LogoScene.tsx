@@ -361,7 +361,7 @@ export function LogoScene({ className }: { className?: string }) {
   }, [])
 
   return (
-    <div className={cn('relative isolate mx-auto h-[260px] w-full max-w-[560px] sm:h-[380px] lg:h-[480px]', className)}>
+    <div className={cn('relative isolate mx-auto h-[220px] w-full max-w-[560px] sm:h-[380px] lg:h-[480px]', className)}>
       <div ref={host} className="absolute inset-0" aria-hidden="true" />
       {(failed || !ready) && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">

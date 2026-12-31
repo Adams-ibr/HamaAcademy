@@ -128,16 +128,34 @@
     @apply mb-1.5 block text-sm font-medium text-ink;
   }
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 py-2.5 text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
-    @apply btn bg-brand-500 text-white hover:bg-brand-600;
+    @apply btn relative overflow-hidden text-white;
+    background-image: linear-gradient(135deg, rgb(var(--brand-500)), rgb(var(--brand-600)));
+    box-shadow: 0 10px 24px -12px rgb(var(--brand-500) / 0.85), inset 0 1px 0 rgb(255 255 255 / 0.2);
+  }
+  .btn-primary:hover {
+    box-shadow: 0 14px 30px -10px rgb(var(--brand-500) / 0.95), 0 0 0 1px rgb(var(--brand-500) / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.25);
+    transform: translateY(-1px);
+    filter: brightness(1.03);
+  }
+  .btn-primary:active,
+  .btn-outline:active,
+  .btn-ghost:active {
+    transform: translateY(0) scale(0.98);
   }
   .btn-outline {
-    @apply btn border border-line bg-surface text-ink hover:border-brand-300 hover:text-brand-700;
+    @apply btn border border-line bg-surface text-ink;
+    box-shadow: 0 1px 2px rgb(15 45 35 / 0.04);
+  }
+  .btn-outline:hover {
+    @apply border-brand-300 text-brand-700;
+    box-shadow: 0 10px 24px -16px rgb(var(--brand-500) / 0.45);
+    transform: translateY(-1px);
   }
   .btn-ghost {
-    @apply btn text-muted hover:bg-line/40 hover:text-ink;
+    @apply btn text-muted hover:bg-brand-50/70 hover:text-ink;
   }
   .chip {
     @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-muted;

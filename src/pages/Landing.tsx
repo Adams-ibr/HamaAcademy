@@ -155,30 +155,30 @@ export default function Landing() {
         <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0 -z-10" />
         <div aria-hidden="true" className="pointer-events-none absolute -left-32 top-1/2 -z-10 h-[420px] w-[420px] -translate-y-1/2 rounded-full bg-brand-500/10 blur-3xl" />
         <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-32 -z-10 h-[520px] w-[520px] rounded-full bg-brand-500/15 blur-3xl" />
-        <div className="container-page relative z-10 py-12 sm:py-16 lg:py-24">
-          <div className="grid items-center gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-6">
+        <div className="container-page relative z-10 py-8 sm:py-16 lg:py-24">
+          <div className="grid items-center gap-4 sm:gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-6">
             <motion.div variants={HERO_LEFT} initial="hidden" animate="show" className="max-w-2xl">
               <motion.div variants={HERO_ITEM}>
-                <Badge color="brand" className="mb-5 px-3 py-1 text-xs uppercase tracking-[0.12em]">
+                <Badge color="brand" className="mb-4 px-3 py-1 text-[11px] uppercase tracking-[0.12em] sm:mb-5 sm:text-xs">
                   <Sparkles className="h-3.5 w-3.5" /> {t('landing.heroBadge')}
                 </Badge>
               </motion.div>
               <motion.div variants={HERO_ITEM}>
-                <h1 className="text-balance text-4xl font-bold leading-[1.05] tracking-[-0.035em] text-ink sm:text-5xl lg:text-[3.65rem]">
+                <h1 className="text-balance text-[2.05rem] font-bold leading-[1.08] tracking-[-0.035em] text-ink sm:text-5xl sm:leading-[1.05] lg:text-[3.65rem]">
                   {t('landing.heroTitle')}
                 </h1>
               </motion.div>
               <motion.div variants={HERO_ITEM}>
-                <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
+                <p className="mt-4 max-w-xl text-[15px] leading-6 text-muted sm:mt-5 sm:text-lg sm:leading-relaxed">
                   {t('landing.heroBody')}
                 </p>
               </motion.div>
               <motion.div variants={HERO_ITEM}>
-                <div className="mt-7 flex flex-wrap gap-3">
-                  <Button variant="primary" onClick={() => nav('/courses')} className="px-5 py-3 text-base shadow-sm sm:px-6">
+                <div className="mt-6 flex flex-col gap-3 sm:mt-7 sm:flex-row sm:flex-wrap">
+                  <Button variant="primary" onClick={() => nav('/courses')} className="w-full px-5 py-3 text-base shadow-sm sm:w-auto sm:px-6">
                     {t('landing.exploreCourses')} <ChevronRight className="h-4 w-4" />
                   </Button>
-                  <Button variant="outline" onClick={() => nav('/support')} className="px-5 py-3 text-base sm:px-6">
+                  <Button variant="outline" onClick={() => nav('/support')} className="w-full px-5 py-3 text-base sm:w-auto sm:px-6">
                     {t('landing.becomeInstructor')}
                   </Button>
                 </div>
@@ -192,8 +192,8 @@ export default function Landing() {
           </div>
 
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.55, ease: EASE }}
-            className="mt-4 flex flex-col items-start gap-5 border-t border-line/80 pt-5 sm:flex-row sm:items-center sm:justify-between lg:mt-6">
-            <div className="flex items-center gap-4 text-sm text-muted">
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line/80 pt-5 lg:mt-6">
+            <div className="flex items-center gap-3 text-sm text-muted sm:gap-4">
               <div aria-hidden className="flex -space-x-2">
                 {instructors.slice(0, 3).map((ins) => (
                   <Avatar key={ins.id} name={ins.name} src={ins.avatar} size="sm" className="ring-2 ring-paper" />
@@ -204,11 +204,11 @@ export default function Landing() {
               </div>
               <Link to="/instructors" className="font-medium text-brand-700 hover:underline">{t('mktg.allInstructors')}</Link>
             </div>
-            <div>
-              <a href="https://github.com/Adams-ibr/hama-academy-android/releases/latest/download/app-release.apk" className="inline-flex items-center gap-2 rounded-control border border-line bg-surface/80 px-4 py-2.5 text-sm font-semibold text-brand-700 shadow-sm backdrop-blur transition-colors hover:border-brand-300 hover:bg-brand-50" download>
+            <div className="min-w-0">
+              <a href="https://github.com/Adams-ibr/hama-academy-android/releases/latest/download/app-release.apk" className="inline-flex items-center gap-2 rounded-control border border-line bg-surface/80 px-3.5 py-2.5 text-xs font-semibold text-brand-700 shadow-sm backdrop-blur transition-colors hover:border-brand-300 hover:bg-brand-50 sm:px-4 sm:text-sm" download>
                 <Download className="h-4 w-4" /> {t('landing.androidDownload')}
               </a>
-              <p className="mt-1 text-xs text-muted">{t('landing.androidNote')}</p>
+              <p className="mt-1 hidden text-xs text-muted sm:block">{t('landing.androidNote')}</p>
             </div>
           </motion.div>
         </div>
