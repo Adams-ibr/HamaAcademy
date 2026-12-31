@@ -177,7 +177,7 @@ const correct = (q, given) => q.type === 'multi' ?
   typeof given === 'string' && given.trim().toLowerCase() === q.answer.trim().toLowerCase()
 
 const publicRoutes = {
-  'GET /settings': () => [200, { settings: { platformName: 'Hama Academy', tagline: '', primaryColor: '#245C46', supportEmail: 'support@hama.test', defaultCurrency: 'NGN' } }],
+  'GET /settings': () => [200, { settings: { platformName: 'Hama Academy', tagline: '', primaryColor: '#007A4E', supportEmail: 'support@hama.test', defaultCurrency: 'NGN' } }],
   'POST /register': ({ body: { name, email, password } }) => {
     if (typeof name !== 'string' || !name.trim()) fail(422, 'Name is required.')
     if (!isEmail(email)) fail(422, 'A valid email is required.')
@@ -345,7 +345,7 @@ function api(request) {
 }
 
 const html = (title, body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
-<style>body{font:16px system-ui;padding:24px;color:#233A2E}a{display:block;margin:12px 0;padding:14px;border-radius:12px;background:#245C46;color:#fff;text-align:center;text-decoration:none}a.no{background:#A23F38}input{width:100%;box-sizing:border-box;padding:12px;font-size:16px}</style>
+<style>body{font:16px system-ui;padding:24px;color:#233A2E}a{display:block;margin:12px 0;padding:14px;border-radius:12px;background:#007A4E;color:#fff;text-align:center;text-decoration:none}a.no{background:#A23F38}input{width:100%;box-sizing:border-box;padding:12px;font-size:16px}</style>
 <h1>${title}</h1>${body}`
 
 /** A pretend Paystack page, the page it returns to, the confirmation link and the progress switch. */

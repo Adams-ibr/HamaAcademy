@@ -25,7 +25,7 @@ function apply(next: Theme) {
   if (typeof document === 'undefined') return
   document.documentElement.dataset.theme = next
   document.documentElement.style.colorScheme = next
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#080b12' : '#faf9f7')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#07120e' : '#fcf9f0')
 }
 
 function subscribe(callback: () => void) {

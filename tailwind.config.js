@@ -23,7 +23,8 @@ export default {
         },
         success: 'rgb(var(--success) / <alpha-value>)',
         danger: 'rgb(var(--danger) / <alpha-value>)',
-        warning: 'rgb(var(--warning) / <alpha-value>)'
+        warning: 'rgb(var(--warning) / <alpha-value>)',
+        gold: 'rgb(var(--gold) / <alpha-value>)'
       },
       fontFamily: {
         display: ['"Source Serif 4"', 'Georgia', 'serif'],

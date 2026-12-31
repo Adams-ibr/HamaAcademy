@@ -73,7 +73,7 @@ export function LogoScene({ className }: { className?: string }) {
       const key = new THREE.DirectionalLight(0xffffff, dark ? 2.2 : 3.1)
       key.position.set(4.5, 5.5, 7)
       scene.add(key)
-      const rim = new THREE.PointLight(dark ? 0x7fb0ff : 0x88aaf0, dark ? 12 : 7, 30)
+      const rim = new THREE.PointLight(dark ? 0xF6C15A : 0xE0B45A, dark ? 12 : 7, 30)
       rim.position.set(-3.6, 2.4, 5)
       scene.add(rim)
 
@@ -100,7 +100,7 @@ export function LogoScene({ className }: { className?: string }) {
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        color: dark ? 0x5b8de6 : 0x88a8e8,
+        color: dark ? 0x2FA874 : 0x9CCFB6,
         opacity: dark ? 0.66 : 0.4
       })
       const glow = new THREE.Sprite(glowMaterial)
@@ -113,36 +113,36 @@ export function LogoScene({ className }: { className?: string }) {
       group.add(book)
 
       const pageMaterial = new THREE.MeshStandardMaterial({
-        color: dark ? 0xe8e0cf : 0xffffff,
+        color: dark ? 0xEFE8D9 : 0xFFFDF8,
         roughness: 0.62,
         metalness: 0.05
       })
       const coverMaterial = new THREE.MeshStandardMaterial({
-        color: dark ? 0x1f3f72 : 0x0a1e38,
+        color: dark ? 0x0E5A45 : 0x0B4A38,
         roughness: 0.38,
         metalness: 0.46
       })
       const edgeMaterial = new THREE.MeshStandardMaterial({
-        color: dark ? 0xf3bf57 : 0xc18f2f,
+        color: dark ? 0xF6C15A : 0xD9A43A,
         roughness: 0.28,
         metalness: 0.74
       })
       const goldMaterial = new THREE.MeshStandardMaterial({
-        color: dark ? 0xffd166 : 0xe0a62e,
+        color: dark ? 0xFFD25A : 0xF2B632,
         emissive: dark ? 0xf2a93b : 0x3a2400,
         emissiveIntensity: dark ? 1.15 : 0.08,
         roughness: 0.24,
         metalness: 0.42
       })
       const emeraldMaterial = new THREE.MeshStandardMaterial({
-        color: dark ? 0x55d6a1 : 0x0e8f63,
+        color: dark ? 0x3FD39A : 0x00945E,
         emissive: dark ? 0x19a974 : 0x03180f,
         emissiveIntensity: dark ? 1 : 0.05,
         roughness: 0.28,
         metalness: 0.28
       })
-      const stemGoldMaterial = new THREE.MeshBasicMaterial({ color: dark ? 0xf6bc55 : 0xb88627, transparent: true, opacity: dark ? 0.8 : 0.72 })
-      const stemEmeraldMaterial = new THREE.MeshBasicMaterial({ color: dark ? 0x54c99a : 0x1c7b5b, transparent: true, opacity: dark ? 0.8 : 0.72 })
+      const stemGoldMaterial = new THREE.MeshBasicMaterial({ color: dark ? 0xF6C45C : 0xC89A2C, transparent: true, opacity: dark ? 0.8 : 0.72 })
+      const stemEmeraldMaterial = new THREE.MeshBasicMaterial({ color: dark ? 0x4CCDA0 : 0x007A4E, transparent: true, opacity: dark ? 0.8 : 0.72 })
       const lineMaterial = new THREE.LineBasicMaterial({ color: dark ? 0xf3c469 : 0xc1913a, transparent: true, opacity: dark ? 0.32 : 0.22 })
 
       for (const side of [-1, 1] as const) {
@@ -268,24 +268,24 @@ export function LogoScene({ className }: { className?: string }) {
 
       const applyTheme = (next: Theme) => {
         const isDark = next === 'dark'
-        pageMaterial.color.set(isDark ? 0xe8e0cf : 0xffffff)
-        coverMaterial.color.set(isDark ? 0x1f3f72 : 0x0a1e38)
-        edgeMaterial.color.set(isDark ? 0xf3bf57 : 0xc18f2f)
-        goldMaterial.color.set(isDark ? 0xffd166 : 0xe0a62e)
+        pageMaterial.color.set(isDark ? 0xEFE8D9 : 0xFFFDF8)
+        coverMaterial.color.set(isDark ? 0x0E5A45 : 0x0B4A38)
+        edgeMaterial.color.set(isDark ? 0xF6C15A : 0xD9A43A)
+        goldMaterial.color.set(isDark ? 0xFFD25A : 0xF2B632)
         goldMaterial.emissive.set(isDark ? 0xf2a93b : 0x3a2400)
         goldMaterial.emissiveIntensity = isDark ? 1.15 : 0.08
-        emeraldMaterial.color.set(isDark ? 0x55d6a1 : 0x0e8f63)
+        emeraldMaterial.color.set(isDark ? 0x3FD39A : 0x00945E)
         emeraldMaterial.emissive.set(isDark ? 0x19a974 : 0x03180f)
         emeraldMaterial.emissiveIntensity = isDark ? 1 : 0.05
-        stemGoldMaterial.color.set(isDark ? 0xf6bc55 : 0xb88627)
-        stemEmeraldMaterial.color.set(isDark ? 0x54c99a : 0x1c7b5b)
+        stemGoldMaterial.color.set(isDark ? 0xF6C45C : 0xC89A2C)
+        stemEmeraldMaterial.color.set(isDark ? 0x4CCDA0 : 0x007A4E)
         lineMaterial.color.set(isDark ? 0xf3c469 : 0xc1913a)
         lineMaterial.opacity = isDark ? 0.32 : 0.22
-        glowMaterial.color.set(isDark ? 0x5b8de6 : 0x88a8e8)
+        glowMaterial.color.set(isDark ? 0x2FA874 : 0x9CCFB6)
         glowMaterial.opacity = isDark ? 0.66 : 0.4
         ambient.intensity = isDark ? 1.7 : 2.3
         key.intensity = isDark ? 2.2 : 3.1
-        rim.color.set(isDark ? 0x7fb0ff : 0x88aaf0)
+        rim.color.set(isDark ? 0xF6C15A : 0xE0B45A)
         rim.intensity = isDark ? 12 : 7
       }
       themeUpdater.current = applyTheme

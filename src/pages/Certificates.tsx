@@ -50,7 +50,7 @@ export function CertificateDetail() {
 
       <div className="card overflow-hidden">
         <div className="cert-sheet relative border border-line bg-[#FBF9F3] p-8 sm:p-12">
-          <div className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'repeating-linear-gradient(45deg, #1B4E9B 0 2px, transparent 2px 18px)' }} />
+          <div className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'repeating-linear-gradient(45deg, #005838 0 2px, transparent 2px 18px)' }} />
           <div className="relative text-center">
             <div className="mx-auto flex w-fit items-center justify-center">
               <img src="/logo.png" alt="HamaAcademy" className="h-14 w-auto" />

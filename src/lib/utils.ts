@@ -147,14 +147,14 @@ export function printCertificate(opts: {
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #e8e6e0; display: flex; align-items: center; justify-content: center; min-height: 100vh; font-family: Georgia, 'Times New Roman', serif; padding: 24px; }
-  .cert { position: relative; width: 100%; max-width: 820px; background: #FBF9F3; border: 2px solid #1B4E9B; padding: 56px 48px; text-align: center; overflow: hidden; }
-  .cert::before { content: ''; position: absolute; inset: 10px; border: 1px solid #1B4E9B; opacity: .6; pointer-events: none; }
+  .cert { position: relative; width: 100%; max-width: 820px; background: #FCF9F0; border: 2px solid #005838; padding: 56px 48px; text-align: center; overflow: hidden; }
+  .cert::before { content: ''; position: absolute; inset: 10px; border: 1px solid #005838; opacity: .6; pointer-events: none; }
   img.logo { height: 52px; width: auto; }
   .kicker { margin-top: 40px; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: #555; }
-  .line { margin: 24px auto; width: 90px; height: 2px; background: #1B4E9B; }
+  .line { margin: 24px auto; width: 90px; height: 2px; background: #005838; }
   .name { margin-top: 16px; font-size: 34px; font-weight: 700; color: #111; }
   .body { margin-top: 24px; font-size: 15px; color: #555; }
-  .course { margin-top: 10px; font-size: 26px; font-weight: 700; color: #1B4E9B; }
+  .course { margin-top: 10px; font-size: 26px; font-weight: 700; color: #005838; }
   .meta { margin-top: 48px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 12px; color: #555; }
   .meta b { display: block; margin-bottom: 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #111; }
   @media print { body { background: #fff; padding: 0; } .cert { max-width: 100%; } }

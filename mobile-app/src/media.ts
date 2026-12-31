@@ -150,14 +150,14 @@ const policy = ["default-src 'none'", "style-src 'unsafe-inline'", 'img-src http
 
 /** Android 10 may still have the WebView it came with, Chrome 74, which knows neither `aspect-ratio` nor `inset`. */
 const styles = (dark: boolean) => `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:${dark ? '#0B1210' : '#F7F8F5'};color:${dark ? '#C7D5CC' : '#2B3F33'};font:16px/1.65 system-ui,sans-serif;overflow-wrap:break-word}
+body{margin:0;background:${dark ? '#07120E' : '#FCF9F0'};color:${dark ? '#C7D8CE' : '#1F3A2E'};font:16px/1.65 system-ui,sans-serif;overflow-wrap:break-word}
 .article{padding:4px 18px 28px}.player{background:#000;height:100vh;overflow:hidden}.player iframe{display:block;width:100%;height:100vh;border:0}
-h1,h2,h3,h4{color:${dark ? '#F0F5F1' : '#233A2E'};line-height:1.3;margin:1.4em 0 .5em}h1{font-size:24px}h2{font-size:20px}h3,h4{font-size:18px}
-p{margin:0 0 1em}ul,ol{padding-left:1.4em;margin:0 0 1em}li{margin:.3em 0}a{color:${dark ? '#6FD3A0' : '#245C46'};font-weight:700}
-img,video{max-width:100%;height:auto;border-radius:12px}figure{margin:1.2em 0}figcaption{color:${dark ? '#93A79A' : '#607168'};font-size:14px;margin-top:6px}
-pre{overflow-x:auto;background:${dark ? '#1B2C23' : '#E5EFE5'};border-radius:12px;padding:14px;font-size:14px}
-blockquote{margin:1em 0;padding:4px 16px;background:${dark ? '#1B2C23' : '#E5EFE5'};border-radius:12px}
-table{border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid ${dark ? '#24352D' : '#E1E7E0'};padding:8px}
+h1,h2,h3,h4{color:${dark ? '#F5F8F4' : '#0F2D23'};line-height:1.3;margin:1.4em 0 .5em}h1{font-size:24px}h2{font-size:20px}h3,h4{font-size:18px}
+p{margin:0 0 1em}ul,ol{padding-left:1.4em;margin:0 0 1em}li{margin:.3em 0}a{color:${dark ? '#6FD3A0' : '#007A4E'};font-weight:700}
+img,video{max-width:100%;height:auto;border-radius:12px}figure{margin:1.2em 0}figcaption{color:${dark ? '#9FB2A9' : '#5F7569'};font-size:14px;margin-top:6px}
+pre{overflow-x:auto;background:${dark ? '#123025' : '#E6F2EC'};border-radius:12px;padding:14px;font-size:14px}
+blockquote{margin:1em 0;padding:4px 16px;background:${dark ? '#123025' : '#E6F2EC'};border-radius:12px}
+table{border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid ${dark ? '#253D33' : '#E2DFD3'};padding:8px}
 .embed{position:relative;width:100%;height:0;padding-bottom:56.25%;margin:1.2em 0;border-radius:12px;overflow:hidden;background:#000}
 .embed iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}`
 
