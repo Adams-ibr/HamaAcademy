@@ -16,7 +16,7 @@ function readTheme(): Theme {
   } catch {
     /* ignore */
   }
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  return 'dark'
 }
 
 let current: Theme = readTheme()
@@ -25,7 +25,7 @@ function apply(next: Theme) {
   if (typeof document === 'undefined') return
   document.documentElement.dataset.theme = next
   document.documentElement.style.colorScheme = next
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#07120e' : '#fcf9f0')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#07120e' : '#f2eddf')
 }
 
 function subscribe(callback: () => void) {
@@ -55,7 +55,7 @@ export function setTheme(next: Theme) {
 }
 
 export function useTheme() {
-  const theme = useSyncExternalStore<Theme>(subscribe, () => current, () => 'light')
+  const theme = useSyncExternalStore<Theme>(subscribe, () => current, () => 'dark')
   useEffect(() => { apply(theme) }, [theme])
   return { theme, dark: theme === 'dark', toggle: () => setTheme(theme === 'dark' ? 'light' : 'dark') }
 }

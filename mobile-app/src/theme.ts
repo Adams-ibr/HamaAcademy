@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react'
-import { Appearance } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
 export type ThemeMode = 'light' | 'dark'
@@ -10,23 +9,23 @@ export const palettes = {
   light: {
     green: '#007A4E',
     onPrimary: '#FFFFFF',
-    page: '#FCF9F0',
-    card: '#FFFFFC',
-    border: '#E2DFD3',
+    page: '#F2EDDF',
+    card: '#FFFCF4',
+    border: '#D8D2C1',
     hero: '#0F2D23',
     title: '#0F2D23',
-    text: '#3D5B4E',
-    muted: '#5F7569',
+    text: '#355245',
+    muted: '#4A6054',
     error: '#A23F38',
-    secondary: '#E6F2EC',
-    inputBorder: '#7E9A8B',
-    placeholder: '#6C8074',
-    tabBar: '#FFFFFC',
-    tabInactive: '#607A6C',
+    secondary: '#E5F2EA',
+    inputBorder: '#748C7E',
+    placeholder: '#64796D',
+    tabBar: '#FFFCF4',
+    tabInactive: '#526B5E',
     reading: '#1F3A2E',
-    notice: '#E6F2EC',
-    foot: '#FFFFFC',
-    messageMine: '#E6F2EC'
+    notice: '#E5F2EA',
+    foot: '#FFFCF4',
+    messageMine: '#E5F2EA'
   },
   dark: {
     green: '#6FD3A0',
@@ -53,7 +52,7 @@ export const palettes = {
 
 export type Palette = { [K in keyof typeof palettes.light]: string }
 
-let mode: ThemeMode = 'light'
+let mode: ThemeMode = 'dark'
 const listeners = new Set<() => void>()
 
 export const currentTheme = () => mode
@@ -76,7 +75,7 @@ export async function loadStoredTheme() {
   } catch {
     /* ignore */
   }
-  setThemeMode(Appearance.getColorScheme() === 'dark' ? 'dark' : 'light', false)
+  setThemeMode('dark', false)
 }
 
 function subscribe(listener: () => void) {
@@ -85,7 +84,7 @@ function subscribe(listener: () => void) {
 }
 
 export function useTheme() {
-  const theme = useSyncExternalStore<ThemeMode>(subscribe, currentTheme, () => 'light')
+  const theme = useSyncExternalStore<ThemeMode>(subscribe, currentTheme, () => 'dark')
   return {
     theme,
     dark: theme === 'dark',
