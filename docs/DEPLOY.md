@@ -1,6 +1,6 @@
 # Release runbook
 
-How to release the current release commit: database migrations `202612250001` to `202612250006`, `202612260001` and `202612260002`, plus `202612270001`, `202612270002`, `202612280001`, `202612280002`, `202612290001` to `202612290003`, the `auth` Edge Function, the web app and the Android app.
+How to release the current release commit: database migrations `202612250001` to `202612250006`, `202612260001` and `202612260002`, plus `202612270001`, `202612270002`, `202612280001`, `202612280002`, `202612290001` to `202612290003`, `202701010001`, the `auth` Edge Function, the web app and the Android app.
 
 Release target: the current `HEAD` on `fix/qa-release-readiness`. Confirm the working tree is clean and record `git rev-parse HEAD` in the release notes before deploying.
 
@@ -86,6 +86,7 @@ Apply them in number order.
 | `202612290001_brand_color` | Moves the old blue brand colour (`#1B4E9B`) to `#007A4E` and updates the default | Idempotent; safe after `202612250001` |
 | `202612290002_account_retention` | Adds `close_account`, which anonymises accounts with orders instead of cascading their financial records | Before the new auth function, which calls it on account deletion |
 | `202612290003_case_insensitive_email` | Lowercases emails and adds a unique lower(email) index when no case-only duplicates exist | After profiles exist; if a case-only duplicate exists, it logs a notice and skips the index—resolve duplicates and rerun |
+| `202701010001_course_preview_video` | Adds `courses.preview_video`, canonicalises uploaded preview URLs, and carries the field through `save_curriculum` | Before the new auth function, which reads and signs preview video URLs |
 
 In this table and in [Roll back](#10-roll-back), `…0001` to `…0006` mean the `20261225` files.
 

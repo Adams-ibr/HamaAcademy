@@ -4,7 +4,7 @@ export const origin = (process.env.EXPO_PUBLIC_API_URL || 'https://www.hamaacade
 export type User = { id: string; name: string; email: string; role: string }
 export type Session = { user: User; token: string }
 export type Course = {
-  id: string; title: string; price: number; discountPrice?: number; thumbnail?: string
+  id: string; title: string; price: number; discountPrice?: number; thumbnail?: string; previewVideo?: string
   subtitle?: string; description?: string; categoryName?: string; instructorName?: string; level?: string
 }
 /** `total` and `hasMore` are missing from an older server, which sends everything it has at once. */

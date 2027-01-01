@@ -119,3 +119,14 @@ test('saving a course', async t => {
     assert.equal((await one('select count(*)::int as n from courses where category_id=$1', [category])).n, 1)
   })
 })
+
+test('a course preview video saves and canonicalises signed upload links', async t => {
+  const { db, one, course, author } = await openDatabase(t)
+  await db.exec('set role service_role')
+  const id = await course(0)
+  const signed = `https://project.supabase.co/storage/v1/object/sign/course-media/${id}/user/preview.mp4?token=abc.def`
+  const draft = { sections: [], objectives: [], requirements: [], faqs: [], assessments: [] }
+  await one('select save_curriculum($1,$2,$3,$4)', [id, author, { preview_video: signed }, draft])
+  const row = await one('select preview_video from courses where id=$1', [id])
+  assert.equal(row.preview_video, `https://project.supabase.co/storage/v1/object/public/course-media/${id}/user/preview.mp4`)
+})

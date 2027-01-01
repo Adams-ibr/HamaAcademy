@@ -1,9 +1,11 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useVideoPlayer, VideoView } from 'expo-video'
+import { WebView } from 'react-native-webview'
 import { Client, Course, CoursePage, Enrollment, joinPages, Lists, money, Outline, pagedCatalogue, price } from './api'
 import { date, known, t } from './i18n'
-import { minutes } from './media'
+import { minutes, parseVideo } from './media'
 import type { Go } from './navigation'
 import { paymentKey } from './Checkout'
 import { CourseCover } from './Cover'
@@ -26,6 +28,22 @@ function HomeCategories({ api, go }: Navigation) {
     <Text accessibilityRole="header" style={s.title}>{t('courses.topCategories')}</Text>
     <CategoryCarousel categories={categories.data.categories} onOpen={slug => go({ name: 'Courses', category: slug })} />
   </View>
+}
+
+function PreviewVideo({ url }: { url: string }) {
+  const video = useMemo(() => parseVideo(url), [url])
+  const player = useVideoPlayer(video.kind === 'file' ? video.url : '', source => { source.loop = false })
+  if (video.kind === 'file') {
+    return <VideoView player={player} nativeControls fullscreenOptions={{ enable: true }} accessibilityLabel={t('course.preview')}
+      style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 10, backgroundColor: '#000' }} />
+  }
+  if (video.kind === 'embed') {
+    return <View style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 10, overflow: 'hidden', backgroundColor: '#000' }}>
+      <WebView source={{ uri: video.url }} javaScriptEnabled allowsFullscreenVideo allowsInlineMediaPlayback
+        originWhitelist={['https://*']} style={{ flex: 1 }} />
+    </View>
+  }
+  return null
 }
 
 export function Catalogue({ api, go, home, category }: Navigation & { home: boolean; category?: string }) {
@@ -117,8 +135,9 @@ export function CourseDetail({ api, go, id, signedIn }: Navigation & { id: strin
   if (!course) return <Status resource={resource} />
   const lessons = course.sections.flatMap(section => section.lessons)
   const facts = [known('level', course.level), minutes(lessons.reduce((sum, l) => sum + l.duration, 0)), t('course.lessons', { count: lessons.length }), course.instructorName]
+  const preview = course.previewVideo ? parseVideo(course.previewVideo) : undefined
   return <>
-    <CourseCover course={course} />
+    {preview && preview.kind !== 'unsupported' ? <PreviewVideo url={course.previewVideo!} /> : <CourseCover course={course} />}
     <Text accessibilityRole="header" style={s.hero}>{course.title}</Text>
     {!!course.subtitle && <Text style={s.text}>{course.subtitle}</Text>}
     <Text style={s.muted}>{facts.filter(Boolean).join(' · ')}</Text>

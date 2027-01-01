@@ -116,6 +116,7 @@ export const en = {
   'level.intermediate': 'Intermediate',
   'level.advanced': 'Advanced',
   // Course details
+  'course.preview': 'Course preview',
   'course.lessons': 'Lessons: {count}',
   'course.oldPrice': 'was {price}',
   'course.signIn': 'Sign in to enroll',

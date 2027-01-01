@@ -97,6 +97,7 @@ export interface Course {
   categoryId: string
   instructorId: string
   thumbnail: string
+  previewVideo?: string
   price: number
   discountPrice?: number
   rating: number

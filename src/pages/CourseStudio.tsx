@@ -12,6 +12,7 @@ import i18n from '../lib/i18n'
 import { courseLanguageCode } from '../lib/i18n/languages'
 import { useApp } from '../lib/store'
 import { Badge, Button, Input } from '../components/ui'
+import { CoursePreviewPlayer } from '../components/cards'
 import { formatDuration, formatPrice } from '../lib/localFormat'
 import { cn, uid } from '../lib/utils'
 
@@ -70,6 +71,7 @@ interface StudioDraft {
   level: 'Beginner' | 'Intermediate' | 'Advanced'
   language: string
   thumbnail: string
+  previewVideo: string
   price: string
   discountPrice: string
   hasCertificate: boolean
@@ -102,6 +104,7 @@ function blank(): StudioDraft {
     level: 'Beginner',
     language: 'English',
     thumbnail: '',
+    previewVideo: '',
     price: '15000',
     discountPrice: '',
     hasCertificate: true,
@@ -130,6 +133,7 @@ function toContentInput(d: StudioDraft, courseId?: string) {
     level: d.level,
     language: d.language,
     thumbnail: d.thumbnail,
+    previewVideo: d.previewVideo ?? '',
     price: Number(d.price) || 0,
     discountPrice: d.discountPrice ? Number(d.discountPrice) : null,
     hasCertificate: d.hasCertificate,
@@ -198,6 +202,7 @@ function toCourse(d: StudioDraft, instructorId: string): Course {
     categoryId: d.categoryId,
     instructorId,
     thumbnail: d.thumbnail || placeholderThumb(),
+    previewVideo: d.previewVideo || undefined,
     price: Number(d.price) || 0,
     discountPrice: d.discountPrice ? Number(d.discountPrice) : undefined,
     rating: 0,
@@ -252,6 +257,7 @@ export default function CourseStudio() {
   const [conflict, setConflict] = useState(false)
   const [sel, setSel] = useState<Selection>(null)
   const [uploadingMedia, setUploadingMedia] = useState(false)
+  const [uploadingPreview, setUploadingPreview] = useState(false)
 
   const isAdmin = currentUser?.role === 'admin'
 
@@ -298,6 +304,7 @@ export default function CourseStudio() {
         level: full.level,
         language: full.language,
         thumbnail: full.thumbnail ?? '',
+        previewVideo: full.previewVideo ?? '',
         price: String(full.price ?? 0),
         discountPrice: full.discountPrice != null ? String(full.discountPrice) : '',
         hasCertificate: full.hasCertificate,
@@ -462,6 +469,24 @@ export default function CourseStudio() {
       toast(i18n.t('instrCourses.uploadFailed'), err instanceof Error ? err.message : i18n.t('instrCourses.uploadFailedBody'), 'error')
     } finally {
       setUploadingMedia(false)
+    }
+  }
+
+  const uploadPreviewVideo = async (file?: File) => {
+    if (!file) return
+    if (!id) {
+      toast(i18n.t('instrCourses.saveFirst'), i18n.t('instrCourses.saveFirstBody'), 'info')
+      return
+    }
+    setUploadingPreview(true)
+    try {
+      const result = await courseApi.uploadLessonMedia(getStoredToken() ?? '', id, file)
+      patch({ previewVideo: result.url })
+      toast(i18n.t('instrCourses.previewVideoUploaded'), file.name)
+    } catch (err) {
+      toast(i18n.t('instrCourses.uploadFailed'), err instanceof Error ? err.message : i18n.t('instrCourses.uploadFailedBody'), 'error')
+    } finally {
+      setUploadingPreview(false)
     }
   }
 
@@ -811,13 +836,29 @@ export default function CourseStudio() {
           </div>
 
           <div className="card h-fit p-6">
-            <h2 className="font-display text-lg font-semibold text-ink">{t('instrCourses.courseThumbnail')}</h2>
-            <p className="mt-1 text-sm text-muted">{t('instrCourses.thumbnailBody')}</p>
+            <h2 className="font-display text-lg font-semibold text-ink">{t('instrCourses.previewCourse')}</h2>
+            <p className="mt-1 text-sm text-muted">{t('instrCourses.previewVideoBody')}</p>
             <div className="mt-4 aspect-[16/9] w-full overflow-hidden rounded-card bg-brand-900">
-              {draft.thumbnail ? <img src={draft.thumbnail} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-brand-200"><ImagePlus className="h-8 w-8" /></div>}
+              {draft.previewVideo ? (
+                <CoursePreviewPlayer src={draft.previewVideo} poster={draft.thumbnail || undefined} className="h-full w-full object-cover" />
+              ) : draft.thumbnail ? (
+                <img src={draft.thumbnail} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full items-center justify-center text-brand-200"><ImagePlus className="h-8 w-8" /></div>
+              )}
             </div>
-            <input aria-label={t('instrCourses.courseThumbnail')} value={draft.thumbnail} onChange={(e) => patch({ thumbnail: e.target.value })} className="input-base mt-3" placeholder="https://…" />
-            <Button variant="outline" className="mt-2 w-full" onClick={() => patch({ thumbnail: placeholderThumb() })}><Sparkles className="h-4 w-4" /> {t('instrCourses.thumbnailUploaded')}</Button>
+            <input aria-label={t('instrCourses.previewVideo')} value={draft.previewVideo ?? ''} onChange={(e) => patch({ previewVideo: e.target.value })} className="input-base mt-3" placeholder={t('instrCourses.previewVideoPlaceholder')} />
+            <label className={cn('btn-outline mt-2 w-full cursor-pointer', (!id || uploadingPreview) && 'pointer-events-none opacity-50')}>
+              <Video className="h-4 w-4" /> {uploadingPreview ? t('instrCourses.uploading') : t('instrCourses.uploadPreviewVideo')}
+              <input type="file" accept="video/mp4,video/webm,video/quicktime,video/ogg" className="hidden" disabled={!id || uploadingPreview} onChange={(e) => { void uploadPreviewVideo(e.target.files?.[0]); e.currentTarget.value = '' }} />
+            </label>
+            {!id && <p className="mt-2 text-xs text-muted">{t('instrCourses.saveFirstBody')}</p>}
+            <details className="mt-4 border-t border-line pt-4">
+              <summary className="cursor-pointer text-xs font-medium text-muted">{t('instrCourses.coverImage')}</summary>
+              <p className="mt-2 text-xs text-muted">{t('instrCourses.coverImageBody')}</p>
+              <input aria-label={t('instrCourses.coverImage')} value={draft.thumbnail} onChange={(e) => patch({ thumbnail: e.target.value })} className="input-base mt-2" placeholder="https://…" />
+              <Button variant="outline" className="mt-2 w-full" onClick={() => patch({ thumbnail: placeholderThumb() })}><Sparkles className="h-4 w-4" /> {t('instrCourses.thumbnailUploaded')}</Button>
+            </details>
           </div>
         </div>
       )}
@@ -1100,7 +1141,11 @@ export default function CourseStudio() {
         <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
           <div className="card overflow-hidden">
             <div className="aspect-[16/9] w-full bg-brand-900">
-              {preview.thumbnail && <img src={preview.thumbnail} alt="" className="h-full w-full object-cover" />}
+              {preview.previewVideo ? (
+                <CoursePreviewPlayer src={preview.previewVideo} poster={preview.thumbnail} className="h-full w-full object-cover" />
+              ) : preview.thumbnail ? (
+                <img src={preview.thumbnail} alt="" className="h-full w-full object-cover" />
+              ) : null}
             </div>
             <div className="space-y-4 p-6">
               <div className="flex items-center gap-2">

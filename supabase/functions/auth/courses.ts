@@ -58,6 +58,7 @@ export interface CourseRow {
   category_id: string
   instructor_id: string
   thumbnail: string | null
+  preview_video: string | null
   price: number
   discount_price: number | null
   rating: number
@@ -90,6 +91,7 @@ export function mapCourse(c: CourseRow) {
     instructorId: c.instructor_id,
     instructorName: c.instructors?.name,
     thumbnail: c.thumbnail ?? undefined,
+    previewVideo: c.preview_video ?? undefined,
     price: Number(c.price),
     discountPrice: c.discount_price != null ? Number(c.discount_price) : undefined,
     rating: Number(c.rating),
@@ -184,7 +186,7 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
 
   if (error) return failure(500, 'COURSES_LOAD_FAILED', 'Failed to load courses.', error)
 
-  const rows = (data ?? []) as CourseRow[]
+  const rows = await signCoursePreviews((data ?? []) as CourseRow[])
   const courses = rows.map(mapCourse)
 
   return json({ courses, total: count ?? rows.length, page, perPage, hasMore: (count ?? 0) > offset + rows.length,
@@ -237,6 +239,7 @@ export async function handleAdminCreateCourse(req: Request): Promise<Response> {
     category_id: categoryId,
     instructor_id: instructorId,
     thumbnail: (body.thumbnail as string) ?? null,
+    preview_video: typeof body.previewVideo === 'string' && body.previewVideo.trim() ? body.previewVideo.trim() : null,
     price: Number(body.price ?? 0),
     discount_price: body.discountPrice != null && body.discountPrice !== '' ? Number(body.discountPrice) : null,
     level,
@@ -289,6 +292,7 @@ export async function handleAdminUpdateCourse(req: Request): Promise<Response> {
     patch.instructor_id = body.instructorId
   }
   if (body.thumbnail !== undefined && typeof body.thumbnail === 'string') patch.thumbnail = body.thumbnail || null
+  if (body.previewVideo !== undefined && typeof body.previewVideo === 'string') patch.preview_video = body.previewVideo.trim() || null
   if (body.price !== undefined) patch.price = Number(body.price)
   if (body.discountPrice !== undefined) patch.discount_price = body.discountPrice === null || body.discountPrice === '' ? null : Number(body.discountPrice)
   if (body.level !== undefined) {
@@ -455,9 +459,11 @@ async function loadCourseContent(id: string, audience: 'author' | 'student' | 'p
   const questionRows = assessmentRows.length ? (await supabase.from('assessment_questions').select('*')
     .in('assessment_id', assessmentRows.map(a => a.id)).order('position').throwOnError()).data as QuestionRow[] : []
 
+  const previewVideo = await signCoursePreview(id, (course as CourseRow).preview_video)
   return {
     course: {
       ...mapCourse(course as CourseRow),
+      previewVideo,
       // The course row is read before its parts, so a save in between makes this
       // revision too old (refused later), never too new.
       ...(audience === 'author' ? { revision: course.content_revision as number } : {}),
@@ -531,6 +537,39 @@ export async function handleGetCourseFull(req: Request): Promise<Response> {
 const CATALOGUE_ORDER: Record<string, [string, boolean]> = {
   popular: ['student_count', false], rating: ['rating', false], new: ['is_new', false],
   'price-asc': ['effective_price', true], 'price-desc': ['effective_price', false]
+}
+
+
+const COURSE_MEDIA_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/course-media/`
+
+function previewMediaPath(courseId: string, value: string | null | undefined): string | null {
+  if (!value?.startsWith(COURSE_MEDIA_PREFIX)) return null
+  const path = value.slice(COURSE_MEDIA_PREFIX.length).split('?')[0]
+  return path.startsWith(`${courseId}/`) ? path : null
+}
+
+async function signCoursePreview(courseId: string, value: string | null | undefined): Promise<string | undefined> {
+  if (!value) return undefined
+  const path = previewMediaPath(courseId, value)
+  if (!path) return value
+  const { data } = await supabase.storage.from('course-media').createSignedUrl(path, 3600)
+  return data?.signedUrl ?? value
+}
+
+async function signCoursePreviews(rows: CourseRow[]): Promise<CourseRow[]> {
+  const paths = new Map<string, string>()
+  for (const row of rows) {
+    const path = previewMediaPath(row.id, row.preview_video)
+    if (path) paths.set(path, path)
+  }
+  if (!paths.size) return rows
+  const { data } = await supabase.storage.from('course-media').createSignedUrls([...paths.keys()], 3600)
+  if (!data?.length) return rows
+  const signed = new Map(data.map((item) => [item.path, item.signedUrl]))
+  return rows.map((row) => {
+    const path = previewMediaPath(row.id, row.preview_video)
+    return path && signed.get(path) ? { ...row, preview_video: signed.get(path)! } : row
+  })
 }
 
 export async function handleListCourses(req: Request): Promise<Response> {
@@ -613,9 +652,10 @@ export async function handleListCourses(req: Request): Promise<Response> {
     .range(offset, offset + limit - 1)
   if (error?.code === 'PGRST103') return json({ courses: [], hasMore: false }) // offset is past the end
   if (error) return failure(500, 'COURSES_LOAD_FAILED', 'Failed to load courses.', error)
+  const rows = await signCoursePreviews((data ?? []) as CourseRow[])
   return json({
-    courses: data.map((c) => mapCourse(c as CourseRow)),
-    total: count ?? data.length, hasMore: (count ?? 0) > offset + data.length
+    courses: rows.map((c) => mapCourse(c)),
+    total: count ?? rows.length, hasMore: (count ?? 0) > offset + rows.length
   })
 }
 
@@ -629,7 +669,8 @@ export async function handleMyCourses(req: Request): Promise<Response> {
     .eq('instructor_id', guard.profile.id)
     .order('created_at', { ascending: false })
   if (error) return failure(500, 'COURSES_LOAD_FAILED', 'Failed to load courses.', error)
-  return json({ courses: (data ?? []).map((c) => mapCourse(c as CourseRow)) })
+  const rows = await signCoursePreviews((data ?? []) as CourseRow[])
+  return json({ courses: rows.map((c) => mapCourse(c)) })
 }
 
 // Shared implementation used by both admin and instructor endpoints
@@ -666,6 +707,7 @@ async function saveCourseContent(req: Request, guard: { profile: { id: string; r
   }
   if (body.language !== undefined && typeof body.language === 'string' && body.language.trim()) patch.language = body.language.trim()
   if (body.thumbnail !== undefined && typeof body.thumbnail === 'string') patch.thumbnail = body.thumbnail || null
+  if (body.previewVideo !== undefined && typeof body.previewVideo === 'string') patch.preview_video = body.previewVideo.trim() || null
   if (body.price !== undefined) patch.price = Number(body.price)
   if (body.discountPrice !== undefined) patch.discount_price = body.discountPrice === null || body.discountPrice === '' ? null : Number(body.discountPrice)
   if (body.hasCertificate !== undefined && typeof body.hasCertificate === 'boolean') patch.has_certificate = body.hasCertificate
@@ -766,6 +808,7 @@ export async function handleInstructorCreateCourse(req: Request): Promise<Respon
     category_id: categoryId,
     instructor_id: guard.profile.id, // always the authenticated instructor
     thumbnail: (body.thumbnail as string) ?? null,
+    preview_video: typeof body.previewVideo === 'string' && body.previewVideo.trim() ? body.previewVideo.trim() : null,
     price: Number(body.price ?? 0),
     discount_price: body.discountPrice != null && body.discountPrice !== '' ? Number(body.discountPrice) : null,
     level,

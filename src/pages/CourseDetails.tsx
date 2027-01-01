@@ -8,7 +8,7 @@ import {
 import type { AdminCourse, PublicInstructor } from '../lib/api/auth'
 import { Course } from '../lib/types'
 import { useApp } from '../lib/store'
-import { CourseCard, CourseThumbnail } from '../components/cards'
+import { CourseCard, CoursePreviewPlayer, CourseThumbnail } from '../components/cards'
 import { Accordion, Avatar, Badge, Button, LoadError, Rating } from '../components/ui'
 import { formatDuration, formatPrice, timeAgo } from '../lib/localFormat'
 import { discountPercent, withNext } from '../lib/utils'
@@ -162,7 +162,11 @@ export default function CourseDetails() {
             <div className="min-w-0 lg:order-last">
               <div className="card overflow-hidden shadow-panel lg:sticky lg:top-24">
                 <div className="relative aspect-video bg-brand-900">
-                  <CourseThumbnail src={course.thumbnail} eager />
+                  {course.previewVideo ? (
+                    <CoursePreviewPlayer src={course.previewVideo} poster={course.thumbnail} className="h-full w-full object-cover" />
+                  ) : (
+                    <CourseThumbnail src={course.thumbnail} eager />
+                  )}
                 </div>
                 <div className="p-5">
                   <div className="flex flex-wrap items-baseline gap-2">

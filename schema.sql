@@ -86,6 +86,7 @@ create table public.courses (
   category_id uuid not null references public.categories (id),
   instructor_id uuid not null references public.profiles (id),
   thumbnail text,
+  preview_video text,
   price numeric(10,2) not null default 0,
   discount_price numeric(10,2),
   rating numeric(2,1) not null default 0,

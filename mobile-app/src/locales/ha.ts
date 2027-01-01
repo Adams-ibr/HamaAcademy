@@ -119,6 +119,7 @@ export const ha: Record<Key, string> = {
   'level.intermediate': 'Matsakaici',
   'level.advanced': 'Babban Mataki',
   // Course details
+  'course.preview': 'Duban kwas ɗin',
   'course.lessons': 'Darussa: {count}', // new
   'course.oldPrice': 'tsohon farashi {price}', // new
   'course.signIn': 'Shiga don yin rijista', // new

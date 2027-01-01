@@ -390,6 +390,7 @@ export interface AdminCourse {
   instructorId: string
   instructorName?: string
   thumbnail?: string
+  previewVideo?: string
   price: number
   discountPrice?: number
   rating: number
@@ -426,6 +427,7 @@ export interface AdminCourseInput {
   categoryId: string
   instructorId: string
   thumbnail?: string
+  previewVideo?: string
   price?: number
   discountPrice?: number | null
   level?: CourseLevel
@@ -504,6 +506,7 @@ export interface AdminCourseContentInput {
   level?: CourseLevel
   language?: string
   thumbnail?: string
+  previewVideo?: string
   price?: number
   discountPrice?: number | null
   hasCertificate?: boolean

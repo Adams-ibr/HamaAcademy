@@ -274,6 +274,8 @@ Refund and dispute events find the order by `transaction_reference`, or else `tr
 - `409` with `stale_course` means the course changed since it was loaded. Reload before saving. Repeating the same save after a lost response is accepted.
 - `422` means invalid content or prices, or that an assessment with attempts was left out. Those cannot be deleted.
 
+`previewVideo` is an optional HTTPS video URL. Course Studio can upload a 16:9 MP4/WebM/QuickTime/Ogg file through `POST /courses/media`; the server stores the permanent course-media path and returns a one-hour signed playback URL in course responses. Published preview videos are playable from the course card and course page before enrolment.
+
 `revision` is optional so that older clients keep working, but without it a save overwrites other people's changes.
 
 ## Admin
