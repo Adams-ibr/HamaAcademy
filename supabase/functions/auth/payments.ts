@@ -305,7 +305,7 @@ export async function handleMyOrders(req: Request): Promise<Response> {
     .select('*, order_items(*)')
     .eq('user_id', guard.profile.id)
     .order('created_at', { ascending: false })
-  if (error) return errorResponse(500, 'Failed to load orders: ' + error.message)
+  if (error) return failure(500, 'ORDERS_LOAD_FAILED', 'Failed to load orders.', error)
 
   const orders = (data ?? []).map((o) => ({
     id: o.id,
@@ -337,7 +337,7 @@ export async function handleAdminListOrders(req: Request): Promise<Response> {
     selectAll<{ id: string }>('orders', columns, { refund_alert: 'in.(failed_after_processed,failed_unidentified)' })
   ])
   const error = recent.error ?? flagged.find((result) => result.error)?.error
-  if (error) return errorResponse(500, 'Failed to load orders: ' + error.message)
+  if (error) return failure(500, 'ORDERS_LOAD_FAILED', 'Failed to load orders.', error)
 
   const found = flagged.flatMap((result) => result.data) as NonNullable<typeof recent.data>
   const first = [...new Map(found.map((o) => [o.id, o])).values()]
@@ -487,7 +487,7 @@ export async function handleAdminPayments(req: Request): Promise<Response> {
     order_items: { price: number; share_percent: number | null }[]
   } & RefundState>('orders', 'id, total, status, payment_method, created_at, duplicate_course_ids, refund_status, refund_status_at, ' +
     'refund_alert, refunds_processed, disputes, attention_resolved_at, order_items(price, share_percent)')
-  if (error) return errorResponse(500, 'Failed to load payment data: ' + error.message)
+  if (error) return failure(500, 'PAYMENTS_LOAD_FAILED', 'Failed to load payment data.', error)
   orders.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 
   const { gross, net, refunds, completed, refunded } = revenueTotals(orders)

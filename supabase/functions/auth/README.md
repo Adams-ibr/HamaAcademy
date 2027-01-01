@@ -48,6 +48,21 @@ hour when an enrolled learner, the course's author or an admin loads the course.
 External video hosts must enforce their own access controls. The public `avatars`
 bucket is created by `202612250004_avatars_bucket.sql`.
 
+`202612290001_brand_color.sql` moves the stored brand colour from `#1B4E9B` to
+`#007A4E` and updates its default. `202612290002_account_retention.sql` adds
+`close_account`, which anonymises accounts with orders instead of deleting their
+financial records. `202612290003_case_insensitive_email.sql` lowercases existing
+emails and adds a unique `lower(email)` index, but only when no profiles already
+differ only by letter case; if it logs a notice about duplicates, merge or rename
+those accounts and run the migration again.
+
+`ASSESSMENT_START_REQUIRED` is on by default, so an attempt must be started
+before questions are shown or answers are accepted. Set it to `false` only
+while older clients that submit without starting are still supported.
+
+Passwords use PBKDF2-SHA256 with 600,000 iterations. Existing 100,000-iteration
+hashes still verify and are rehashed on the next successful sign-in.
+
 `202612220002_learning.sql` follows Phase 1. It adds per-account carts and
 wishlists, course discussions, instructor/student mail, coursework and sales
 reports. Only enrolled students and their teachers can access course discussions
@@ -57,9 +72,16 @@ current platform share; new ones snapshot these fields at order creation.
 The blog, plans, testimonials and learning paths now read from their database
 tables. Populate those tables with approved content before launch.
 
-Configure `SMTP_PASS` and the SMTP sender settings for email delivery. Set
+Configure email delivery with `RESEND_API_KEY` and `EMAIL_FROM` (preferred), or
+with `SMTP_PASS` and the SMTP sender settings as a fallback. Set
 `PAYSTACK_SECRET_KEY` and configure the Paystack webhook for paid courses,
 refunds and disputes.
+
+The sender domain must have SPF, DKIM and DMARC. Verify the sender domain in
+Resend and publish the DKIM and SPF records it gives you. If `EMAIL_FROM` or
+`SMTP_USER` is on `notify.hamaacademy.com`, verify that subdomain too (root
+SPF does not cover it) and add a `_dmarc` record. Without these, confirmation
+and reset emails can be rejected or sent to spam.
 Use `ALLOWED_ORIGINS` for additional trusted checkout return origins.
 
 ```bash

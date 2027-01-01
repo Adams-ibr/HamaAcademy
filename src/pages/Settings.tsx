@@ -9,12 +9,13 @@ import type { UserPreferences } from '../lib/api/auth'
 import { LANGUAGES } from '../lib/i18n/languages'
 import { cn } from '../lib/utils'
 
-function Toggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+function Toggle({ on, onToggle, label }: { on: boolean; onToggle: () => void; label: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={label}
       onClick={onToggle}
       className={cn('relative h-6 w-11 shrink-0 rounded-full transition-colors', on ? 'bg-brand-500' : 'bg-line')}
     >
@@ -66,6 +67,7 @@ export default function SettingsPage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [securityError, setSecurityError] = useState('')
   const [changing, setChanging] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
 
   const [sessions, setSessions] = useState<{ id: string; userAgent: string; ip: string; createdAt: string; lastSeenAt: string; current: boolean; revoked?: boolean }[] | null>(null)
   const [revoking, setRevoking] = useState(false)
@@ -192,9 +194,14 @@ export default function SettingsPage() {
   }
 
   const removeAccount = async () => {
+    if (!deletePassword) {
+      toast(t('legal.deletePasswordRequired'), undefined, 'error')
+      return
+    }
     if (!window.confirm(t('settings.deleteConfirm'))) return
-    const res = await deleteAccount()
+    const res = await deleteAccount(deletePassword)
     if (res.ok) {
+      setDeletePassword('')
       toast(t('settings.accountDeleted'))
       nav('/')
     } else {
@@ -213,7 +220,7 @@ export default function SettingsPage() {
         <p className="text-sm font-medium text-ink">{label}</p>
         <p className="text-xs text-muted">{desc}</p>
       </div>
-      <Toggle on={on} onToggle={toggle} />
+      <Toggle on={on} onToggle={toggle} label={label} />
     </div>
   )
 
@@ -249,8 +256,8 @@ export default function SettingsPage() {
               </div>
               <Input label={t('settings.website')} value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://" />
               <div>
-                <label className="label-base">{t('settings.bio')}</label>
-                <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} className="input-base" placeholder={t('settings.bioPlaceholder')} />
+                <label htmlFor="settings-bio" className="label-base">{t('settings.bio')}</label>
+                <textarea id="settings-bio" value={bio} onChange={(e) => setBio(e.target.value)} rows={3} className="input-base" placeholder={t('settings.bioPlaceholder')} />
               </div>
               <Input label={t('settings.skills')} value={skills} onChange={(e) => setSkills(e.target.value)} placeholder={t('settings.skillsPlaceholder')} />
               {accountError && <p className="rounded-card border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">{accountError}</p>}
@@ -369,12 +376,17 @@ export default function SettingsPage() {
                 </div>
                 <Button variant="outline" onClick={signOut} className="text-danger">{t('settings.signOut')}</Button>
               </div>
-              <div className="flex items-center justify-between gap-4 border-t border-line pt-5">
-                <div>
-                  <p className="text-sm font-medium text-danger">{t('settings.dangerZone')}</p>
-                  <p className="text-xs text-muted">{t('settings.dangerZoneDesc')}</p>
+              <div className="border-t border-line pt-5">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-danger">{t('settings.dangerZone')}</p>
+                    <p className="text-xs text-muted">{t('settings.dangerZoneDesc')}</p>
+                  </div>
+                  <Button variant="outline" onClick={removeAccount} className="text-danger"><Trash2 className="h-4 w-4" /> {t('settings.deleteAccount')}</Button>
                 </div>
-                <Button variant="outline" onClick={removeAccount} className="text-danger"><Trash2 className="h-4 w-4" /> {t('settings.deleteAccount')}</Button>
+                <div className="mt-3 max-w-sm">
+                  <Input label={t('settings.currentPassword')} type="password" autoComplete="current-password" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} placeholder="••••••••" />
+                </div>
               </div>
             </div>
           )}

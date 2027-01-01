@@ -4,6 +4,18 @@ export default {
     tagline: 'Learn without limit. Build skill wey matter.'
   },
 
+  faqItems: {
+    certsQ: "How certificates dey work?",
+    certsA: "For course wey get certificate, finish all lessons and pass every assessment. Your certificate go show under Certificates.",
+    questionQ: "How I go ask question?",
+    questionA: "Open Community post for one of your courses. You fit also message your instructor privately.",
+    deadlinesQ: "Where I go find my deadlines?",
+    deadlinesA: "Your calendar dey show assignments wey remain with due dates. Open Assignments submit your work and see feedback.",
+    ordersQ: "Where I go check my orders?",
+    ordersA: "Sign in and select My Orders for student dashboard.",
+    noMatches: "No FAQ match your search."
+  },
+
   common: {
     offline: "We no fit reach the server. Check your network, then try again.",
     loginRequired: "Log in to continue.",
@@ -175,7 +187,8 @@ export default {
     deleteData: 'When you delete your account, we go remove your profile, sign-in details, enrollments, lesson progress, assessment attempts, certificates, messages, wishlist, cart, and order records wey connect to your account.',
     deleteCourses: 'If you own courses, one admin must give dem to another instructor before we fit delete the account.',
     deleteSignIn: 'Sign in to the account you wan delete. If you no fit sign in, contact support from the email address on the account.',
-    deleteSignedIn: 'You sign in as {{email}}.'
+    deleteSignedIn: 'You sign in as {{email}}.',
+    deletePasswordRequired: 'Enter your current password to delete your account.'
   },
   theme: {
     night: 'Night mode',
@@ -626,6 +639,7 @@ export default {
     removedFromCart: 'Don remove from cart',
     addedToCart: 'Don add to cart',
     inCart: 'Dey for cart ✓',
+    removeFromCart: 'Remove from cart',
     addToCart: 'Add to Cart',
     removedFromWishlist: 'Don remove from wishlist'
   },

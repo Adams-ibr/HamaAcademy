@@ -13,7 +13,7 @@ A learning platform with a web app, an Android app and one shared API.
 
 ## Run it
 
-Web, with Node 24 as in CI. The build needs Node 20 or later, also on Vercel; the tests need a newer one, see the [function README](supabase/functions/auth/README.md#notes).
+Web, with Node 24 as in CI. The build needs Node 20 or later, also on Vercel (set Settings > General > Node.js Version to `20.x` or later, for example `22.x`; `package.json` sets `engines.node` to `>=20`); the tests need a newer one, see the [function README](supabase/functions/auth/README.md#notes).
 
 ```sh
 npm ci
@@ -40,7 +40,13 @@ npm test                                   # database, web and mobile client tes
 npm run build && node scripts/check-bundle.mjs
 deno check --node-modules-dir=none --no-lock supabase/functions/auth/index.ts
 deno test --allow-env --allow-read --node-modules-dir=none --no-lock tests/*.test.ts
-(cd mobile-app && npm run typecheck && npx expo-doctor)
+(cd mobile-app && npm run typecheck && npx --yes expo-doctor@1)
+```
+
+CI uses Deno v2.x and `npx --yes expo-doctor@1`. When the `deno` binary is not installed, the same Deno checks work through npm's runner, for example:
+
+```sh
+npx --yes deno@2 test --allow-env --allow-read --node-modules-dir=none --no-lock tests/*.test.ts
 ```
 
 ## Deploy
@@ -51,7 +57,7 @@ No workflow updates the database or the API. Release in this order, because newe
 2. Deploy the `auth` function.
 3. Deploy the web app. If Vercel deploys `main` automatically, do steps 1 and 2 before merging.
 
-[docs/DEPLOY.md](docs/DEPLOY.md) is the runbook for the December 2026 release: migrations `202612250001` to `202612280002`, checks, data clean-up and rollback. [docs/OWNER-CHECKLIST.md](docs/OWNER-CHECKLIST.md) lists what only the owner can do. First-time setup is in the [function README](supabase/functions/auth/README.md). `vercel.json` rewrites `/api/auth/*` to the function and sets the security headers.
+[docs/DEPLOY.md](docs/DEPLOY.md) is the runbook for the current release on `fix/qa-release-readiness`: migrations `202612250001` to `202612290003`, checks, data clean-up and rollback. Verify `git rev-parse HEAD` and record the deployed commit in the release notes before deploying. [docs/OWNER-CHECKLIST.md](docs/OWNER-CHECKLIST.md) lists what only the owner can do. First-time setup is in the [function README](supabase/functions/auth/README.md). `vercel.json` rewrites `/api/auth/*` to the function and sets the security headers. The web app includes the `/delete-account` route and draft Terms of Service and Privacy Policy pages in `src/pages/Legal.tsx`; the owner should legally review and approve them before release ([Terms and Privacy](docs/DEPLOY.md#terms-and-privacy)).
 
 ## Environment variables
 
@@ -60,11 +66,13 @@ No workflow updates the database or the API. Release in this order, because newe
 | Web build | `VITE_API_URL` |
 | Mobile build | `EXPO_PUBLIC_API_URL` |
 | Edge function, set by Supabase | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` |
-| Edge function, set by you | `FRONTEND_URL`, `ALLOWED_ORIGINS`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SENDER_NAME` |
+| Edge function, set by you | `FRONTEND_URL`, `ALLOWED_ORIGINS`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `ASSESSMENT_START_REQUIRED`; SMTP only when `RESEND_API_KEY` is unset: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SENDER_NAME` |
 | `scripts/seed-courses.ts` | `SUPABASE_URL` or `VITE_SUPABASE_URL`; `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_ANON_KEY` |
 | GitHub Actions secrets | `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` |
 
 `VITE_*` and `EXPO_PUBLIC_*` values are compiled into the apps and are public, so never put a secret in one. The seed script replaces course content, so do not run it against production. It also needs `@supabase/supabase-js`, which is not in `package.json`.
+
+Email delivery uses Resend when `RESEND_API_KEY` is set. It uses SMTP only when `RESEND_API_KEY` is unset; there is no automatic failover, so remove `RESEND_API_KEY` when intentionally using SMTP. `EMAIL_FROM` defaults to `Hama Academy <noreply@notify.hamaacademy.com>`. Email delivery is release-critical; see [Email delivery](docs/DEPLOY.md#email-delivery).
 
 ## Release the Android app
 

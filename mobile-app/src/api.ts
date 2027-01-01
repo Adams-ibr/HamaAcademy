@@ -42,6 +42,23 @@ export function waitMinutes(retryAfter: string | null) {
   return Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds / 60)) : 0
 }
 
+function parsedBody(raw: string, contentType: string | null): { ok: boolean; value: unknown } {
+  if (!raw) return { ok: true, value: undefined }
+  const looksJson = /\bjson\b/i.test(contentType ?? '') || /^[\[{]/.test(raw.trim())
+  if (!looksJson) return { ok: false, value: undefined }
+  try { return { ok: true, value: JSON.parse(raw) } } catch { return { ok: false, value: undefined } }
+}
+
+const serverMessage = (value: unknown) => {
+  if (!value || typeof value !== 'object') return undefined
+  const body = value as Record<string, unknown>
+  if (typeof body.error === 'string' && body.error) return body.error
+  return typeof body.message === 'string' && body.message ? body.message : undefined
+}
+
+const detailsOf = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+
 export function client(token?: string, expired?: () => void): Client {
   return async <T>(path: string, body?: object, method = body ? 'POST' : 'GET'): Promise<T> => {
     const controller = new AbortController()
@@ -57,12 +74,14 @@ export function client(token?: string, expired?: () => void): Client {
       })
       if (response.status === 401 && token) expired?.()
       const raw = await response.text()
-      const data = raw ? JSON.parse(raw) : undefined
+      const parsed = parsedBody(raw, response.headers.get('content-type'))
+      const data = parsed.ok ? parsed.value : undefined
       if (!response.ok) {
         const minutes = response.status === 429 ? waitMinutes(response.headers.get('Retry-After')) : 0
         throw new RequestError(response.status, minutes ? { key: 'network.rateLimited', params: { minutes } } :
-          data?.error || data?.message || { key: 'network.failed', params: { status: response.status } }, data ?? {})
+          serverMessage(data) || { key: 'network.failed', params: { status: response.status } }, detailsOf(data))
       }
+      if (!parsed.ok) throw new RequestError(response.status, { key: 'network.failed', params: { status: response.status } })
       return data as T
     } catch (error) {
       if (error instanceof RequestError) throw error

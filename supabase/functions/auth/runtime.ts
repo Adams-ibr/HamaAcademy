@@ -13,6 +13,8 @@ export const SMTP_PORT = Number(Deno.env.get('SMTP_PORT') ?? 465)
 export const SMTP_USER = Deno.env.get('SMTP_USER') ?? 'info@hamaacademy.com'
 export const SMTP_PASS = Deno.env.get('SMTP_PASS') ?? ''
 export const SMTP_SENDER_NAME = Deno.env.get('SMTP_SENDER_NAME') ?? 'Hama Academy'
+export const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? ''
+export const EMAIL_FROM = Deno.env.get('EMAIL_FROM') ?? 'Hama Academy <noreply@notify.hamaacademy.com>'
 
 export function relation<T>(row: T | T[] | null | undefined) {
   return Array.isArray(row) ? row[0] : row

@@ -2,6 +2,7 @@ import { requireAdmin, requireUser } from './identity.ts'
 import { SUPABASE_URL, corsHeaders, errorResponse, failure, json, readBody, supabase } from './runtime.ts'
 import { authorCourseStatus, publicPreview } from './rules.ts'
 import { likePattern, pathId, searchFilter, searchText, uuid } from './users.ts'
+import { courseMediaMagicMatches, isAllowedCourseMedia, isCourseVideo, normalizeMediaMime } from './media.ts'
 
 export async function handleCourseMediaUpload(req: Request, requestedId: string): Promise<Response> {
   const guard = await requireUser(req)
@@ -15,17 +16,25 @@ export async function handleCourseMediaUpload(req: Request, requestedId: string)
   const form = await req.formData()
   const file = form.get('file')
   if (!(file instanceof File)) return errorResponse(422, 'Choose a media file to upload.')
-  const mime = file.type.toLowerCase()
-  const allowed = mime.startsWith('image/') || mime === 'application/pdf' || mime.startsWith('video/')
-  if (!allowed) return errorResponse(415, 'Choose an image, PDF, or video file.')
-  const limit = mime.startsWith('video/') ? 100 * 1024 * 1024 : 20 * 1024 * 1024
-  if (file.size > limit) return errorResponse(413, mime.startsWith('video/') ? 'Videos must be 100 MB or smaller.' : 'Images and PDFs must be 20 MB or smaller.')
-  const { error: bucketError } = await supabase.storage.createBucket('course-media', { public: false, fileSizeLimit: '104857600', allowedMimeTypes: ['image/*', 'application/pdf', 'video/*'] })
-  if (bucketError && !/already exists/i.test(bucketError.message)) return errorResponse(500, 'Could not prepare media storage: ' + bucketError.message)
+  const mime = normalizeMediaMime(file.type)
+  if (!isAllowedCourseMedia(mime)) return errorResponse(415, 'Choose a valid image, PDF, or video file.')
+  const limit = isCourseVideo(mime) ? 100 * 1024 * 1024 : 20 * 1024 * 1024
+  if (file.size > limit) return errorResponse(413, isCourseVideo(mime) ? 'Videos must be 100 MB or smaller.' : 'Images and PDFs must be 20 MB or smaller.')
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (!courseMediaMagicMatches(mime, bytes)) return errorResponse(422, 'File content does not match its declared type.')
+  const { error: bucketError } = await supabase.storage.createBucket('course-media', {
+    public: false,
+    fileSizeLimit: '104857600',
+    allowedMimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf',
+      'video/mp4', 'video/webm', 'video/quicktime', 'video/ogg', 'video/x-matroska']
+  })
+  if (bucketError && !/already exists/i.test(bucketError.message)) {
+    return failure(500, 'MEDIA_STORAGE_FAILED', 'Could not prepare media storage.', bucketError)
+  }
   const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'upload'
   const path = `${courseId}/${guard.profile.id}/${crypto.randomUUID()}-${cleanName}`
-  const { error } = await supabase.storage.from('course-media').upload(path, new Uint8Array(await file.arrayBuffer()), { contentType: mime, upsert: false })
-  if (error) return errorResponse(500, 'Upload failed: ' + error.message)
+  const { error } = await supabase.storage.from('course-media').upload(path, bytes, { contentType: mime, upsert: false })
+  if (error) return failure(500, 'MEDIA_UPLOAD_FAILED', 'Upload failed.', error)
   // The bucket is private: return a link that opens in the editor now. Saving stores its permanent form.
   const { data: signed } = await supabase.storage.from('course-media').createSignedUrl(path, 3600)
   const url = signed?.signedUrl ?? `${SUPABASE_URL}/storage/v1/object/public/course-media/${path}`
@@ -161,7 +170,7 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
     .from('courses')
     .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)', { count: 'exact' })
   if (search) query = query.or(searchFilter(['title', 'slug'], search))
-  if (status !== 'all') query = query.eq('status', status)
+  if (status !== 'all' && COURSE_STATUSES.includes(status)) query = query.eq('status', status)
   if (category !== 'all') query = query.eq('category_id', uuid(category) ?? NO_ID)
 
   const countOf = async (only?: string) => {
@@ -173,7 +182,7 @@ export async function handleAdminListCourses(req: Request): Promise<Response> {
     countOf(), countOf('published'), countOf('pending'), countOf('draft')
   ])
 
-  if (error) return errorResponse(500, 'Failed to load courses: ' + error.message)
+  if (error) return failure(500, 'COURSES_LOAD_FAILED', 'Failed to load courses.', error)
 
   const rows = (data ?? []) as CourseRow[]
   const courses = rows.map(mapCourse)
@@ -304,7 +313,7 @@ export async function handleAdminUpdateCourse(req: Request): Promise<Response> {
   if (error) {
     if (ownerRefused(error)) return errorResponse(422, INVALID_OWNER)
     if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A course with this slug already exists.')
-    return errorResponse(500, 'Failed to update course: ' + error.message)
+    return failure(500, 'COURSE_UPDATE_FAILED', 'Failed to update course.', error)
   }
 
   return json({ course: mapCourse(data as CourseRow) })
@@ -325,7 +334,7 @@ export async function handleAdminDeleteCourse(req: Request): Promise<Response> {
     if (/assessment_attempts/i.test(error.message)) return errorResponse(409, 'Learners have attempted this course\'s assessments, so it cannot be deleted. Archive it instead.')
     if (/order_items/i.test(error.message)) return errorResponse(409, 'This course has orders, which may include free enrollments, so it cannot be deleted. Archive it instead.')
     if (/foreign key constraint/i.test(error.message)) return errorResponse(409, 'Other records depend on this course, so it cannot be deleted. Archive it instead.')
-    return errorResponse(500, 'Failed to delete course: ' + error.message)
+    return failure(500, 'COURSE_DELETE_FAILED', 'Failed to delete course.', error)
   }
 
   return new Response(null, { status: 204, headers: corsHeaders })
@@ -603,7 +612,7 @@ export async function handleListCourses(req: Request): Promise<Response> {
   const { data, count, error } = await query.order('created_at', { ascending: false }).order('id')
     .range(offset, offset + limit - 1)
   if (error?.code === 'PGRST103') return json({ courses: [], hasMore: false }) // offset is past the end
-  if (error) return errorResponse(500, 'Failed to load courses: ' + error.message)
+  if (error) return failure(500, 'COURSES_LOAD_FAILED', 'Failed to load courses.', error)
   return json({
     courses: data.map((c) => mapCourse(c as CourseRow)),
     total: count ?? data.length, hasMore: (count ?? 0) > offset + data.length
@@ -619,7 +628,7 @@ export async function handleMyCourses(req: Request): Promise<Response> {
     .select('*, categories(id,name), instructors:profiles!courses_instructor_id_fkey(id,name)')
     .eq('instructor_id', guard.profile.id)
     .order('created_at', { ascending: false })
-  if (error) return errorResponse(500, 'Failed to load courses: ' + error.message)
+  if (error) return failure(500, 'COURSES_LOAD_FAILED', 'Failed to load courses.', error)
   return json({ courses: (data ?? []).map((c) => mapCourse(c as CourseRow)) })
 }
 

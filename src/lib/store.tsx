@@ -78,7 +78,7 @@ interface AppState {
   dismissToast: (id: string) => void
   updateProfile: (patch: Partial<AuthUser>) => Promise<{ ok: boolean; error?: string }>
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>
-  deleteAccount: () => Promise<{ ok: boolean; error?: string }>
+  deleteAccount: (password: string) => Promise<{ ok: boolean; error?: string }>
   updatePreferences: (patch: Partial<UserPreferences>) => Promise<{ ok: boolean; error?: string }>
   changeEmail: (newEmail: string, password: string) => Promise<{ ok: boolean; error?: string; pendingEmail?: string }>
   uploadAvatar: (dataUrl: string) => Promise<{ ok: boolean; error?: string; avatar?: string }>
@@ -500,20 +500,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [currentUser, logout])
 
-  const deleteAccount = useCallback(async () => {
+  const deleteAccount = useCallback(async (password: string) => {
     const token = getStoredToken()
     if (!currentUser || !token) return { ok: false, error: i18n.t('common.loginRequired') }
     try {
-      await authApi.deleteAccount(token)
+      await authApi.deleteAccount(token, password)
+      const userId = currentUser.id
+      clearAnswers()
+      try {
+        const names = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+        names.forEach((name) => {
+          if (name?.startsWith(`dha:notes:${userId}:`) || name?.startsWith(`dha:studio:${userId}:`)) localStorage.removeItem(name)
+        })
+      } catch { /* Storage may be unavailable. */ }
       setSignedOut(true)
-      clearStoredToken()
-      setCurrentUser(null)
-      setAuthStatus('unauthenticated')
+      clearSession()
       return { ok: true }
     } catch (err) {
       return { ok: false, error: errorMessage(err) }
     }
-  }, [currentUser])
+  }, [clearSession, currentUser])
 
   const updatePreferences = useCallback(async (patch: Partial<UserPreferences>) => {
     const token = getStoredToken()

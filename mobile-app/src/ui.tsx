@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Client } from './api'
 import { t } from './i18n'
-import { isExternal } from './media'
+import { isExternal, isSafeRedirect } from './media'
 import { currentTheme, palettes, useTheme, type Palette } from './theme'
 
 /** False for a screen that is kept underneath another one. */
@@ -64,17 +64,30 @@ export function useLeaveGuard(guard: Guard | false) {
   const holder = useContext(LeaveGuard)
   // A screen kept underneath another one asks again once it is back on top.
   const active = useContext(Active)
+  const title = guard ? guard.title : undefined
+  const message = guard ? guard.message : undefined
+  const leave = guard ? guard.leave : undefined
+  const stay = guard ? guard.stay : undefined
   useEffect(() => {
-    if (!guard || !active) return
-    holder.current = guard
+    if (!title || !active) return
+    holder.current = { title, message: message ?? '', leave: leave ?? '', stay: stay ?? '' }
     return () => { holder.current = null }
-  }, [holder, active, !!guard])
+  }, [holder, active, title, message, leave, stay])
 }
 
 /** Opens a link in the phone's own browser, mail or dialler app. */
 export async function openExternal(url: string) {
   if (!isExternal(url)) return
   try { await Linking.openURL(url) } catch { Alert.alert(t('common.cannotOpen'), undefined, [{ text: t('common.close') }]) }
+}
+
+/** Opens bank apps and Android intent links, and reports anything that cannot be opened safely. */
+export async function openSafeLink(url: string) {
+  if (!isSafeRedirect(url)) {
+    Alert.alert(t('common.cannotOpen'), undefined, [{ text: t('common.close') }])
+    return false
+  }
+  try { await Linking.openURL(url); return true } catch { Alert.alert(t('common.cannotOpen'), undefined, [{ text: t('common.close') }]); return false }
 }
 
 export function Button({ label, onPress, secondary, disabled, selected }: {

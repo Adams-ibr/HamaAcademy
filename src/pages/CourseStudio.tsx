@@ -786,7 +786,7 @@ export default function CourseStudio() {
                 {draft.objectives.map((o, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <ListChecks className="h-4 w-4 shrink-0 text-success" />
-                    <input value={o} onChange={(e) => setDraft((d) => ({ ...d, objectives: d.objectives.map((x, j) => (j === i ? e.target.value : x)) }))} className="input-base py-1.5 text-sm" placeholder={t('instrCourses.objectivePlaceholder')} />
+                    <input aria-label={t('instrCourses.objectivePlaceholder')} value={o} onChange={(e) => setDraft((d) => ({ ...d, objectives: d.objectives.map((x, j) => (j === i ? e.target.value : x)) }))} className="input-base py-1.5 text-sm" placeholder={t('instrCourses.objectivePlaceholder')} />
                     <button onClick={() => setDraft((d) => ({ ...d, objectives: d.objectives.filter((_, j) => j !== i) }))} className="rounded p-1.5 text-muted hover:text-danger" aria-label={t('common.remove')}><Trash2 className="h-4 w-4" /></button>
                   </div>
                 ))}
@@ -801,7 +801,7 @@ export default function CourseStudio() {
                 {draft.requirements.map((r, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-                    <input value={r} onChange={(e) => setDraft((d) => ({ ...d, requirements: d.requirements.map((x, j) => (j === i ? e.target.value : x)) }))} className="input-base py-1.5 text-sm" placeholder={t('instrCourses.requirementPlaceholder')} />
+                    <input aria-label={t('instrCourses.requirementPlaceholder')} value={r} onChange={(e) => setDraft((d) => ({ ...d, requirements: d.requirements.map((x, j) => (j === i ? e.target.value : x)) }))} className="input-base py-1.5 text-sm" placeholder={t('instrCourses.requirementPlaceholder')} />
                     <button onClick={() => setDraft((d) => ({ ...d, requirements: d.requirements.filter((_, j) => j !== i) }))} className="rounded p-1.5 text-muted hover:text-danger" aria-label={t('common.remove')}><Trash2 className="h-4 w-4" /></button>
                   </div>
                 ))}
@@ -816,7 +816,7 @@ export default function CourseStudio() {
             <div className="mt-4 aspect-[16/9] w-full overflow-hidden rounded-card bg-brand-900">
               {draft.thumbnail ? <img src={draft.thumbnail} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-brand-200"><ImagePlus className="h-8 w-8" /></div>}
             </div>
-            <input value={draft.thumbnail} onChange={(e) => patch({ thumbnail: e.target.value })} className="input-base mt-3" placeholder="https://…" />
+            <input aria-label={t('instrCourses.courseThumbnail')} value={draft.thumbnail} onChange={(e) => patch({ thumbnail: e.target.value })} className="input-base mt-3" placeholder="https://…" />
             <Button variant="outline" className="mt-2 w-full" onClick={() => patch({ thumbnail: placeholderThumb() })}><Sparkles className="h-4 w-4" /> {t('instrCourses.thumbnailUploaded')}</Button>
           </div>
         </div>
@@ -875,7 +875,7 @@ export default function CourseStudio() {
                     <h2 className="font-display text-lg font-semibold text-ink">{t('instrCourses.sectionTitle')}</h2>
                     <button onClick={() => removeSection(sel.section)} className="flex items-center gap-1 text-sm text-danger hover:underline"><Trash2 className="h-4 w-4" /> {t('common.delete')}</button>
                   </div>
-                  <Input value={s.title} onChange={(e) => setSectionTitle(sel.section, e.target.value)} placeholder={t('instrCourses.sectionTitlePlaceholder')} />
+                  <Input aria-label={t('instrCourses.sectionTitle')} value={s.title} onChange={(e) => setSectionTitle(sel.section, e.target.value)} placeholder={t('instrCourses.sectionTitlePlaceholder')} />
                   <div className="space-y-2">
                     {s.lessons.map((l, li) => (
                       <div key={l.id} className="flex items-center gap-2 rounded-card border border-line px-3 py-2">
@@ -905,7 +905,7 @@ export default function CourseStudio() {
                     <h2 className="font-display text-lg font-semibold text-ink">{t('instrCourses.lessonTitle')}</h2>
                     <button onClick={() => removeLesson(sel.section, sel.lesson!)} className="flex items-center gap-1 text-sm text-danger hover:underline"><Trash2 className="h-4 w-4" /> {t('common.delete')}</button>
                   </div>
-                  <Input value={l.title} onChange={(e) => patchLesson(sel.section, sel.lesson!, { title: e.target.value })} placeholder={t('instrCourses.lessonTitlePlaceholder')} />
+                  <Input aria-label={t('instrCourses.lessonTitle')} value={l.title} onChange={(e) => patchLesson(sel.section, sel.lesson!, { title: e.target.value })} placeholder={t('instrCourses.lessonTitlePlaceholder')} />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <label htmlFor="coursestudio-lessontype" className="label-base">{t('instrCourses.lessonType')}</label>
@@ -940,7 +940,7 @@ export default function CourseStudio() {
                       </label>
                       <button type="button" className="chip" onClick={() => { const q = window.prompt(i18n.t('instrCourses.promptQuestion')); if (q) { const answer = window.prompt(i18n.t('instrCourses.promptAnswer')); if (answer) insertLessonMarkup(sel.section, sel.lesson!, `<details class="my-4 rounded-lg border p-4"><summary><strong>Knowledge check: ${q.replace(/[<>]/g, '')}</strong></summary><p class="mt-3">${answer.replace(/[<>]/g, '')}</p></details>`) } }}>{t('instrCourses.addQuestion')}</button>
                     </div>
-                    <textarea id={`lesson-content-${sel.section}-${sel.lesson}`} value={l.content} onChange={(e) => patchLesson(sel.section, sel.lesson!, { content: e.target.value })} rows={14} className="input-base rounded-t-none font-mono text-sm" placeholder={t('instrCourses.editorPlaceholder')} />
+                    <textarea aria-label={t('instrCourses.editorPlaceholder')} id={`lesson-content-${sel.section}-${sel.lesson}`} value={l.content} onChange={(e) => patchLesson(sel.section, sel.lesson!, { content: e.target.value })} rows={14} className="input-base rounded-t-none font-mono text-sm" placeholder={t('instrCourses.editorPlaceholder')} />
                     <p className="mt-1 text-xs text-muted">{t('instrCourses.editorHint')}</p>
                   </div>
                 </div>
@@ -1024,7 +1024,7 @@ export default function CourseStudio() {
                               ) : (
                                 <input type="checkbox" checked={isCorrect} onChange={() => patchQuestion(ai, qi, { answer: isCorrect ? q.answer.split('|').filter((x) => x !== String(oi)).join('|') : [...q.answer.split('|').filter(Boolean), String(oi)].join('|') })} className="h-4 w-4 accent-brand-500" />
                               )}
-                              <input value={opt} onChange={(e) => patchQuestion(ai, qi, { options: q.options.map((x, j) => (j === oi ? e.target.value : x)) })} className="input-base py-1.5 text-sm" placeholder={`${t('instrCourses.option', { n: oi + 1 })}`} />
+                              <input aria-label={`${t('instrCourses.option', { n: oi + 1 })}`} value={opt} onChange={(e) => patchQuestion(ai, qi, { options: q.options.map((x, j) => (j === oi ? e.target.value : x)) })} className="input-base py-1.5 text-sm" placeholder={`${t('instrCourses.option', { n: oi + 1 })}`} />
                               <button onClick={() => patchQuestion(ai, qi, { options: q.options.filter((_, j) => j !== oi),
                                 answer: q.answer.split('|').filter(x => x && x !== String(oi))
                                   .map(x => Number(x) > oi ? String(Number(x) - 1) : x).join('|') })} className="rounded p-1 text-muted hover:text-danger" aria-label={t('common.remove')}><Trash2 className="h-4 w-4" /></button>
@@ -1089,7 +1089,7 @@ export default function CourseStudio() {
                   <Input label={t('instrCourses.faqQuestion')} value={f.q} onChange={(e) => patchFaq(fi, { q: e.target.value })} className="flex-1" />
                   <button onClick={() => removeFaq(fi)} className="mt-5 shrink-0 rounded p-2 text-muted hover:text-danger" aria-label={t('common.remove')}><Trash2 className="h-4 w-4" /></button>
                 </div>
-                <textarea value={f.a} onChange={(e) => patchFaq(fi, { a: e.target.value })} rows={3} className="input-base" placeholder={t('instrCourses.faqAnswer')} />
+                <textarea aria-label={t('instrCourses.faqAnswer')} value={f.a} onChange={(e) => patchFaq(fi, { a: e.target.value })} rows={3} className="input-base" placeholder={t('instrCourses.faqAnswer')} />
               </div>
             ))}
           </div>

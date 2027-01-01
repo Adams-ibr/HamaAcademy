@@ -145,7 +145,7 @@ export function InstructorStudents() {
         <div className="card p-12 text-center text-sm text-muted">{t('instrDash.noStudents')}</div>
       ) : (
         <div className="card overflow-hidden">
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label={t('instrDash.students')} className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">
@@ -224,31 +224,33 @@ export function InstructorEarnings() {
         {rows.length === 0 ? (
           <div className="p-12 text-center text-sm text-muted">{t('instrDash.noData')}</div>
         ) : (
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">
-                <th className="px-5 py-3 font-semibold">{t('instrDash.course')}</th>
-                <th className="px-5 py-3 font-semibold">{t('instrDash.enrollments')}</th>
-                <th className="px-5 py-3 font-semibold">{t('instrDash.revenue')}</th>
-                <th className="px-5 py-3 font-semibold">{t('instrDash.yourShare')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rows.map((c) => (
-                <tr key={c.id} className="hover:bg-paper/60">
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-3">
-                      {c.thumbnail ? <img src={c.thumbnail} alt="" className="h-10 w-16 shrink-0 rounded object-cover" /> : <span className="h-10 w-16 shrink-0 rounded bg-brand-900" />}
-                      <span className="font-medium text-ink">{c.title}</span>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3 text-muted">{c.studentCount.toLocaleString()}</td>
-                  <td className="px-5 py-3 text-muted">{formatAmount(c.gross)}</td>
-                  <td className="px-5 py-3 font-semibold text-success">{formatAmount(c.earnings)}</td>
+          <div tabIndex={0} role="region" aria-label={t('instrDash.earnings')} className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">
+                  <th className="px-5 py-3 font-semibold">{t('instrDash.course')}</th>
+                  <th className="px-5 py-3 font-semibold">{t('instrDash.enrollments')}</th>
+                  <th className="px-5 py-3 font-semibold">{t('instrDash.revenue')}</th>
+                  <th className="px-5 py-3 font-semibold">{t('instrDash.yourShare')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {rows.map((c) => (
+                  <tr key={c.id} className="hover:bg-paper/60">
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        {c.thumbnail ? <img src={c.thumbnail} alt="" className="h-10 w-16 shrink-0 rounded object-cover" /> : <span className="h-10 w-16 shrink-0 rounded bg-brand-900" />}
+                        <span className="font-medium text-ink">{c.title}</span>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3 text-muted">{c.studentCount.toLocaleString()}</td>
+                    <td className="px-5 py-3 text-muted">{formatAmount(c.gross)}</td>
+                    <td className="px-5 py-3 font-semibold text-success">{formatAmount(c.earnings)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>

@@ -4,6 +4,18 @@ export default {
     tagline: 'Kọ́ ẹ̀kọ́ láìsí àléèkà. Kọ́ àwọn ọgbọ́n tó ṣe pàtàkì.'
   },
 
+  faqItems: {
+    certsQ: "Báwo ni àwọn ẹ̀rí ṣe ń ṣiṣẹ́?",
+    certsA: "Nínú àwọn ẹ̀kọ́ tí ó ní ẹ̀rí, parí gbogbo ẹ̀kọ́ kí o sì ye gbogbo ìdánwò. Ẹ̀rí rẹ yóò hàn lábẹ́ Ẹ̀rí.",
+    questionQ: "Báwo ni mo ṣe lè béèrè ìbéèrè?",
+    questionA: "Ṣí Àwùjọ láti fi ọ̀rọ̀ ránsẹ́ nínú ọ̀kan nínú àwọn ẹ̀kọ́ rẹ. O tún lè fi ìfiránṣẹ́ ìkọ̀kọ̀ ránṣẹ́ sí olùkọ́ rẹ.",
+    deadlinesQ: "Níbo ni mo ti lè rí àwọn àkókò ìparí mi?",
+    deadlinesA: "Kàlẹ́ńdà rẹ ń fi àwọn iṣẹ́ tí ó kù pẹ̀lú àwọn ọjọ́ ìparí hàn. Ṣí Àwọn Iṣẹ́ láti fi iṣẹ́ rẹ sílẹ̀ kí o sì rí ìdáhùn.",
+    ordersQ: "Níbo ni mo ti lè yẹ àwọn òdà mi wò?",
+    ordersA: "Wọlé kí o sì yan Àwọn Òdà Mi nínú pátákó akẹ́kọ̀ọ́.",
+    noMatches: "Kò sí ìbéèrè tí ó bá ìwádìí rẹ mu."
+  },
+
   common: {
     offline: "A kò lè kàn sí sáfà. Yẹ ìsopọ̀ íńtánẹ́ẹ̀tì rẹ wò kí o sì tún gbìyànjú.",
     loginRequired: "Wọlé láti tẹ̀síwájú.",
@@ -175,7 +187,8 @@ export default {
     deleteData: 'Pípà àkọọ́lẹ̀ rẹ́ yóò yọ profáìlì rẹ, àwọn àlàyé ìwọlé, ìforúkọsílẹ̀, ìtẹ̀síwájú ẹ̀kọ́, àwọn ìgbìyànjú ìdánwò, àwọn ẹ̀rí, àwọn ìfiránṣẹ́, àkójọ ifẹ́, kàtì, àti àwọn àkọsílẹ̀ àṣẹ tó so mọ́ àkọọ́lẹ̀ rẹ.',
     deleteCourses: 'Tí o bá ní àwọn ẹ̀kọ́ tí o ní, olùṣàkóso kan gbọ́dọ̀ pín wọn fún olùkọ́ mìíràn kí a tó lè pa àkọọ́lẹ̀ rẹ́.',
     deleteSignIn: 'Wọlé sí àkọọ́lẹ̀ tí o fẹ́ pa. Tí o kò bá lè wọlé, kàn sí ìrànlọ́wọ́ láti àdírẹ́sì ímèèlì tó wà nínú àkọọ́lẹ̀ náà.',
-    deleteSignedIn: 'O wọlé gẹ́gẹ́ bí {{email}}.'
+    deleteSignedIn: 'O wọlé gẹ́gẹ́ bí {{email}}.',
+    deletePasswordRequired: 'Tẹ ọ̀rọ̀ àsìírí rẹ lọ́wọ́lọ́wọ́ láti pa àkọọ́lẹ̀ rẹ́.'
   },
   theme: {
     night: 'Ipò òru',
@@ -626,6 +639,7 @@ export default {
     removedFromCart: 'A ti yọ kúrò nínú àpótí ra',
     addedToCart: 'A ti fi kún àpótí ra',
     inCart: 'Ó wà nínú àpótí ra ✓',
+    removeFromCart: 'Yọ kúrò nínú àpótí ra',
     addToCart: 'Fi kún àpótí ra',
     removedFromWishlist: 'A ti yọ kúrò nínú àkójọ ààyò'
   },

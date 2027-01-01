@@ -278,7 +278,7 @@ export function AdminPayments() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-bold text-ink">{t('admin2.payments')}</h1>
           <p className="mt-1 text-sm text-muted">{t('admin2.paymentsLoading')}</p>
@@ -447,8 +447,8 @@ export function AdminAnnouncements() {
         <div className="space-y-4">
           <Input label={t('admin2.title')} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('admin2.titlePlaceholder')} />
           <div>
-            <label className="label-base">{t('admin2.message')}</label>
-            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={4} className="input-base" placeholder={t('admin2.messagePlaceholder')} />
+            <label htmlFor="admin2-announcement-message" className="label-base">{t('admin2.message')}</label>
+            <textarea id="admin2-announcement-message" value={body} onChange={(e) => setBody(e.target.value)} rows={4} className="input-base" placeholder={t('admin2.messagePlaceholder')} />
           </div>
           <Button variant="primary" onClick={post} disabled={!title.trim() || posting}>{posting ? t('admin2.posting') : t('admin2.postAnnouncement')}</Button>
         </div>
@@ -571,7 +571,7 @@ export function AdminReports() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-ink">{t('admin2.reports')}</h1>
           <p className="mt-1 text-sm text-muted">{t('admin2.reportsDesc')}</p>
@@ -589,10 +589,10 @@ export function AdminReports() {
       ) : (
         <>
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="card p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-card bg-brand-50 p-2.5 text-brand-700"><Users className="h-4 w-4" /></div>
+            <div className="card min-w-0 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="shrink-0 rounded-card bg-brand-50 p-2.5 text-brand-700"><Users className="h-4 w-4" /></div>
                   <div>
                     <p className="font-semibold text-ink">{t('admin2.userGrowth')}</p>
                     <p className="text-xs text-muted">{t('admin2.userGrowthDesc')}</p>
@@ -616,10 +616,10 @@ export function AdminReports() {
               </div>
             </div>
 
-            <div className="card p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-card bg-brand-50 p-2.5 text-brand-700"><BookOpen className="h-4 w-4" /></div>
+            <div className="card min-w-0 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="shrink-0 rounded-card bg-brand-50 p-2.5 text-brand-700"><BookOpen className="h-4 w-4" /></div>
                   <div>
                     <p className="font-semibold text-ink">{t('admin2.coursePerformance')}</p>
                     <p className="text-xs text-muted">{t('admin2.coursePerformanceDesc')}</p>
@@ -646,10 +646,10 @@ export function AdminReports() {
               )}
             </div>
 
-            <div className="card p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-card bg-brand-50 p-2.5 text-brand-700"><Banknote className="h-4 w-4" /></div>
+            <div className="card min-w-0 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="shrink-0 rounded-card bg-brand-50 p-2.5 text-brand-700"><Banknote className="h-4 w-4" /></div>
                   <div>
                     <p className="font-semibold text-ink">{t('admin2.revenueSummary')}</p>
                     <p className="text-xs text-muted">{t('admin2.revenueSummaryDesc')}</p>
@@ -666,10 +666,10 @@ export function AdminReports() {
               <p className="mt-4 text-xs text-muted">{report.revenue.completed} {t('admin2.completed')} · {t('admin2.refundedOrders', { count: report.revenue.refunded })}</p>
             </div>
 
-            <div className="card p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-card bg-brand-50 p-2.5 text-brand-700"><Award className="h-4 w-4" /></div>
+            <div className="card min-w-0 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="shrink-0 rounded-card bg-brand-50 p-2.5 text-brand-700"><Award className="h-4 w-4" /></div>
                   <div>
                     <p className="font-semibold text-ink">{t('admin2.certIssuance')}</p>
                     <p className="text-xs text-muted">{t('admin2.certIssuanceDesc')}</p>
@@ -691,10 +691,10 @@ export function AdminReports() {
               </div>
             </div>
 
-            <div className="card p-5 lg:col-span-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-card bg-brand-50 p-2.5 text-brand-700"><FileText className="h-4 w-4" /></div>
+            <div className="card min-w-0 p-5 lg:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="shrink-0 rounded-card bg-brand-50 p-2.5 text-brand-700"><FileText className="h-4 w-4" /></div>
                   <div>
                     <p className="font-semibold text-ink">{t('admin2.assessAnalytics')}</p>
                     <p className="text-xs text-muted">{t('admin2.assessAnalyticsDesc')}</p>
@@ -718,9 +718,9 @@ export function AdminReports() {
 
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-card bg-paper p-3">
-      <p className="text-[11px] uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 text-lg font-semibold text-ink">{value}</p>
+    <div className="min-w-0 rounded-card bg-paper p-3">
+      <p className="break-words text-[11px] uppercase tracking-wide text-muted [overflow-wrap:anywhere]">{label}</p>
+      <p className="mt-1 break-words text-base font-semibold text-ink [overflow-wrap:anywhere] sm:text-lg">{value}</p>
     </div>
   )
 }
@@ -873,7 +873,7 @@ function Toggle({ on, onToggle, label }: { on: boolean; onToggle: () => void; la
   return (
     <div className="flex items-center justify-between border-b border-line py-3 last:border-0">
       <span className="text-sm font-medium text-ink">{label}</span>
-      <button type="button" role="switch" aria-checked={on} onClick={onToggle} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? 'bg-brand-500' : 'bg-line'}`}>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onToggle} className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? 'bg-brand-500' : 'bg-line'}`}>
         <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
       </button>
     </div>

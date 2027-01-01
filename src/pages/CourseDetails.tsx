@@ -333,16 +333,6 @@ export default function CourseDetails() {
                 </div>
               )}
 
-              {related.length > 0 && (
-                <section className="border-t border-line bg-surface py-12">
-                  <div className="container-page">
-                    <h2 className="mb-6 text-xl font-semibold text-ink">{t('course.moreIn', { name: category?.name })}</h2>
-                    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                      {related.map((c) => <CourseCard key={c.id} course={c} />)}
-                    </div>
-                  </div>
-                </section>
-              )}
             </div>
           </div>
 
@@ -362,6 +352,17 @@ export default function CourseDetails() {
           </div>
         </div>
       </section>
+
+      {related.length > 0 && (
+        <section className="border-t border-line bg-surface py-12">
+          <div className="container-page">
+            <h2 className="mb-6 text-xl font-semibold text-ink">{t('course.moreIn', { name: category?.name })}</h2>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {related.map((c) => <CourseCard key={c.id} course={c} />)}
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   )
 }

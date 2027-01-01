@@ -9,7 +9,7 @@ import { motion } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
 import { publicApi } from '../lib/api/auth'
 import type { AdminCourse, AdminCategory, PublicInstructor } from '../lib/api/auth'
-import { FAQS } from '../lib/faqs'
+import { getFaqs } from '../lib/faqs'
 import { useLearning, type Editorial } from '../lib/api/learning'
 import { CourseCard, InstructorCard } from '../components/cards'
 import { CategoryCarousel } from '../components/CategoryCarousel'
@@ -87,6 +87,7 @@ export default function Landing() {
   const { data, error: editorialError, request: reloadEditorial } = useLearning<Editorial>('editorial')
   const { paths: LEARNING_PATHS = [], plans: PLANS = [], testimonials: TESTIMONIALS = [] } = data ?? {}
   const { t } = useTranslation()
+  const faqs = getFaqs(t)
 
   // API data
   const [categories, setCategories] = useState<AdminCategory[]>([])
@@ -512,7 +513,7 @@ export default function Landing() {
           </div>
         </Reveal>
         <div className="card px-6">
-          {FAQS.map((f, i) => (
+          {faqs.map((f, i) => (
             <Accordion key={i} title={<span>{f.q}</span>} defaultOpen={i === 0}>
               <p className="text-sm leading-relaxed text-muted">{f.a}</p>
             </Accordion>

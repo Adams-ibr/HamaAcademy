@@ -38,8 +38,8 @@ export default function Assignments({ teaching = false }: { teaching?: boolean }
           <option value="">{t('asgn.selectCourse')}</option>
           {courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
-        <input className="input-base" name="title" placeholder={t('asgn.titlePlaceholder')} required />
-        <textarea className="input-base sm:col-span-2" name="description" placeholder={t('asgn.instructions')} required />
+        <input className="input-base" name="title" aria-label={t('asgn.titlePlaceholder')} placeholder={t('asgn.titlePlaceholder')} required />
+        <textarea className="input-base sm:col-span-2" name="description" aria-label={t('asgn.instructions')} placeholder={t('asgn.instructions')} required />
         <label>{t('asgn.dueLabel')}<input type="datetime-local" name="deadline" className="input-base" /></label>
         <label>{t('asgn.pointsLabel')}<input type="number" name="points" min={1} max={10000} defaultValue={100} required className="input-base" /></label>
         <Button variant="primary" type="submit" disabled={saving || !courses.length}>{t('asgn.create')}</Button>
@@ -66,8 +66,8 @@ export default function Assignments({ teaching = false }: { teaching?: boolean }
           </section>)}
           {!a.submissions.length && (teaching ? <p>{t('asgn.noSubmissions')}</p> : closed ? <p>{t('asgn.closed')}</p> :
             <form className="space-y-3" onSubmit={submit('submit', { assignmentId: a.id })}>
-              <textarea className="input-base" name="text" placeholder={t('asgn.answerPlaceholder')} />
-              <input className="input-base" type="url" name="link" placeholder={t('asgn.linkPlaceholder')} />
+              <textarea className="input-base" name="text" aria-label={t('asgn.answerPlaceholder')} placeholder={t('asgn.answerPlaceholder')} />
+              <input className="input-base" type="url" name="link" aria-label={t('asgn.linkPlaceholder')} placeholder={t('asgn.linkPlaceholder')} />
               <Button variant="primary" type="submit" disabled={saving}>{t('asgn.submit')}</Button>
             </form>)}
         </article>

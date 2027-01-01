@@ -4,7 +4,7 @@ import {
   LifeBuoy, Mail, MessageSquare, Search, ShieldCheck, Sparkles, Star, Users
 } from 'lucide-react'
 import { useState } from 'react'
-import { FAQS } from '../lib/faqs'
+import { getFaqs } from '../lib/faqs'
 import { useLearning, type Editorial } from '../lib/api/learning'
 import type { PublicInstructor, AdminCourseListResult } from '../lib/api/auth'
 import { useTranslation } from 'react-i18next'
@@ -72,7 +72,7 @@ export function Pricing() {
 
 export function About() {
   const nav = useNavigate()
-  const { data } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
+  const { data, error, request } = useLearning<{ instructors: PublicInstructor[] }>('instructors')
   const INSTRUCTORS = data?.instructors ?? []
   const { t } = useTranslation()
   return (
@@ -108,17 +108,27 @@ export function About() {
           <Reveal>
             <h2 className="mb-10 text-center font-display text-2xl font-semibold text-ink">{t('mktg.teamTitle')}</h2>
           </Reveal>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {INSTRUCTORS.slice(0, 4).map((i, idx) => (
-              <Reveal key={i.id} delay={Math.min(idx * 0.07, 0.28)}>
-                <div className="card flex flex-col items-center p-6 text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">
-                  <Avatar name={i.name} size="lg" />
-                  <p className="mt-3 font-semibold text-ink">{i.name}</p>
-                  <p className="text-sm text-muted">{i.title}</p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
+          {error ? (
+            <LoadError message={t('common.loadFailed')} onRetry={request} />
+          ) : !data ? (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, i) => <div key={i} className="card h-40 animate-pulse bg-paper" />)}
+            </div>
+          ) : INSTRUCTORS.length === 0 ? (
+            <EmptyState icon={<Users className="h-6 w-6" />} title={t('mktg.noInstructors')} message={t('mktg.noInstructorsBody')} />
+          ) : (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {INSTRUCTORS.slice(0, 4).map((i, idx) => (
+                <Reveal key={i.id} delay={Math.min(idx * 0.07, 0.28)}>
+                  <div className="card flex flex-col items-center p-6 text-center transition-all duration-300 hover:-translate-y-1 hover:shadow-lift">
+                    <Avatar name={i.name} size="lg" />
+                    <p className="mt-3 font-semibold text-ink">{i.name}</p>
+                    <p className="text-sm text-muted">{i.title}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </div>
+          )}
         </div>
       </section>
       <section className="container-page py-8 text-center">
@@ -338,6 +348,8 @@ export function Support() {
   const { data } = useLearning<{ settings: { supportEmail: string } }>('settings')
   const address = data?.settings.supportEmail || 'info@hamaacademy.com'
   const { t } = useTranslation()
+  const faqs = getFaqs(t)
+  const matchingFaqs = faqs.filter(f => `${f.q} ${f.a}`.toLowerCase().includes(query.toLowerCase()))
   const topics = ['courseHelp', 'billing', 'certificates', 'technicalIssue', 'other']
   const [form, setForm] = useState({ name: '', email: '', topic: 'courseHelp', message: '' })
   return (
@@ -360,7 +372,12 @@ export function Support() {
             <h2 className="mb-5 text-xl font-semibold text-ink">{t('mktg.faq')}</h2>
           </Reveal>
           <div className="card px-6">
-            {FAQS.filter(f => `${f.q} ${f.a}`.toLowerCase().includes(query.toLowerCase())).map((f, i) => (
+            {matchingFaqs.length === 0 ? (
+              <div className="px-2 py-10 text-center">
+                <p className="text-sm text-muted">{t('faqItems.noMatches')}</p>
+                <a href={`mailto:${address}`} className="mt-3 inline-block text-sm font-medium text-brand-700 hover:underline">{t('mktg.contactSupport')}</a>
+              </div>
+            ) : matchingFaqs.map((f, i) => (
               <Accordion key={i} title={f.q} defaultOpen={i === 0}>
                 <p className="text-sm text-muted">{f.a}</p>
               </Accordion>

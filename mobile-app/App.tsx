@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
-import { ActivityIndicator, Alert, AppState, BackHandler, I18nManager, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, AppState, BackHandler, I18nManager, Image, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as SecureStore from 'expo-secure-store'
@@ -9,10 +9,10 @@ import { client, RequestError, type Session, type User } from './src/api'
 import { keepProgress, sendProgress, unsentProgress } from './src/course'
 import { known, language, languageKey, languages, pickLanguage, setLanguage, subscribeLanguage, t } from './src/i18n'
 import { canGoBack, navigate, start, tabs, tools, top, type Go, type NavAction, type Route } from './src/navigation'
-import { Active, Button, Empty, Frame, type Guard, LeaveGuard, s } from './src/ui'
+import { Active, Button, Empty, Field, Frame, type Guard, LeaveGuard, s } from './src/ui'
 import { loadStoredTheme, useTheme } from './src/theme'
 import { Catalogue, CourseDetail, PendingPayment, Saved, Purchases } from './src/Catalogue'
-import { Checkout } from './src/Checkout'
+import { Checkout, paymentKey } from './src/Checkout'
 import { Contents, LessonScreen } from './src/Lesson'
 import { Login } from './src/Login'
 import { Library, Certificates, Assessments, Attempt } from './src/Study'
@@ -110,12 +110,16 @@ function Academy() {
 
   // The sign-in now in use. An answer for an older one is ignored.
   const active = useRef<string | undefined>(undefined)
-  const adopt = useCallback((next: Session) => {
+  const adopt = useCallback(async (next: Session) => {
     active.current = next.token
+    const { id, name, email, role } = next.user
+    await Promise.all([
+      SecureStore.setItemAsync(tokenKey, next.token),
+      SecureStore.setItemAsync(userKey, JSON.stringify({ id, name, email, role }))
+    ]).catch(() => {})
+    if (active.current !== next.token) return
     setSession(next)
     setRestoreError(undefined)
-    const { id, name, email, role } = next.user
-    SecureStore.setItemAsync(userKey, JSON.stringify({ id, name, email, role })).catch(() => {})
   }, [])
   /** After an expired sign-in the screens stay where they are, and ask for a new one. */
   const forget = useCallback(async (expired = false) => {
@@ -142,40 +146,54 @@ function Academy() {
   /** An expired sign-in keeps unsent lessons and answers for the next one. Signing out does not. */
   const [leaving, setLeaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [password, setPassword] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const purgeUserStorage = async (id: string) => {
+    const keys = new Set([`hama.progress.${id}`, `hama.answers.${id}`, paymentKey(id)])
+    try {
+      for (const key of await AsyncStorage.getAllKeys()) {
+        if (key.startsWith('hama.') && key.endsWith(`.${id}`)) keys.add(key)
+      }
+    } catch { /* Locked or unavailable storage is cleared below as far as possible. */ }
+    await Promise.all([...keys].map(key => AsyncStorage.removeItem(key).catch(() => {})))
+  }
   const signOut = async () => {
     setLeaving(true)
     const unsent = await unsentProgress(api).finally(() => setLeaving(false))
-    const finish = () => {
+    const finish = async () => {
       // The sign-in may have expired meanwhile.
       if (!token || active.current !== token) return
-      void progress?.clear().catch(() => {})
-      void answers?.clear().catch(() => {})
+      await Promise.all([
+        progress?.clear().catch(() => {}),
+        answers?.clear().catch(() => {}),
+        userId ? AsyncStorage.removeItem(paymentKey(userId)).catch(() => {}) : Promise.resolve()
+      ])
+      if (active.current !== token) return
       void api('logout', {}).catch(() => {})
-      void forget()
+      await forget()
     }
     if (!unsent) return finish()
     if (active.current === token) Alert.alert(t('account.unsentTitle'), t('account.unsentText'), [
       { text: t('account.stay'), style: 'cancel' },
-      { text: t('common.signOut'), style: 'destructive', onPress: finish }
+      { text: t('common.signOut'), style: 'destructive', onPress: () => { void finish() } }
     ])
   }
-  const deleteAccount = async () => {
+  const deleteAccount = async (password: string) => {
     setDeleting(true)
+    setDeleteError('')
     try {
-      await api('account', undefined, 'DELETE')
+      await api('account', { password }, 'DELETE')
+      if (userId) await purgeUserStorage(userId)
       await Promise.all([progress?.clear().catch(() => {}), answers?.clear().catch(() => {})])
+      setDeleteOpen(false)
+      setPassword('')
       await forget()
     } catch (e) {
-      Alert.alert(t('account.deleteFailedTitle'), (e as Error).message, [{ text: t('common.close') }])
+      setDeleteError((e as Error).message)
     } finally {
       setDeleting(false)
     }
-  }
-  const removeAccount = () => {
-    Alert.alert(t('account.deleteTitle'), t('account.deleteText'), [
-      { text: t('account.stay'), style: 'cancel' },
-      { text: t('account.delete'), style: 'destructive', onPress: () => { void deleteAccount() } }
-    ])
   }
   useEffect(() => {
     if (!progress) return
@@ -203,7 +221,7 @@ function Academy() {
       if (cached) { setSession({ token: saved, user: JSON.parse(cached) as User }); known = true }
       setReady(true)
       const { user } = await client(saved)<{ user: User }>('me')
-      if (active.current === saved) adopt({ token: saved, user })
+      if (active.current === saved) await adopt({ token: saved, user })
     } catch (error) {
       if (saved && active.current !== saved) return
       if (error instanceof RequestError && error.status === 401) await forget(true)
@@ -235,8 +253,7 @@ function Academy() {
     </>
     if (to.name === 'Course') return <CourseDetail api={api} id={to.id} signedIn={!!user} go={go} />
     if (!session) return account || <><Login success={async next => {
-      await SecureStore.setItemAsync(tokenKey, next.token)
-      adopt(next)
+      await adopt(next)
       dispatch({ type: 'signedIn' })
     }} /><LanguageSwitch /><ThemeSwitch /></>
     switch (to.name) {
@@ -265,8 +282,24 @@ function Academy() {
         <ThemeSwitch />
         {['admin', 'instructor'].includes(session.user.role) && <Button label={t('account.teaching')} onPress={() => go('Teaching')} />}
         {tools.map(label => <Button key={label} label={t(`page.${label}`)} secondary onPress={() => go(label)} />)}
-        <Button label={t(deleting ? 'common.wait' : 'account.delete')} secondary disabled={deleting} onPress={removeAccount} />
+        <Button label={t(deleting ? 'common.wait' : 'account.delete')} secondary disabled={deleting}
+          onPress={() => { setPassword(''); setDeleteError(''); setDeleteOpen(true) }} />
         <Button label={t(leaving ? 'common.wait' : 'common.signOut')} disabled={leaving} onPress={signOut} />
+        <Modal visible={deleteOpen} transparent animationType="fade" onRequestClose={() => { if (!deleting) setDeleteOpen(false) }}>
+          <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 18 }}>
+            <View style={s.card}>
+              <Text accessibilityRole="header" style={s.title}>{t('account.deleteTitle')}</Text>
+              <Text style={s.text}>{t('account.deleteText')}</Text>
+              <Field label={t('account.deletePasswordLabel')} hint={t('account.deletePasswordHint')} error={deleteError}
+                password value={password} onChangeText={setPassword} autoCapitalize="none" autoCorrect={false}
+                textContentType="password" />
+              <Button label={t(deleting ? 'common.wait' : 'account.delete')} disabled={deleting || !password}
+                onPress={() => { void deleteAccount(password) }} />
+              <Button secondary label={t('account.deleteCancel')} disabled={deleting}
+                onPress={() => { setDeleteOpen(false); setPassword(''); setDeleteError('') }} />
+            </View>
+          </View>
+        </Modal>
       </>
     }
   }

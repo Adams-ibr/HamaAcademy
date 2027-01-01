@@ -3,22 +3,29 @@ import { Link, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { LogIn, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { Button, FormError } from '../components/ui'
+import { Button, FormError, PasswordInput } from '../components/ui'
 
 export default function DeleteAccount() {
   const { currentUser, deleteAccount, toast } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
   const [busy, setBusy] = useState(false)
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
 
-  const remove = async () => {
+  const remove = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!password) {
+      setError(t('legal.deletePasswordRequired'))
+      return
+    }
     if (!window.confirm(t('settings.deleteConfirm'))) return
     setBusy(true)
     setError('')
-    const res = await deleteAccount()
+    const res = await deleteAccount(password)
     setBusy(false)
     if (res.ok) {
+      setPassword('')
       toast(t('settings.accountDeleted'))
       nav('/')
     } else {
@@ -45,10 +52,20 @@ export default function DeleteAccount() {
         {currentUser ? (
           <>
             <p className="text-sm text-muted">{t('legal.deleteSignedIn', { email: currentUser.email })}</p>
-            <FormError>{error}</FormError>
-            <Button variant="outline" onClick={remove} disabled={busy} className="mt-4 text-danger">
-              <Trash2 className="h-4 w-4" /> {busy ? t('common.loading') : t('settings.deleteAccount')}
-            </Button>
+            <form onSubmit={remove} className="mt-4 space-y-4">
+              <PasswordInput
+                label={t('settings.currentPassword')}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                required
+              />
+              <FormError>{error}</FormError>
+              <Button type="submit" variant="outline" disabled={busy} className="text-danger">
+                <Trash2 className="h-4 w-4" /> {busy ? t('common.loading') : t('settings.deleteAccount')}
+              </Button>
+            </form>
           </>
         ) : (
           <>

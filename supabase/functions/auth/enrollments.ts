@@ -1,5 +1,5 @@
 import { mapCourse, mapEnrollment, type CourseRow, type EnrollmentRow } from './courses.ts'
-import { errorResponse, json, readBody, supabase } from './runtime.ts'
+import { errorResponse, failure, json, readBody, supabase } from './runtime.ts'
 import { requireAdmin, requireUser } from './identity.ts'
 import { pathId, uuid } from './users.ts'
 
@@ -31,7 +31,7 @@ export async function handleMyEnrollments(req: Request): Promise<Response> {
     .select('*')
     .eq('user_id', guard.profile.id)
     .order('enrolled_at', { ascending: false })
-  if (error) return errorResponse(500, 'Failed to load enrollments: ' + error.message)
+  if (error) return failure(500, 'ENROLLMENTS_LOAD_FAILED', 'Failed to load enrollments.', error)
 
   const rows = (data ?? []) as EnrollmentRow[]
   const courses = await loadEnrollmentCourses(rows)
@@ -83,7 +83,7 @@ export async function handleMyCertificates(req: Request): Promise<Response> {
     .select('*, courses(id, title, slug, thumbnail, subtitle)')
     .eq('user_id', guard.profile.id)
     .order('issued_at', { ascending: false })
-  if (error) return errorResponse(500, 'Failed to load certificates: ' + error.message)
+  if (error) return failure(500, 'CERTIFICATES_LOAD_FAILED', 'Failed to load certificates.', error)
 
   const certificates = (data ?? []).map((c) => ({
     id: c.id,
@@ -135,7 +135,7 @@ export async function handleVerifyCertificate(req: Request): Promise<Response> {
     error = idError
   }
 
-  if (error) return errorResponse(500, 'Failed to verify certificate: ' + error.message)
+  if (error) return failure(500, 'CERTIFICATE_VERIFY_FAILED', 'Failed to verify certificate.', error)
   if (!data) return errorResponse(404, 'No certificate matches that id or code.')
 
   return json({
@@ -166,7 +166,7 @@ export async function handleAdminListEnrollments(req: Request): Promise<Response
     .select('*, courses(id, title, thumbnail), profiles!enrollments_user_id_fkey(id, name)')
     .order('enrolled_at', { ascending: false })
     .limit(100)
-  if (error) return errorResponse(500, 'Failed to load enrollments: ' + error.message)
+  if (error) return failure(500, 'ENROLLMENTS_LOAD_FAILED', 'Failed to load enrollments.', error)
 
   const enrollments = (data ?? []).map((e) => ({
     id: e.id,
@@ -192,7 +192,7 @@ export async function handleAdminListCertificates(req: Request): Promise<Respons
     .select('*, courses(id, title, thumbnail), profiles!certificates_user_id_fkey(id, name)')
     .order('issued_at', { ascending: false })
     .limit(100)
-  if (error) return errorResponse(500, 'Failed to load certificates: ' + error.message)
+  if (error) return failure(500, 'CERTIFICATES_LOAD_FAILED', 'Failed to load certificates.', error)
 
   const certificates = (data ?? []).map((c) => ({
     id: c.id,

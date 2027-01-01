@@ -9,6 +9,7 @@ The whole API is one Supabase Edge Function, [`supabase/functions/auth/`](supaba
 - **Errors:** an HTTP status with `{ "error": "message" }`. Common ones are `401` not signed in, `403` wrong role or owner, `404`, `409` conflict, `422` invalid input, `429` too many attempts. Some errors add a `code`. The ones a client should act on are `RATE_LIMITED`, `EMAIL_FAILED`, `stale_course`, `USER_OWNS_COURSES`, the [refund decision](#post-adminordersidrefundresolve) codes and the payment codes under [Checkout](#checkout).
 - **Ids:** UUIDs, in either letter case. In the course, user, instructor, order, category and assessment routes, an id that is not a UUID is not found: `404`. As a filter, it matches nothing.
 - **Auth:** `Authorization: Bearer <token>`. The token comes from `POST /login`. It is opaque, not a JWT, and expires after 30 days. Changing or resetting the password, disabling the account, or promoting it through `POST /admin/instructors` revokes every session.
+- **Passwords:** hashed with PBKDF2-SHA256 at 600,000 iterations. Older 100,000-iteration hashes still verify and are rehashed on the next successful sign-in.
 
 | Access | Meaning |
 | --- | --- |
@@ -34,12 +35,12 @@ The `support` role has the same API access as any other user.
 | PATCH | `/profile` | user | Update the user's own profile fields |
 | POST | `/change-password` | user | Needs `currentPassword` and `newPassword`; signs out every session |
 | POST | `/me/email` | user | Ask to change email; needs `newEmail` and `password` |
-| POST | `/me/avatar` | user | Upload a PNG, JPEG, WebP or GIF as a base64 `dataUrl`, 2 MB maximum |
+| POST | `/me/avatar` | user | Upload a PNG, JPEG, WebP or GIF as a base64 `dataUrl`, 2 MB maximum; the file magic bytes must match the declared type |
 | GET | `/me/preferences` | user | Notification, privacy and language preferences |
 | PUT | `/me/preferences` | user | Update those preferences |
 | GET | `/me/sessions` | user | The user's latest 50 sessions |
 | POST | `/me/sessions/revoke` | user | Sign out every session except the current one |
-| DELETE | `/account` | user | Permanently delete the account and its orders; `204`, or `409` as below |
+| DELETE | `/account` | user | Requires the current `password`; close the account; `204`, or `400`/`409`/`422` as below |
 
 **Register.** `POST /register` takes `{ name, email, password }` and returns `201` with `{ "user": { ... }, "pendingConfirmation": true }` and **no token**. Any `role` sent is ignored: only an admin can make someone an instructor. Passwords need at least 8 characters. `409` means the email is taken. `503` with `EMAIL_FAILED` means the account exists but the email was not sent: use `/resend-confirmation`.
 
@@ -49,16 +50,20 @@ The `support` role has the same API access as any other user.
 
 **Change email.** `/me/email` returns `{ message, email, pendingEmail }`. `email` is still the current address: it stays in force, for signing in too, until the link sent to `pendingEmail` is opened. Errors are `400` for a wrong password, `409` if another account has the address, and `503` with `EMAIL_FAILED`. `/verify-email` then switches the address and cancels any unused reset link. It returns `409` if another account took the address in the meantime, and `400` for an invalid or expired link.
 
-**Delete account.** `409` with `USER_OWNS_COURSES` means the user still owns courses, which an admin must first give to someone else. `409` without a `code` means this is the [last active admin](#users-and-the-last-admin).
+**Delete account.** `DELETE /account` requires a JSON body `{ "password": "current password" }`. A missing or non-string password returns `422`, a wrong password returns `400`, and the password check shares the login failure limits. On success it returns `204`. `409` with `USER_OWNS_COURSES` means the user still owns courses, which an admin must first give to someone else. `409` without a `code` means this is the [last active admin](#users-and-the-last-admin).
 
-Emailed links are valid for 24 hours.
+If the account has no orders it is hard-deleted. If it has any order (including free or unpaid orders), the financial and audit records are kept: the profile is retained as an inactive, unconfirmed anonymised account with email `deleted-<id>@deleted.hamaacademy.invalid`, the personal profile fields, password, tokens and avatar cleared, and private non-financial rows (enrolments, certificates, cart/wishlist, reviews, assessment attempts, submissions, notifications, preferences, messages, discussions and sessions) removed. Orders, order items, refund and dispute data remain, and the old avatar object is removed from storage where present. The same rules apply to admin deletion under `DELETE /admin/users/:id`.
+
+Emailed links are valid for 24 hours. If sending fails, the previously stored link stays valid instead of being replaced.
 
 ### Rate limits
 
 | Applies to | Limit | When exceeded |
 | --- | --- | --- |
-| Password checks: `/login`, `/resend-confirmation`, `/change-password`, `/me/email` | 10 failures in 15 minutes for one IP address and email, counted together | `429` |
+| Password checks: `/login`, `/resend-confirmation`, `/change-password`, `/me/email`, `/account` | 10 failures in 15 minutes for one IP address and email, counted together | `429` |
 | The same checks, for one email from any address | 20 failures in 15 minutes | Each check waits 2 seconds; never blocked |
+| The same checks, for one IP address across accounts | 50 failures in 15 minutes | `429` |
+| `/forgot-password` | 20 requests an hour for one IP address | `429` |
 | `/register` | 60 an hour for one IP address | `429` |
 | `/me/email` | 5 emails sent an hour for one account. Refused and failed requests do not count | `429` |
 | Emailed links, per type and recipient | One every 2 minutes and 5 an hour | `/me/email`: `429`. `/register`, `/resend-confirmation` and `/forgot-password`: the normal answer, but no email |
@@ -159,7 +164,7 @@ A completed enrolment stays completed when lessons are added to the course later
 - `fromDraft: true` instead of `answers` submits the stored draft once the deadline has passed. A device whose clock runs out without newer answers should use it, so that it cannot replace the answers from another device.
 - Submitting the same `attemptId` again returns the stored result.
 - `timedOut` on an assessment is set when the learner's latest attempt ended without being handed in: `scored` says whether a draft was scored, and `score` is `null` if not, or if it awaits review. Otherwise it is `null`.
-- **Older clients** submit without `attemptId`. That ends the attempt in progress, or else stores a new one without checking the time. With `ASSESSMENT_START_REQUIRED=true` it is refused, and `GET /me/assessments/:id` has no `questions` until the attempt has started (`questionCount` is always there).
+- **Starting is required by default.** A submit without `attemptId` is refused with `attempt_not_started`, and `GET /me/assessments/:id` has no `questions` until the attempt has started (`questionCount` is always there). Set `ASSESSMENT_START_REQUIRED=false` only while older clients that submit without starting are still supported; that restores the legacy behaviour and removes the time-limit guarantee.
 
 | Status | `code` | Meaning |
 | --- | --- | --- |
@@ -255,7 +260,7 @@ Refund and dispute events find the order by `transaction_reference`, or else `tr
 | POST | `/me/courses` | instructor | Create a course owned by the caller; `201` |
 | GET | `/me/courses/:id/full` | user, owner or admin | Course with all content and answers, for editing |
 | PUT | `/me/courses/:id/content` | instructor, owner or admin | Save the complete draft: `sections`, `assessments`, `objectives`, `requirements`, `faqs`, all required. Items left out of a list are removed. Course fields such as `title`, `price` and `status` are optional |
-| POST | `/courses/media?courseId=:id` | instructor, owner or admin | Upload multipart `file`: images and PDFs up to 20 MB, video up to 100 MB |
+| POST | `/courses/media?courseId=:id` | instructor, owner or admin | Upload multipart `file`: PNG/JPEG/WebP/GIF or PDF up to 20 MB, MP4/WebM/QuickTime/Ogg video up to 100 MB. Magic bytes must match the declared type; SVG and other types return `415` |
 | POST | `/me/teaching/status` | instructor, owner | Set a course `id` to `status` `draft` or `pending`; returns the caller's courses |
 | GET | `/me/teaching/report` | instructor | Students and monthly sales for the caller's courses |
 | GET | `/me/teaching/assignments` | instructor | Assignments and submissions for the caller's courses |
@@ -278,7 +283,7 @@ Refund and dispute events find the order by `transaction_reference`, or else `tr
 | GET | `/admin/users` | admin | List users. Query: `search` (name, email), `role`, `status`, `page`, `perPage` |
 | POST | `/admin/users` | admin | Create a pre-confirmed user with any role |
 | PATCH | `/admin/users/:id` | admin | Update a user, including role and active state |
-| DELETE | `/admin/users/:id` | admin | Delete a user and their orders; `409` if they own courses or are the last active admin |
+| DELETE | `/admin/users/:id` | admin | Delete a user; users with orders are anonymised and retained with their financial records; `409` if they own courses or are the last active admin |
 | GET | `/admin/instructors` | admin | Ids and names of the accounts that can own a course: active, confirmed instructors and admins |
 | GET | `/admin/instructors/detailed` | admin | Accounts with role `instructor`, suspended ones included, with profile and statistics. Query: `search` (name, email, title), `status` |
 | POST | `/admin/instructors` | admin | Create an instructor, or promote the account with that email; see below |
@@ -309,13 +314,13 @@ Refund and dispute events find the order by `transaction_reference`, or else `tr
 | GET | `/admin/settings` | admin | Platform settings |
 | PUT | `/admin/settings` | admin | Update platform settings |
 
-In the three searches, the text is matched literally and in any letter case, anywhere in those fields. Only the first 100 characters count, control characters are dropped, and `*` matches any one character.
+In the three searches, the text is matched literally and in any letter case, anywhere in those fields. Only the first 100 characters count, control characters are dropped, and `*` matches any one character. Invalid `role` and `status` filter values on `/admin/users`, invalid `status` on `/admin/courses` and `/admin/instructors/detailed`, and invalid `category` values are ignored or match nothing instead of producing a database error.
 
 ### Users and the last admin
 
 The academy always keeps one admin who is active and has a confirmed email. A change that would demote, suspend or delete the last one returns `409`. The database enforces this, also when two admins act at the same time. Admins get `400` if they suspend, demote or delete their own account under `/admin/users`.
 
-Deleting a user who owns courses returns `409` with `USER_OWNS_COURSES`. Give the courses to someone else first with `PATCH /admin/courses/:id`. Changing the role of such an instructor or admin to `student` or `support` with `PATCH /admin/users/:id` is refused in the same way. Suspending them is allowed, here and under `/admin/instructors/:id`: the account is signed out and keeps its courses. The database enforces this, also when a course is assigned at the same moment.
+Deleting a user who owns courses returns `409` with `USER_OWNS_COURSES`. Give the courses to someone else first with `PATCH /admin/courses/:id`. Changing the role of such an instructor or admin to `student` or `support` with `PATCH /admin/users/:id` is refused in the same way. Suspending them is allowed, here and under `/admin/instructors/:id`: the account is signed out and keeps its courses. The database enforces this, also when a course is assigned at the same moment. Admin deletion requires no password; accounts with orders are anonymised and retained as described under [Delete account](#account-and-session).
 
 ### Course owners
 

@@ -30,12 +30,27 @@ export async function sha256Hex(input: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+export const PASSWORD_ITERATIONS = 600_000
+
 export async function hashPassword(password: string): Promise<string> {
-  const iterations = 100_000
+  const iterations = PASSWORD_ITERATIONS
   const salt = crypto.getRandomValues(new Uint8Array(16))
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256)
   return `pbkdf2$${iterations}$${toB64(salt)}$${toB64(new Uint8Array(bits))}`
+}
+
+export function passwordNeedsRehash(stored: string): boolean {
+  const [scheme, iterStr] = stored.split('$')
+  if (scheme !== 'pbkdf2' || !iterStr) return false
+  const iterations = parseInt(iterStr, 10)
+  return Number.isInteger(iterations) && iterations > 0 && iterations < PASSWORD_ITERATIONS
+}
+
+const DUMMY_PASSWORD_HASH = 'pbkdf2$600000$qyyZsTZSLc+1b05Rew4e/w==$XYcW9AzZR3vDTPFj02z6Vqw7DNfPMdTBmlihBbc8hgI='
+
+export async function burnPasswordCheck(password: string): Promise<void> {
+  await verifyPassword(password, DUMMY_PASSWORD_HASH)
 }
 
 /** For accounts whose owner has yet to choose a password: verifyPassword rejects every input. */
@@ -48,6 +63,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const [scheme, iterStr, saltB64, hashB64] = stored.split('$')
   if (scheme !== 'pbkdf2' || !iterStr || !saltB64 || !hashB64) return false
   const iterations = parseInt(iterStr, 10)
+  if (!Number.isInteger(iterations) || iterations < 1) return false
   const salt = new Uint8Array(fromB64(saltB64))
   const expected = fromB64(hashB64)
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
@@ -80,9 +96,16 @@ export async function currentSessionHash(req: Request): Promise<string | null> {
   return sha256Hex(token)
 }
 
+export function emailPattern(email: string): string {
+  return email.toLowerCase().replace(/[\\%_]/g, '\\$&').replaceAll('*', '_')
+}
+
 export async function findProfileByEmail(email: string): Promise<ProfileRow | null> {
-  const { data } = await supabase.from('profiles').select('*').eq('email', email.toLowerCase()).maybeSingle()
-  return (data as ProfileRow | null) ?? null
+  const normalized = email.toLowerCase()
+  const { data } = await supabase.from('profiles').select('*').eq('email', normalized).maybeSingle()
+  if (data) return data as ProfileRow
+  const { data: legacy } = await supabase.from('profiles').select('*').ilike('email', emailPattern(normalized)).limit(1).maybeSingle()
+  return (legacy as ProfileRow | null) ?? null
 }
 
 type Role = 'student' | 'instructor' | 'admin' | 'support'

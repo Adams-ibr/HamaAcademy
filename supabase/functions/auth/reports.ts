@@ -2,7 +2,7 @@ import { requireAdmin } from './identity.ts'
 import { attemptState, settled } from './assessments.ts'
 import { selectAll } from './paging.ts'
 import { instructorPayouts, netTotal, revenueTotals } from './payment-rules.ts'
-import { errorResponse, json, relation } from './runtime.ts'
+import { failure, json, relation } from './runtime.ts'
 
 // ---------------------------------------------------------------------------
 // Admin: reports
@@ -38,12 +38,12 @@ export async function handleAdminReports(req: Request): Promise<Response> {
     selectAll<{ id: string }>('assessments', 'id'),
     settled(() => selectAll<{ id: string; passed: boolean; status: string; deadline: string | null; needs_review: boolean }>('assessment_attempts', 'id, passed, status, deadline, needs_review'))
   ])
-  if (profilesRes.error) return errorResponse(500, 'Failed to load reports: ' + profilesRes.error.message)
-  if (coursesRes.error) return errorResponse(500, 'Failed to load reports: ' + coursesRes.error.message)
-  if (ordersRes.error) return errorResponse(500, 'Failed to load reports: ' + ordersRes.error.message)
-  if (certsRes.error) return errorResponse(500, 'Failed to load reports: ' + certsRes.error.message)
-  if (assessmentsRes.error) return errorResponse(500, 'Failed to load reports: ' + assessmentsRes.error.message)
-  if (attemptsRes.error) return errorResponse(500, 'Failed to load reports: ' + attemptsRes.error.message)
+  if (profilesRes.error) return failure(500, 'REPORTS_LOAD_FAILED', 'Failed to load reports.', profilesRes.error)
+  if (coursesRes.error) return failure(500, 'REPORTS_LOAD_FAILED', 'Failed to load reports.', coursesRes.error)
+  if (ordersRes.error) return failure(500, 'REPORTS_LOAD_FAILED', 'Failed to load reports.', ordersRes.error)
+  if (certsRes.error) return failure(500, 'REPORTS_LOAD_FAILED', 'Failed to load reports.', certsRes.error)
+  if (assessmentsRes.error) return failure(500, 'REPORTS_LOAD_FAILED', 'Failed to load reports.', assessmentsRes.error)
+  if (attemptsRes.error) return failure(500, 'REPORTS_LOAD_FAILED', 'Failed to load reports.', attemptsRes.error)
 
   const profiles = profilesRes.data
   const courses = coursesRes.data
@@ -120,11 +120,11 @@ export async function handleAdminAnalytics(req: Request): Promise<Response> {
     }>('courses', 'id, status, category_id, student_count, categories!courses_category_id_fkey(id, name)'),
     selectAll<{ id: string; issued_at: string }>('certificates', 'id, issued_at')
   ])
-  if (usersRes.error) return errorResponse(500, 'Failed to load analytics: ' + usersRes.error.message)
-  if (enrRes.error) return errorResponse(500, 'Failed to load analytics: ' + enrRes.error.message)
-  if (ordersRes.error) return errorResponse(500, 'Failed to load analytics: ' + ordersRes.error.message)
-  if (coursesRes.error) return errorResponse(500, 'Failed to load analytics: ' + coursesRes.error.message)
-  if (certsRes.error) return errorResponse(500, 'Failed to load analytics: ' + certsRes.error.message)
+  if (usersRes.error) return failure(500, 'ANALYTICS_LOAD_FAILED', 'Failed to load analytics.', usersRes.error)
+  if (enrRes.error) return failure(500, 'ANALYTICS_LOAD_FAILED', 'Failed to load analytics.', enrRes.error)
+  if (ordersRes.error) return failure(500, 'ANALYTICS_LOAD_FAILED', 'Failed to load analytics.', ordersRes.error)
+  if (coursesRes.error) return failure(500, 'ANALYTICS_LOAD_FAILED', 'Failed to load analytics.', coursesRes.error)
+  if (certsRes.error) return failure(500, 'ANALYTICS_LOAD_FAILED', 'Failed to load analytics.', certsRes.error)
 
   const users = usersRes.data
   const enrollments = enrRes.data

@@ -69,7 +69,7 @@ export async function handleAdminAssessmentAttempts(req: Request): Promise<Respo
     .select('id, score, passed, attempted_at, status, deadline, needs_review, user_id, assessment_id, assessments!assessment_attempts_assessment_id_fkey(id, title, course_id, courses(id, title)), profiles!assessment_attempts_user_id_fkey(id, name)')
     .order('attempted_at', { ascending: false })
     .limit(500))
-  if (error) return errorResponse(500, 'Failed to load assessment attempts: ' + error.message)
+  if (error) return failure(500, 'ASSESSMENT_ATTEMPTS_LOAD_FAILED', 'Failed to load assessment attempts.', error)
 
   const attempts = (data ?? []).filter((row) => attemptState(row) !== 'open').map((row) => {
     const a = { ...row, profiles: relation(row.profiles), assessments: relation(row.assessments) }
@@ -111,7 +111,7 @@ export async function handleMyAssessments(req: Request): Promise<Response> {
     .select('*, courses!assessments_course_id_fkey(id, title, slug, thumbnail)')
     .in('course_id', courseIds)
     .order('course_id')
-  if (error) return errorResponse(500, 'Failed to load assessments: ' + error.message)
+  if (error) return failure(500, 'ASSESSMENT_LOAD_FAILED', 'Failed to load assessments.', error)
 
   const assessmentIds = (assessments ?? []).map((a) => a.id)
   const { data: attempts, error: attemptsError } = assessmentIds.length > 0
@@ -121,7 +121,7 @@ export async function handleMyAssessments(req: Request): Promise<Response> {
         .eq('user_id', guard.profile.id)
         .in('assessment_id', assessmentIds), guard.profile.id)
     : { data: [], error: null }
-  if (attemptsError) return errorResponse(500, 'Failed to load assessments: ' + attemptsError.message)
+  if (attemptsError) return failure(500, 'ASSESSMENT_LOAD_FAILED', 'Failed to load assessments.', attemptsError)
 
   const result = (assessments ?? []).map((a) => ({
     id: a.id,
@@ -140,9 +140,10 @@ export async function handleMyAssessments(req: Request): Promise<Response> {
   return json({ assessments: result })
 }
 
-// Older clients submit without starting an attempt, so the server cannot time them. Once
-// none are left, ASSESSMENT_START_REQUIRED=true refuses that and hides questions until the start.
-const startRequired = () => Deno.env.get('ASSESSMENT_START_REQUIRED') === 'true'
+// The server requires an attempt to be started before submission, so time limits
+// cannot be bypassed. ASSESSMENT_START_REQUIRED=false restores the old behaviour
+// for clients that have not been updated yet.
+const startRequired = () => Deno.env.get('ASSESSMENT_START_REQUIRED') !== 'false'
 const REFUSED: Record<string, string> = {
   attempts_used: 'You have used all your attempts for this assessment.',
   attempt_not_started: 'Start the assessment before you submit it.',

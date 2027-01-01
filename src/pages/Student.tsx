@@ -114,7 +114,7 @@ export function Wishlist() {
                       }}
                       className="btn-primary flex-1"
                     >
-                      {enrolled ? t('course.continueLearning') : inCart ? t('wish.inCart') : t('wish.addToCart')}
+                      {enrolled ? t('course.continueLearning') : inCart ? t('wish.removeFromCart') : t('wish.addToCart')}
                     </button>
                     <button onClick={async () => { if (await toggleWishlist(course.id)) toast(t('wish.removedFromWishlist'), course.title) }} className="btn-outline px-3" aria-label={t('wish.removedFromWishlist')}>✕</button>
                   </div>

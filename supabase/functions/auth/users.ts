@@ -1,4 +1,5 @@
 import {
+  emailPattern,
   findProfileByEmail,
   getProfile,
   hashPassword,
@@ -9,6 +10,7 @@ import {
   type ProfileRow
 } from './identity.ts'
 import { generateAndEmailLink } from './email.ts'
+import { removeAvatarObject } from './media.ts'
 import { corsHeaders, errorResponse, failure, json, readBody, supabase } from './runtime.ts'
 
 const LAST_ADMIN = 'This is the last active admin. Make someone else an admin first.'
@@ -74,7 +76,7 @@ export async function handleAdminListUsers(req: Request): Promise<Response> {
 
   let query = supabase.from('profiles').select('*', { count: 'exact' })
   if (search) query = query.or(searchFilter(['name', 'email'], search))
-  if (role !== 'all') query = query.eq('role', role)
+  if (role !== 'all' && ['student', 'instructor', 'admin', 'support'].includes(role)) query = query.eq('role', role)
   if (status === 'active') query = query.eq('is_active', true)
   if (status === 'suspended') query = query.eq('is_active', false)
 
@@ -186,13 +188,14 @@ export async function handleAdminDeleteUser(req: Request): Promise<Response> {
 
   if (id === guard.profile.id) return errorResponse(400, 'You cannot delete your own account.')
 
-  const { error } = await supabase.from('profiles').delete().eq('id', id)
+  const { error } = await supabase.rpc('close_account', { p_user: id })
   if (error?.code === 'PT409') return errorResponse(409, LAST_ADMIN)
   if (ownsCourses(error)) {
     return userOwnsCourses()
   }
   if (error) return failure(500, 'USER_DELETE_FAILED', 'Failed to delete user.', error)
 
+  await removeAvatarObject(target.avatar)
   return new Response(null, { status: 204, headers: corsHeaders })
 }
 
@@ -293,7 +296,8 @@ export async function handleAdminCreateInstructor(req: Request): Promise<Respons
   }
 
   const { data: existing, error: lookupErr } = await supabase
-    .from('profiles').select('id, role, is_active, email_confirmed').eq('email', email).maybeSingle()
+    .from('profiles').select('id, email, role, is_active, email_confirmed')
+    .ilike('email', emailPattern(email)).limit(1).maybeSingle()
   if (lookupErr) return failure(500, 'INSTRUCTOR_CREATE_FAILED', 'Failed to create instructor.', lookupErr)
 
   if (existing?.role === 'admin' || existing?.role === 'support') {
@@ -318,7 +322,7 @@ export async function handleAdminCreateInstructor(req: Request): Promise<Respons
       ...details, name: existing.email_confirmed ? undefined : name, role: 'instructor',
       password_hash: unusablePassword(), email_confirmed: true,
       confirmation_token_hash: null, confirmation_token_expires_at: null, pending_email: null
-    }).eq('id', existing.id).eq('email', email).eq('role', existing.role).eq('is_active', true)
+    }).eq('id', existing.id).eq('email', existing.email).eq('role', existing.role).eq('is_active', true)
       .eq('email_confirmed', existing.email_confirmed).select('*').maybeSingle()
     if (error) return failure(500, 'INSTRUCTOR_CREATE_FAILED', 'Failed to promote user.', error)
     if (!data) return errorResponse(409, 'This account just changed. Reload and try again.')

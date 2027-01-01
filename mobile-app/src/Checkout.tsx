@@ -4,8 +4,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { WebView } from 'react-native-webview'
 import { checkoutReturn, client, type Client, origin, type Payment, paymentChecks, supportAddress, supportFallback, supportLink } from './api'
 import { t } from './i18n'
+import { isSafeRedirect } from './media'
 import type { Go } from './navigation'
-import { Button, openExternal, s, useLeaveGuard } from './ui'
+import { Button, openExternal, openSafeLink, s, useLeaveGuard } from './ui'
 import { useTheme } from './theme'
 
 /** The unconfirmed payment of one student. It outlives the app until the server or the student settles it. */
@@ -114,11 +115,14 @@ export function Checkout({ api, ids, userId, go, back, paid }: {
       if (isTopFrame === false) return true
       if (checkoutReturn(next)) { void verify(); return false }
       if (mayLoad(next)) return true
-      void openExternal(next)
+      void openSafeLink(next)
       return false
     }}
     // A form can bring the student back without the check above seeing it.
-    onNavigationStateChange={({ url: next }) => { if (checkoutReturn(next)) void verify() }}
+    onNavigationStateChange={({ url: next }) => {
+      if (checkoutReturn(next)) void verify()
+      else if (!mayLoad(next) && !isSafeRedirect(next)) { setUrl(''); show('unknown', t('common.cannotOpen')) }
+    }}
     onError={() => { setUrl(''); show('unknown', t('pay.pageFailed')) }} />
 
   if (phase === 'checking' || phase === 'starting') return <View style={[s.body, { alignItems: 'center' }]}>

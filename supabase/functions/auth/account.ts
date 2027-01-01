@@ -2,6 +2,7 @@ import { SUPABASE_URL, clientIp, corsHeaders, errorResponse, failure, json, read
 import {
   authUser,
   bearerToken,
+  burnPasswordCheck,
   createSession,
   currentSessionHash,
   findProfileByEmail,
@@ -9,6 +10,7 @@ import {
   hashPassword,
   isEmail,
   mapProfile,
+  passwordNeedsRehash,
   sha256Hex,
   throttleClear,
   throttleHit,
@@ -18,10 +20,18 @@ import {
 } from './identity.ts'
 import { clearMailCooldown, emailLinkWithCooldown } from './email.ts'
 import { ownsCourses } from './users.ts'
+import {
+  MAX_AVATAR_BASE64,
+  MAX_AVATAR_BYTES,
+  avatarFormatMatches,
+  removeAvatarObject
+} from './media.ts'
 
 const LOGIN_WINDOW_S = 15 * 60
 const LOGIN_FAILURES = 10
+const LOGIN_IP_FAILURES = 50
 const SLOW_AFTER_FAILURES = 20
+const FORGOT_PER_IP = 20
 const REGISTRATIONS_PER_HOUR = 60 // generous: classrooms and mobile carriers share addresses
 
 /**
@@ -34,16 +44,26 @@ async function guardPassword(req: Request, email: string): Promise<{ blocked?: R
   const ip = clientIp(req)
   const perEmail = await throttleKey('login-email', email)
   const keys = [perEmail]
+  const ipKey = ip ? await throttleKey('login-ip', ip) : null
   if (ip) {
     const pair = await throttleKey('login', ip, email)
     const { hits, retryAfter } = await throttleHit(pair, LOGIN_WINDOW_S)
     if (hits > LOGIN_FAILURES) return { blocked: tooManyRequests(retryAfter), forget: async () => {} }
     keys.push(pair)
+    if (ipKey) {
+      const ipHit = await throttleHit(ipKey, LOGIN_WINDOW_S)
+      if (ipHit.hits > LOGIN_IP_FAILURES) return { blocked: tooManyRequests(ipHit.retryAfter), forget: async () => {} }
+    }
   }
   if ((await throttleHit(perEmail, LOGIN_WINDOW_S)).hits > SLOW_AFTER_FAILURES) {
     await new Promise((resolve) => setTimeout(resolve, 2000))
   }
-  return { forget: () => throttleClear(...keys) }
+  return {
+    forget: async () => {
+      await throttleClear(...keys)
+      if (ipKey) await throttleUndo(ipKey)
+    }
+  }
 }
 
 export async function handleResend(req: Request) {
@@ -52,7 +72,12 @@ export async function handleResend(req: Request) {
   const guard = await guardPassword(req, email)
   if (guard.blocked) return guard.blocked
   const profile = await findProfileByEmail(email)
-  if (!profile?.is_active || profile.email_confirmed || !await verifyPassword(password, profile.password_hash ?? '')) {
+  if (!profile) {
+    await burnPasswordCheck(password)
+    return errorResponse(400, 'Check your credentials or sign in if already verified.')
+  }
+  const passwordOk = await verifyPassword(password, profile.password_hash ?? '')
+  if (!profile.is_active || profile.email_confirmed || !passwordOk) {
     return errorResponse(400, 'Check your credentials or sign in if already verified.')
   }
   await guard.forget()
@@ -118,7 +143,10 @@ export async function handleLogin(req: Request): Promise<Response> {
   if (guard.blocked) return guard.blocked
 
   const profile = await findProfileByEmail(email)
-  if (!profile) return errorResponse(401, 'Invalid email or password.')
+  if (!profile) {
+    await burnPasswordCheck(password)
+    return errorResponse(401, 'Invalid email or password.')
+  }
 
   const ok = await verifyPassword(password, profile.password_hash ?? '')
   if (!ok) return errorResponse(401, 'Invalid email or password.')
@@ -127,6 +155,12 @@ export async function handleLogin(req: Request): Promise<Response> {
   // Only someone who knows the password learns the state of the account.
   if (profile.email_confirmed === false) return errorResponse(403, 'Please confirm your email address before signing in.')
   if (!profile.is_active) return errorResponse(403, 'This account has been disabled.')
+
+  if (passwordNeedsRehash(profile.password_hash ?? '')) {
+    const passwordHash = await hashPassword(password)
+    const { error: rehashError } = await supabase.from('profiles').update({ password_hash: passwordHash }).eq('id', profile.id)
+    if (rehashError) console.error('[PASSWORD_REHASH_FAILED]', rehashError.code ?? '', rehashError.message)
+  }
 
   const token = await createSession(req, profile.id)
   await supabase.from('profiles').update({ last_sign_in_at: new Date().toISOString() }).eq('id', profile.id)
@@ -209,7 +243,19 @@ export async function handleDeleteAccount(req: Request): Promise<Response> {
   const user = await authUser(req)
   if (!user) return errorResponse(401, 'Not authenticated.')
 
-  const { error } = await supabase.from('profiles').delete().eq('id', user.id)
+  const { password } = await readBody(req)
+  if (typeof password !== 'string') return errorResponse(422, 'Current password is required.')
+
+  const profile = await getProfile(user.id)
+  if (!profile) return errorResponse(401, 'No profile found for this account.')
+
+  const guard = await guardPassword(req, profile.email)
+  if (guard.blocked) return guard.blocked
+  const ok = await verifyPassword(password, profile.password_hash ?? '')
+  if (!ok) return errorResponse(400, 'Current password is incorrect.')
+  await guard.forget()
+
+  const { error } = await supabase.rpc('close_account', { p_user: profile.id })
   // keep_an_active_admin trigger
   if (error?.code === 'PT409') return errorResponse(409, 'You are the last active admin. Make someone else an admin first.')
   if (ownsCourses(error)) {
@@ -219,6 +265,7 @@ export async function handleDeleteAccount(req: Request): Promise<Response> {
   }
   if (error) return failure(400, 'ACCOUNT_DELETE_FAILED', 'Could not delete your account. Contact support if this continues.', error)
 
+  await removeAvatarObject(profile.avatar)
   return new Response(null, { status: 204, headers: corsHeaders })
 }
 
@@ -374,10 +421,21 @@ export async function handleUploadAvatar(req: Request): Promise<Response> {
   const match = /^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i.exec(dataUrl)
   if (!match) return errorResponse(422, 'Provide a valid base64 image data URL.')
 
-  const ext = match[1].toLowerCase() === 'jpg' ? 'jpg' : match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase() === 'webp' ? 'webp' : match[1].toLowerCase() === 'gif' ? 'gif' : 'png'
-  const bytes = Uint8Array.from(atob(match[2]), (c) => c.charCodeAt(0))
-  if (bytes.byteLength > 2 * 1024 * 1024) return errorResponse(413, 'Image must be 2 MB or smaller.')
+  const declared = match[1].toLowerCase()
+  if (match[2].length > MAX_AVATAR_BASE64) return errorResponse(413, 'Image must be 2 MB or smaller.')
+  let bytes: Uint8Array
+  try {
+    bytes = Uint8Array.from(atob(match[2]), (c) => c.charCodeAt(0))
+  } catch {
+    return errorResponse(422, 'Provide a valid base64 image data URL.')
+  }
+  if (bytes.byteLength > MAX_AVATAR_BYTES) return errorResponse(413, 'Image must be 2 MB or smaller.')
+  if (!avatarFormatMatches(declared, bytes)) {
+    return errorResponse(422, 'Provide a valid PNG, JPEG, WebP or GIF image.')
+  }
 
+  const ext = declared === 'jpg' || declared === 'jpeg' ? 'jpg' : declared
+  const current = await getProfile(user.id)
   const path = `${user.id}/${Date.now()}.${ext}`
   const { error: uploadError } = await supabase.storage.from('avatars').upload(path, bytes, {
     contentType: `image/${ext === 'jpg' ? 'jpeg' : ext}`,
@@ -387,8 +445,12 @@ export async function handleUploadAvatar(req: Request): Promise<Response> {
 
   const avatar = `${SUPABASE_URL}/storage/v1/object/public/avatars/${path}`
   const { error: profileError } = await supabase.from('profiles').update({ avatar }).eq('id', user.id)
-  if (profileError) return failure(500, 'AVATAR_UPDATE_FAILED', 'Failed to update avatar.', profileError)
+  if (profileError) {
+    await removeAvatarObject(avatar)
+    return failure(500, 'AVATAR_UPDATE_FAILED', 'Failed to update avatar.', profileError)
+  }
 
+  await removeAvatarObject(current?.avatar)
   return json({ avatar })
 }
 
@@ -438,6 +500,12 @@ export async function handleRevokeSessions(req: Request): Promise<Response> {
 export async function handleForgotPassword(req: Request): Promise<Response> {
   const { email } = await readBody(req)
   if (!isEmail(email)) return errorResponse(422, 'A valid email is required.')
+
+  const ip = clientIp(req)
+  if (ip) {
+    const { hits, retryAfter } = await throttleHit(await throttleKey('forgot-ip', ip), 3600)
+    if (hits > FORGOT_PER_IP) return tooManyRequests(retryAfter)
+  }
 
   // Do not leak whether the account exists — same response either way.
   try {

@@ -16,21 +16,27 @@ interface Stats {
   revenue: number
   courses: number
   certificates: number
-  monthly: { m: string; revenue: number }[]
+  growth: { m: string; count: number }[]
+  enrollmentsTotal: number
+  enrollmentsCompleted: number
 }
 
 const SOURCES = {
-  payments: (token: string) => adminApi.getPayments(token).then((r) => ({ revenue: r?.netRevenue ?? 0, monthly: r?.monthly ?? [] })),
+  payments: (token: string) => adminApi.getPayments(token).then((r) => ({ revenue: r?.netRevenue ?? 0 })),
   users: (token: string) => adminApi.listUsers(token, { page: 1, perPage: 1 }).then((r) => ({ users: r?.total ?? 0 })),
   students: (token: string) => adminApi.listUsers(token, { page: 1, perPage: 1, role: 'student' }).then((r) => ({ students: r?.total ?? 0 })),
   instructors: (token: string) => adminApi.listUsers(token, { page: 1, perPage: 1, role: 'instructor' }).then((r) => ({ instructors: r?.total ?? 0 })),
   courses: (token: string) => courseApi.listCourses(token, { page: 1, perPage: 1, status: 'all' }).then((r) => ({ courses: r?.total ?? 0 })),
-  certificates: (token: string) => adminApi.listCertificates(token).then((r) => ({ certificates: r?.certificates?.length ?? 0 }))
+  certificates: (token: string) => adminApi.listCertificates(token).then((r) => ({ certificates: r?.certificates?.length ?? 0 })),
+  analytics: (token: string) => adminApi.getAnalytics(token).then((r) => ({
+    growth: r?.users?.monthly ?? [],
+    enrollmentsTotal: r?.enrollments?.total ?? 0,
+    enrollmentsCompleted: r?.enrollments?.completed ?? 0
+  }))
 } satisfies Record<string, (token: string) => Promise<Partial<Stats>>>
 type Source = keyof typeof SOURCES
 
 export function AdminDashboard() {
-  const { enrollments } = useApp()
   const { t } = useTranslation()
   const nav = useNavigate()
   // Each request fills its own cards, so one failure leaves the rest of the page working.
@@ -58,9 +64,10 @@ export function AdminDashboard() {
       ? <LoadError compact message={`${props.label}: ${t('common.loadFailed')}`} onRetry={() => load(source)} />
       : <StatCard {...props} value={value === undefined ? '—' : format(value)} />
 
-  const completed = (enrollments ?? []).filter((e) => e.status === 'completed').length
-  const completionRate = (enrollments ?? []).length ? Math.round(completed / (enrollments ?? []).length * 100) : 0
-  const growth = useMemo(() => stats.monthly?.map((m) => ({ month: m.m, users: Math.round(m.revenue) })) ?? [], [stats.monthly])
+  const enrollmentsTotal = stats.enrollmentsTotal ?? 0
+  const enrollmentsCompleted = stats.enrollmentsCompleted ?? 0
+  const completionRate = enrollmentsTotal ? Math.round(enrollmentsCompleted / enrollmentsTotal * 100) : 0
+  const growth = useMemo(() => stats.growth?.map((m) => ({ month: m.m, count: m.count })) ?? [], [stats.growth])
 
   return (
     <div className="space-y-8">
@@ -77,15 +84,15 @@ export function AdminDashboard() {
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {card('courses', stats.courses, { label: t('admin.courses'), sub: t('admin.publishedCount'), icon: <BookOpen className="h-5 w-5" /> })}
-        <StatCard label={t('admin.enrollments')} value={enrollments.length.toLocaleString()} sub={t('admin.platformWide')} icon={<TrendingUp className="h-5 w-5" />} />
+        {card('analytics', stats.enrollmentsTotal, { label: t('admin.enrollments'), sub: t('admin.platformWide'), icon: <TrendingUp className="h-5 w-5" /> })}
         {card('certificates', stats.certificates, { label: t('admin.certificatesIssued'), sub: t('admin.issuedAllTime'), icon: <Award className="h-5 w-5" /> })}
-        <StatCard label={t('admin.completionRate')} value={`${completionRate}%`} sub={t('admin.acrossAll')} icon={<CheckCircle2 className="h-5 w-5" />} />
+        {card('analytics', stats.enrollmentsTotal === undefined ? undefined : completionRate, { label: t('admin.completionRate'), sub: t('admin.acrossAll'), icon: <CheckCircle2 className="h-5 w-5" /> }, (n) => `${n}%`)}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="card p-5 lg:col-span-2">
           <h2 className="mb-4 font-semibold text-ink">{t('admin.userGrowth')}</h2>
-          {failed.payments ? <LoadError onRetry={() => load('payments')} /> : !stats.monthly ? <Loading /> : growth.length === 0 ? (
+          {failed.analytics ? <LoadError onRetry={() => load('analytics')} /> : !stats.growth ? <Loading /> : growth.length === 0 ? (
             <p className="py-16 text-center text-sm text-muted">{t('admin.noData')}</p>
           ) : (
             <ResponsiveContainer width="100%" height={260}>
@@ -100,7 +107,7 @@ export function AdminDashboard() {
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: 'rgb(var(--muted))' }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid rgb(var(--line))', backgroundColor: 'rgb(var(--surface))', color: 'rgb(var(--ink))', fontSize: 12 }} />
-                <Area type="monotone" dataKey="users" stroke="rgb(var(--brand-500))" strokeWidth={2} fill="url(#userg)" />
+                <Area type="monotone" dataKey="count" stroke="rgb(var(--brand-500))" strokeWidth={2} fill="url(#userg)" />
               </AreaChart>
             </ResponsiveContainer>
           )}

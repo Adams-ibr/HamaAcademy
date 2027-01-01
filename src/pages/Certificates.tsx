@@ -127,7 +127,7 @@ export function VerifyCertificate() {
           className="mt-6 flex gap-2"
           onSubmit={(e) => { e.preventDefault(); verify(input.trim()) }}
         >
-          <input name="cid" value={input} onChange={(e) => setInput(e.target.value)} placeholder={t('cert.verifyPlaceholder')} className="input-base" />
+          <input name="cid" aria-label={t('cert.verifyPlaceholder')} value={input} onChange={(e) => setInput(e.target.value)} placeholder={t('cert.verifyPlaceholder')} className="input-base min-w-0" />
           <Button variant="primary" type="submit" disabled={loading || !input.trim()}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : t('cert.verify')}</Button>
         </form>
 

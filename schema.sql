@@ -494,7 +494,7 @@ create table public.platform_settings (
   support_email text not null default '',
   default_currency text not null default 'NGN',
   instructor_share integer not null default 70,
-  primary_color text not null default '#1B4E9B',
+  primary_color text not null default '#007A4E',
   tagline text not null default '',
   refund_window_days integer not null default 7,
   passing_score integer not null default 70,

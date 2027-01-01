@@ -63,6 +63,9 @@ export const ha: Record<Key, string> = {
   'account.deleteTitle': 'Za ka goge asusunka?', // new
   'account.deleteText': 'Wannan zai goge asusunka, bayanin martabarka, rijista, ci gaban koyo, shaidun kammalawa, saƙonni, da bayanan da suka shafi su har abada. Idan kana da kwasa-kwasan da suka mallaka, dole ne admin ya ba wa wani malami su da farko. Ba za a iya dawo da shi ba.', // new
   'account.deleteFailedTitle': 'Ba a iya goge asusun ba', // new
+  'account.deletePasswordLabel': 'Kalmar sirri', // new
+  'account.deletePasswordHint': 'Shigar da kalmar sirrinka don tabbatarwa. Ana aika ta ne kawai domin goge asusunka.', // new
+  'account.deleteCancel': 'Soke', // new
   'account.appearance': 'Kamanni', // new
   'theme.night': 'Yanayin dare', // new
   'theme.day': 'Yanayin rana', // new
@@ -100,6 +103,7 @@ export const ha: Record<Key, string> = {
   'courses.view': 'Duba kwasa-kwasai', // new
   'courses.previousCategory': 'Rukunin baya', // new
   'courses.nextCategory': 'Rukunin gaba', // new
+  'courses.categoryPosition': 'Rukuni {index} cikin {count}: {name}', // new
   'courses.search': 'Bincika kwasa-kwasai',
   'courses.searchPlaceholder': 'Python, zane, Hausa…', // new
   'courses.allPrices': 'Duk farashi',

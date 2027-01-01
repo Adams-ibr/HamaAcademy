@@ -210,3 +210,23 @@ export function resign(url: string, lesson: { content?: string; videoUrl?: strin
 
 /** Only these leave the app. Links to other schemes in a lesson or a payment page are ignored. */
 export const isExternal = (url: string) => /^(?:https?:\/\/|mailto:|tel:)/i.test(url)
+
+const blockedRedirect = /^(?:javascript|file|data|vbscript|blob|content|about|chrome|chrome-extension|resource|jar|view-source|android\.resource|ws|wss):/i
+const unsafeInside = /(?:^|[#;?&/=:])(?:javascript|file|data|vbscript|blob|content)\s*:/i
+
+/** Payment pages need bank apps (and Android intent links), while script, file and data URLs must never leave. */
+export function isSafeRedirect(raw: string) {
+  const url = raw.trim()
+  if (!url || /[\u0000-\u001f\u007f\s]/.test(url)) return false
+  const match = /^([a-z][a-z0-9+.-]*):/i.exec(url)
+  if (!match || blockedRedirect.test(url)) return false
+  const scheme = match[1].toLowerCase()
+  if (scheme === 'https' || scheme === 'http') {
+    try {
+      const parsed = new URL(url)
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+    } catch { return false }
+  }
+  if (scheme === 'intent') return !unsafeInside.test(url)
+  return /^[a-z][a-z0-9+.-]*:\S+$/i.test(url)
+}

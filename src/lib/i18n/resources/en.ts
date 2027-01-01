@@ -4,6 +4,18 @@ export default {
     tagline: 'Learn without limits. Build skills that matter.'
   },
 
+  faqItems: {
+    certsQ: "How do certificates work?",
+    certsA: "For courses with a certificate, complete all lessons and pass every assessment. Your certificate will appear under Certificates.",
+    questionQ: "How can I ask a question?",
+    questionA: "Open Community to post in one of your courses. You can also message your instructor privately.",
+    deadlinesQ: "Where can I find my deadlines?",
+    deadlinesA: "Your calendar shows outstanding assignments with due dates. Open Assignments to submit your work and see feedback.",
+    ordersQ: "Where can I check my orders?",
+    ordersA: "Sign in and select My Orders in the student dashboard.",
+    noMatches: "No FAQs match your search."
+  },
+
   common: {
     offline: "We can't reach the server. Check your connection and try again.",
     loginRequired: "Log in to continue.",
@@ -175,7 +187,8 @@ export default {
     deleteData: 'Deleting your account removes your profile, sign-in details, enrollments, lesson progress, assessment attempts, certificates, messages, wishlist, cart, and order records linked to your account.',
     deleteCourses: 'If you own courses, an admin must reassign them to another instructor before the account can be deleted.',
     deleteSignIn: 'Sign in to the account you want to delete. If you cannot sign in, contact support from the email address on the account.',
-    deleteSignedIn: 'Signed in as {{email}}.'
+    deleteSignedIn: 'Signed in as {{email}}.',
+    deletePasswordRequired: 'Enter your current password to delete your account.'
   },
   theme: {
     night: 'Night mode',
@@ -626,6 +639,7 @@ export default {
     removedFromCart: 'Removed from cart',
     addedToCart: 'Added to cart',
     inCart: 'In Cart ✓',
+    removeFromCart: 'Remove from cart',
     addToCart: 'Add to Cart',
     removedFromWishlist: 'Removed from wishlist'
   },

@@ -1,6 +1,8 @@
-# Release runbook: December 2026
+# Release runbook
 
-How to release what is on `main` at `22d64ba`: database migrations `202612250001` to `202612250006`, `202612260001` and `202612260002`, plus `202612270001`, `202612270002`, `202612280001` and `202612280002`, which were added after that commit, the `auth` Edge Function, the web app and the Android app.
+How to release the current release commit: database migrations `202612250001` to `202612250006`, `202612260001` and `202612260002`, plus `202612270001`, `202612270002`, `202612280001`, `202612280002`, `202612290001` to `202612290003`, the `auth` Edge Function, the web app and the Android app.
+
+Release target: the current `HEAD` on `fix/qa-release-readiness`. Confirm the working tree is clean and record `git rev-parse HEAD` in the release notes before deploying.
 
 Statements come from the code in this repository. **Confirm** marks what the code cannot show, such as dashboard settings, CLI behaviour and Paystack's replies.
 
@@ -24,15 +26,38 @@ If something goes wrong, see [Roll back](#10-roll-back). Pick a quiet hour: betw
 
 - [ ] **Migration history. Confirm** that the project records `202612220001`, `202612220002` and `202612240001` as applied (`supabase migration list`). If they were run by hand, `supabase db push` would try them again and fail, because `202612220001` creates functions that already exist.
 - [ ] **Decide on `202612250005_catalog_counters`.** It is optional; see [step 3](#optional-202612250005).
-- [ ] **Function secrets. Confirm** that `SMTP_PASS`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY` and `FRONTEND_URL` are set. This release relies on email more than before: new instructors, promotions and email changes all wait for an emailed link.
+- [ ] **Function secrets. Confirm** that email delivery is configured as described in [Email delivery](#email-delivery) (release-critical), and that `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `FRONTEND_URL` and `ALLOWED_ORIGINS` (when additional origins are needed) are set.
 - [ ] **Paystack webhook. Confirm** that it points to `/webhook/paystack` on this function, for example `https://www.hamaacademy.com/api/auth/webhook/paystack`. Test mode and live mode have separate settings: **confirm** both. Refunds and disputes now depend on it, not only payments.
 - [ ] **Paystack events. Confirm** that Paystack sends `charge.success`, the `refund.*` events and the `charge.dispute.*` events to that URL, and whether any of them has to be turned on.
-- [ ] **Vercel's Node.js version. Confirm** in the project settings that it is 20 or later. `react-router` 7 requires that, and the repository does not set a version. CI builds with 24.
+- [ ] **Vercel's Node.js version. Confirm** in the Vercel project under Settings, General, Node.js Version that it is `20.x` or later (for example `22.x`; CI builds with Node 24). `react-router` 7 requires Node 20 or later and `package.json` sets `engines.node` to `>=20` so Vercel can enforce it.
+- [ ] **Brand color (existing databases).** Confirm that `#007A4E` is set as the platform primary color. The `schema.sql` default changed to `#007A4E`, but existing databases keep their stored value; do not rely on a migration alone. Set it explicitly as described in [Brand color and support email](#brand-color-and-support-email).
 - [ ] **Admins.** Check that at least one admin you can sign in as is active and has a confirmed email. From `202612260002` on, the last such account cannot be demoted, suspended or deleted:
 
   ```sql
   select id, name, email, is_active, email_confirmed from public.profiles where role = 'admin';
   ```
+
+### Email delivery
+
+Email delivery is release-critical. Registration confirmation, password resets, new-instructor setup, promotions and email changes all wait for an emailed link, so an unconfigured or rejected sender blocks those flows.
+
+The `auth` function uses Resend when `RESEND_API_KEY` is set. It uses SMTP (`SMTP_*`, Zoho by default) only when `RESEND_API_KEY` is unset. There is no automatic failover: if Resend is configured and fails, the function returns an error and does not retry through SMTP. When intentionally using SMTP, remove `RESEND_API_KEY` from Supabase secrets. Set `EMAIL_FROM` (default `Hama Academy <noreply@notify.hamaacademy.com>`) for the Resend sender. SMTP sends from `SMTP_USER` with the `SMTP_SENDER_NAME` display name.
+
+New users reported that confirmation emails never arrive. The production function previously had no `SMTP_PASS` and the sending domain lacked complete mail authentication.
+
+Before release:
+
+1. Choose one provider. For Resend, set `RESEND_API_KEY` and `EMAIL_FROM`. For SMTP, remove `RESEND_API_KEY` and set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_SENDER_NAME`. Confirm `FRONTEND_URL` in both cases.
+2. Verify the actual sender domain used by Resend/SMTP and `EMAIL_FROM`/`SMTP_USER`. The default `EMAIL_FROM` uses `notify.hamaacademy.com`; verify that subdomain in Resend, because the root SPF record only covers the root domain, and publish every DKIM and SPF record Resend shows.
+3. Publish DMARC for the sending domain after SPF and DKIM pass. For the default domain this is an owner action and remains unresolved until done:
+
+   ```dns
+   _dmarc.hamaacademy.com  TXT  "v=DMARC1; p=quarantine; rua=mailto:info@hamaacademy.com"
+   ```
+
+   Confirm the reporting mailbox before publishing.
+4. Set the function secrets in Supabase, then deploy the `auth` function in step 4.
+5. Register with a Gmail or Outlook address, confirm the link, request a password reset, and check the message headers for SPF, DKIM and DMARC pass.
 
 ## 2. Back up
 
@@ -58,6 +83,9 @@ Apply them in number order.
 | `202612270002_course_owner_role` | Only instructors and admins can own courses | Before the new function, which relies on it. It does not depend on the other files dated `20261226` and `20261227` |
 | `202612280001_assessment_attempts` | Stores an attempt when it starts, with its deadline, and the learner's answers so far, which are scored if the time runs out. Assessments with only essays, or without questions, no longer block certificates | After `202612250003`, whose `record_progress` it replaces. **If `202612250003` is ever run again, run this again after it.** Before the new function, which needs `start_attempt` |
 | `202612280002_effective_price` | Price after discount, for the catalogue's filters and order | Before the new function, which sorts by it. Rewrites the `courses` table, which blocks it for a moment |
+| `202612290001_brand_color` | Moves the old blue brand colour (`#1B4E9B`) to `#007A4E` and updates the default | Idempotent; safe after `202612250001` |
+| `202612290002_account_retention` | Adds `close_account`, which anonymises accounts with orders instead of cascading their financial records | Before the new auth function, which calls it on account deletion |
+| `202612290003_case_insensitive_email` | Lowercases emails and adds a unique lower(email) index when no case-only duplicates exist | After profiles exist; if a case-only duplicate exists, it logs a notice and skips the index—resolve duplicates and rerun |
 
 In this table and in [Roll back](#10-roll-back), `…0001` to `…0006` mean the `20261225` files.
 
@@ -159,21 +187,12 @@ Never deploy this function before the migrations. Registration emails, paid chec
 
 ### Assessments and older clients
 
-Until the new web app is live, and in every app installed before this release, a learner does not start an attempt on the server:
+The new web app starts an attempt on the server. Server-side attempt timing is enforced by default:
 
-- Taking and submitting an assessment works as before. **The server does not check the time**, and leaving still restarts the clock.
-- An essay-only assessment can be submitted, but shows as *not passed, 0%*. The certificate is issued all the same.
-- A learner who started on the new web app and submits from an older app ends that same attempt.
-- The catalogue shows the newest 100 courses.
-- Older clients save no drafts. An attempt started on the new web app keeps the draft saved there.
-
-So the time limit can be avoided until nobody needs an older app. Then require the start:
-
-```sh
-supabase secrets set ASSESSMENT_START_REQUIRED=true
-```
-
-After that, older apps show assessments without questions and cannot submit them. Do not set it before the new web app is live and the new Android app is released.
+- A learner must start an assessment before the timer begins; the server stores the deadline and scores saved drafts if time runs out.
+- An older client that submits without starting an attempt is refused with `attempt_not_started` and sees no questions until it starts.
+- If you must temporarily support an app installed before this release, you can set `ASSESSMENT_START_REQUIRED=false` and redeploy the function; this reopens the untimed legacy path, so use it only as a short-lived escape hatch.
+- An essay-only assessment still shows as *not passed, 0%* and does not hold back a certificate.
 
 ## 5. Deploy the web app
 
@@ -191,13 +210,20 @@ Do not leave a gap here. The old web app fills in the old default password when 
 
 ### Basics
 
-- [ ] Register with an address you own, confirm it from the email and sign in.
+- [ ] Register with an address you own, confirm it from the email and sign in. Verify the message headers show SPF, DKIM and DMARC pass.
 - [ ] Open a published course, and a lesson as an enrolled learner.
 - [ ] Upload a profile picture and reload. This tests the `avatars` bucket.
 - [ ] As an instructor, submit a course. It must become *pending*, not *published*.
 - [ ] As an enrolled learner, start an assessment with a time limit and reload the page. The clock must go on, and the answers must still be there.
 - [ ] As an admin, open Orders and Payments. Both fail to load without `202612260001`.
 - [ ] Search the function logs for `THROTTLE_UNAVAILABLE`. If it appears, rate limits are off.
+
+### Brand color and support email
+
+The platform primary color is stored in `platform_settings.primary_color`. `schema.sql` now defaults new databases to `#007A4E`, but existing databases keep their stored value unless it is explicitly updated; do not rely on a migration alone.
+
+- [ ] In Admin, Settings, Branding, confirm **Primary color** is `#007A4E`. If it is still `#1B4E9B` or another value, set it to `#007A4E` and save.
+- [ ] In Admin, Settings, General, set the **support email**. While it is empty, the Support page shows `info@hamaacademy.com`. **Confirm** that someone reads the address you choose.
 
 ### Client address for rate limits (required)
 
@@ -391,7 +417,7 @@ Do this after step 6, because the workflow builds the app for `https://www.hamaa
 5. **Download the result** from the **Build Android APK** run: `hama-academy-signed-aab` for Google Play, `hama-academy-signed` for direct installs. The run fails if a secret is missing or the build is not signed with your key.
 6. Install the APK and go through the smoke test in the [mobile README](../mobile-app/README.md#device-smoke-test).
 7. Publish the signed `app-release.apk` as a stable release in `Adams-ibr/hama-academy-android`. Keep the asset name unchanged: the website links to `releases/latest/download/app-release.apk`. Include the source commit and SHA-256 digest in the release notes. The public 1.0.0 APK used a debug certificate, so users switching to the production key must uninstall that version first.
-8. Once learners have the new app, set `ASSESSMENT_START_REQUIRED`, so that exam time limits cannot be avoided. See [Assessments and older clients](#assessments-and-older-clients).
+8. Confirm `ASSESSMENT_START_REQUIRED=false` is not set in Supabase secrets, so exam start and time limits stay enforced. See [Assessments and older clients](#assessments-and-older-clients).
 
 ## 9. Supply the missing content
 
@@ -403,11 +429,7 @@ The recent Hausa, Igbo, Yoruba and Pidgin texts were written by machine, includi
 
 ### Terms and Privacy
 
-Both pages show only "We're still finalising this document". Supply the final texts; a developer then adds them to `src/pages/Legal.tsx`.
-
-### Support email
-
-Set it under Admin, Settings. While it is empty, the Support page shows `info@hamaacademy.com`. **Confirm** that someone reads the address you choose.
+Draft Terms of Service and Privacy Policy texts are now in `src/pages/Legal.tsx`, covering accounts, payments, retention, account deletion and processors. The owner must legally review and approve them (including company details, governing-law wording and any market-specific disclosures) before release; update the "Last updated" date when approved.
 
 ### Social links
 

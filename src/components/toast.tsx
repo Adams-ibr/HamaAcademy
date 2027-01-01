@@ -9,7 +9,7 @@ export function ToastHost() {
   const { toasts, dismissToast } = useApp()
   const { t } = useTranslation()
   return (
-    <div className="fixed bottom-4 right-4 z-[60] flex w-full max-w-sm flex-col gap-2">
+    <div className="fixed inset-x-4 bottom-4 z-[60] flex w-auto max-w-sm flex-col gap-2 sm:left-auto sm:right-4 sm:w-full">
       <AnimatePresence>
         {toasts.map((toast) => (
           <motion.div

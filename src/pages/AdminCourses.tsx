@@ -49,6 +49,7 @@ export default function AdminCourses() {
   const [mutating, setMutating] = useState(false)
 
   const searchTimer = useRef<number | undefined>(undefined)
+  const requestId = useRef(0)
 
   useEffect(() => {
     window.clearTimeout(searchTimer.current)
@@ -56,13 +57,10 @@ export default function AdminCourses() {
     return () => window.clearTimeout(searchTimer.current)
   }, [search])
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, statusFilter, categoryFilter])
-
   const loadCourses = useCallback(async (p: number) => {
     const token = getStoredToken()
     if (!token) return
+    const current = ++requestId.current
     setLoading(true)
     setError(null)
     try {
@@ -73,14 +71,16 @@ export default function AdminCourses() {
         page: p,
         perPage
       })
+      if (current !== requestId.current) return
       setCourses(res.courses)
       setTotal(res.total)
       setCounts(res.counts)
       setPage(res.page)
     } catch (err) {
+      if (current !== requestId.current) return
       setError(err instanceof Error ? err.message : t('admin.coursesLoadFailed'))
     } finally {
-      setLoading(false)
+      if (current === requestId.current) setLoading(false)
     }
   }, [debouncedSearch, statusFilter, categoryFilter, t])
 
@@ -112,7 +112,8 @@ export default function AdminCourses() {
   }, [loadCategories, loadInstructors])
 
   useEffect(() => {
-    loadCourses(page)
+    setPage(1)
+    loadCourses(1)
   }, [loadCourses])
 
   const totalPages = Math.max(1, Math.ceil(total / perPage))
@@ -157,7 +158,7 @@ export default function AdminCourses() {
           onChange={(id) => setStatusFilter(id as 'all' | CourseStatus)}
         />
         <div className="flex gap-3">
-          <div className="relative max-w-xs flex-1 lg:w-56">
+          <div className="relative min-w-0 max-w-xs flex-1 lg:w-56">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <input
               type="search"
@@ -202,7 +203,7 @@ export default function AdminCourses() {
             action={<Button variant="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newCourse')}</Button>}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label={t('admin.courseManagement')} className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">
@@ -381,6 +382,8 @@ function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string }[
       {tabs.map((tb) => (
         <button
           key={tb.id}
+          type="button"
+          aria-pressed={active === tb.id}
           onClick={() => onChange(tb.id)}
           className={cn(
             'rounded-card px-3 py-1.5 text-xs font-medium transition-colors',

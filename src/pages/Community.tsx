@@ -35,8 +35,8 @@ export default function Community() {
         <option value="">{t('asgn.selectCourse')}</option>
         {data.courses.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
       </select>
-      <input className="input-base" name="title" placeholder={t('community.questionTitle')} required />
-      <textarea className="input-base" name="body" placeholder={t('community.questionBody')} required />
+      <input className="input-base" name="title" aria-label={t('community.questionTitle')} placeholder={t('community.questionTitle')} required />
+      <textarea className="input-base" name="body" aria-label={t('community.questionBody')} placeholder={t('community.questionBody')} required />
       <Button variant="primary" type="submit" disabled={saving}>{t('community.ask')}</Button>
     </form>}
     {topics?.length === 0 && <p className="text-muted">{t('community.emptyTitle')}</p>}
@@ -49,7 +49,7 @@ export default function Community() {
         <p className="whitespace-pre-wrap">{a.text}</p>
       </div>)}
       <form className="flex gap-2" onSubmit={post(d.id)}>
-        <input className="input-base flex-1" required name="body" placeholder={t('community.yourReply')} />
+        <input className="input-base flex-1" required name="body" aria-label={t('community.yourReply')} placeholder={t('community.yourReply')} />
         <Button variant="primary" type="submit" disabled={saving}>{t('community.reply')}</Button>
       </form>
     </article>)}

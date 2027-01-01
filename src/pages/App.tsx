@@ -178,6 +178,55 @@ function ScrollToTop() {
   return null
 }
 
+const ROUTE_META: { test: RegExp; title: string; description: string }[] = [
+  { test: /^\/$/, title: 'Hama Academy — Learn Without Limits. Build Skills That Matter.', description: 'Learn practical skills with expert-led courses, assessments and verifiable certificates on Hama Academy.' },
+  { test: /^\/(courses|categories)\/?$/, title: 'Courses — Hama Academy', description: 'Browse expert-led courses in business, technology, design and more on Hama Academy.' },
+  { test: /^\/courses\/[^/]+\/?$/, title: 'Course Details — Hama Academy', description: 'Explore course curriculum, outcomes, assessments and enrolment options on Hama Academy.' },
+  { test: /^\/instructors\/?$/, title: 'Instructors — Hama Academy', description: 'Meet the instructors teaching practical, career-focused courses on Hama Academy.' },
+  { test: /^\/instructors\/[^/]+\/?$/, title: 'Instructor Profile — Hama Academy', description: 'Learn about an instructor and their courses on Hama Academy.' },
+  { test: /^\/pricing\/?$/, title: 'Pricing — Hama Academy', description: 'Compare Hama Academy learning plans and course pricing.' },
+  { test: /^\/about\/?$/, title: 'About — Hama Academy', description: 'Learn about Hama Academy’s mission, team and approach to practical learning.' },
+  { test: /^\/blog\/?$/, title: 'Learning Resources — Hama Academy', description: 'Read guides, insights and updates from Hama Academy.' },
+  { test: /^\/blog\/[^/]+\/?$/, title: 'Article — Hama Academy', description: 'Read an article from Hama Academy.' },
+  { test: /^\/(support|contact)\/?$/, title: 'Support — Hama Academy', description: 'Find help, FAQs and contact options for Hama Academy.' },
+  { test: /^\/privacy\/?$/, title: 'Privacy Policy — Hama Academy', description: 'How Hama Academy collects, uses, shares and protects personal data.' },
+  { test: /^\/terms\/?$/, title: 'Terms of Service — Hama Academy', description: 'The terms that govern use of Hama Academy courses and services.' },
+  { test: /^\/delete-account\/?$/, title: 'Delete Account — Hama Academy', description: 'Request deletion of your Hama Academy account and personal data.' },
+  { test: /^\/login\/?$/, title: 'Sign In — Hama Academy', description: 'Sign in to your Hama Academy account.' },
+  { test: /^\/register\/?$/, title: 'Create Account — Hama Academy', description: 'Create a Hama Academy account and start learning.' },
+  { test: /^\/verify-email\/?$/, title: 'Verify Email — Hama Academy', description: 'Confirm your email address for Hama Academy.' },
+  { test: /^\/reset-password\/?$/, title: 'Reset Password — Hama Academy', description: 'Choose a new password for your Hama Academy account.' },
+  { test: /^\/verify-certificate(?:\/.*)?\/?$/, title: 'Verify Certificate — Hama Academy', description: 'Verify a Hama Academy certificate.' },
+  { test: /^\/search\/?$/, title: 'Search — Hama Academy', description: 'Search courses and learning resources on Hama Academy.' },
+  { test: /^\/admin(?:\/.*)?\/?$/, title: 'Admin — Hama Academy', description: 'Hama Academy platform administration.' },
+  { test: /^\/instructor(?:\/.*)?\/?$/, title: 'Instructor — Hama Academy', description: 'Hama Academy instructor workspace.' },
+  { test: /^\/(dashboard|my-learning|wishlist|certificates|orders|assignments|assessments|calendar|messages|community|profile|settings|notifications|checkout|learning)(?:\/.*)?\/?$/, title: 'Hama Academy', description: 'Your learning workspace on Hama Academy.' }
+]
+
+function RouteMeta() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const meta = ROUTE_META.find((entry) => entry.test.test(pathname)) ?? { title: 'Hama Academy', description: 'Practical courses, assessments and certificates on Hama Academy.' }
+    document.title = meta.title
+    const set = (selector: string, attrs: Record<string, string>) => {
+      let element = document.head.querySelector(selector) as HTMLMetaElement | HTMLLinkElement | null
+      if (!element) {
+        element = document.createElement(selector.includes('rel=') ? 'link' : 'meta')
+        document.head.appendChild(element)
+      }
+      for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value)
+    }
+    set('meta[name="description"]', { name: 'description', content: meta.description })
+    set('meta[property="og:title"]', { property: 'og:title', content: meta.title })
+    set('meta[property="og:description"]', { property: 'og:description', content: meta.description })
+    set('meta[property="og:url"]', { property: 'og:url', content: `https://www.hamaacademy.com${pathname}` })
+    set('meta[name="twitter:title"]', { name: 'twitter:title', content: meta.title })
+    set('meta[name="twitter:description"]', { name: 'twitter:description', content: meta.description })
+    set('link[rel="canonical"]', { rel: 'canonical', href: `https://www.hamaacademy.com${pathname}` })
+  }, [pathname])
+  return null
+}
+
 function MobileCheckout() {
   const { t } = useTranslation()
   return (
@@ -274,6 +323,7 @@ export default function App() {
     <AppProvider>
       <MotionConfig reducedMotion="user">
         <ScrollToTop />
+        <RouteMeta />
         <RouteBoundary>
         <Suspense fallback={<AuthLoader />}>
         <Routes>
@@ -289,6 +339,7 @@ export default function App() {
           <Route path="/blog" element={<Blog />} />
           <Route path="/blog/:slug" element={<BlogPost />} />
           <Route path="/support" element={<Support />} />
+          <Route path="/contact" element={<Navigate to="/support" replace />} />
           <Route path="/verify-certificate" element={<VerifyCertificate />} />
           <Route path="/mobile-checkout" element={<MobileCheckout />} />
           <Route path="/verify-certificate/:id" element={<VerifyCertificate />} />

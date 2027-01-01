@@ -21,7 +21,7 @@ export default function ProfilePage() {
         <div className="flex-1 text-center sm:text-left">
           <h1 className="font-display text-2xl font-bold text-ink">{user.name}</h1>
           <p className="text-sm text-muted">{user.title || t(user.role === 'instructor' ? 'instrDash.instructor' : 'profile.learner')} · {t('profile.joined', { date: formatDate(user.joinedAt) })}</p>
-          <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">{user.bio ?? t('profile.bioFallback')}</p>
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">{user.bio?.trim() || t('profile.bioFallback')}</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
             {(user.skills ?? []).map((s) => <Badge key={s} color="brand">{s}</Badge>)}
             {studentData.certificates === 'ready' && myCerts.length === 0 && <Badge color="line">{t('profile.newLearner')}</Badge>}

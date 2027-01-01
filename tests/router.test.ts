@@ -3,6 +3,7 @@ Deno.env.set('SUPABASE_URL', 'https://example.invalid')
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'test-only')
 Deno.env.set('PAYSTACK_SECRET_KEY', 'test-only')
 Deno.env.set('ALLOWED_ORIGINS', 'https://academy.test')
+Deno.env.delete('RESEND_API_KEY')
 const { handleRequest } = await import('../supabase/functions/auth/router.ts')
 
 Deno.test('protected routes reject anonymous requests across proxy prefixes', async () => {

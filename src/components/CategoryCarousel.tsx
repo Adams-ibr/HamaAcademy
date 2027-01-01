@@ -173,7 +173,7 @@ export function CategoryCarousel({ categories, loading, failed, onRetry }: {
         <ArrowRight className="h-5 w-5" />
       </button>
 
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-0.5">
         {categories.map((category, index) => (
           <button
             key={category.id}
@@ -181,11 +181,15 @@ export function CategoryCarousel({ categories, loading, failed, onRetry }: {
             onClick={() => setActive(index)}
             aria-label={category.name}
             aria-current={index === active}
-            className={cn(
-              'h-2 rounded-full transition-all duration-300',
-              index === active ? 'w-7 bg-brand-500' : 'w-2 bg-line hover:bg-brand-300'
-            )}
-          />
+            className="flex h-6 items-center justify-center px-1"
+          >
+            <span
+              className={cn(
+                'block h-2 rounded-full transition-all duration-300',
+                index === active ? 'w-7 bg-brand-500' : 'w-2 bg-line hover:bg-brand-300'
+              )}
+            />
+          </button>
         ))}
         <span className="sr-only" aria-live="polite">{current.name}</span>
       </div>

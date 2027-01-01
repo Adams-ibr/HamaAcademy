@@ -234,13 +234,14 @@ export default function AdminInstructors() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
             type="text"
+            aria-label={t('adminInstructors.searchPlaceholder', 'Search by name, email, or expertise…')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('adminInstructors.searchPlaceholder', 'Search by name, email, or expertise…')}
             className="input-base pl-9 text-sm"
           />
           {search && (
-            <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink">
+            <button type="button" onClick={() => setSearch('')} aria-label={t('catalog.clearFilters')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink">
               <X className="h-4 w-4" />
             </button>
           )}
@@ -250,18 +251,24 @@ export default function AdminInstructors() {
           <span className="text-xs font-medium text-muted">{t('adminInstructors.statusFilter', 'Status:')}</span>
           <div className="flex rounded-control border border-line bg-paper p-0.5 text-xs font-medium">
             <button
+              type="button"
+              aria-pressed={statusFilter === 'all'}
               onClick={() => setStatusFilter('all')}
               className={cn('rounded-control px-3 py-1 transition-colors', statusFilter === 'all' ? 'bg-surface font-semibold text-ink shadow-sm' : 'text-muted hover:text-ink')}
             >
               {t('adminInstructors.filterAll', 'All')}
             </button>
             <button
+              type="button"
+              aria-pressed={statusFilter === 'active'}
               onClick={() => setStatusFilter('active')}
               className={cn('rounded-control px-3 py-1 transition-colors', statusFilter === 'active' ? 'bg-surface font-semibold text-ink shadow-sm' : 'text-muted hover:text-ink')}
             >
               {t('adminInstructors.filterActive', 'Active')}
             </button>
             <button
+              type="button"
+              aria-pressed={statusFilter === 'suspended'}
               onClick={() => setStatusFilter('suspended')}
               className={cn('rounded-control px-3 py-1 transition-colors', statusFilter === 'suspended' ? 'bg-surface font-semibold text-ink shadow-sm' : 'text-muted hover:text-ink')}
             >
@@ -291,7 +298,7 @@ export default function AdminInstructors() {
             action={<Button onClick={openCreateModal}>{t('adminInstructors.addInstructor', 'Add Instructor')}</Button>}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label={t('adminInstructors.title', 'Instructors Management')} className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">
@@ -353,22 +360,28 @@ export default function AdminInstructors() {
                     <td className="px-5 py-3.5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
+                          type="button"
                           onClick={() => setViewing(inst)}
                           title={t('adminInstructors.viewDetails', 'View Details')}
+                          aria-label={t('adminInstructors.viewDetails', 'View Details')}
                           className="rounded-control p-1.5 text-muted hover:bg-line hover:text-ink"
                         >
                           <Eye className="h-4 w-4" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => openEditModal(inst)}
                           title={t('adminInstructors.editProfile', 'Edit Profile')}
+                          aria-label={t('adminInstructors.editProfile', 'Edit Profile')}
                           className="rounded-control p-1.5 text-muted hover:bg-line hover:text-ink"
                         >
                           <PencilLine className="h-4 w-4" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => setConfirming({ instructor: inst, mode: 'toggle' })}
                           title={inst.isActive ? t('adminInstructors.suspend', 'Suspend') : t('adminInstructors.activate', 'Activate')}
+                          aria-label={inst.isActive ? t('adminInstructors.suspend', 'Suspend') : t('adminInstructors.activate', 'Activate')}
                           className={cn('rounded-control p-1.5 transition-colors', inst.isActive ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10')}
                         >
                           {inst.isActive ? <ShieldAlert className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}

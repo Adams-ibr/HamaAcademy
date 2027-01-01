@@ -35,6 +35,15 @@ Google Play and a signed APK. Supply `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_P
 original signing key and increment `android.versionCode` when shipping updates.
 The steps are in [docs/DEPLOY.md](../docs/DEPLOY.md#8-release-the-android-app).
 
+Preview builds need a non-production API URL from the `api_url` workflow input or the
+`MOBILE_PREVIEW_API_URL` repository variable; otherwise the workflow fails instead of
+pointing at production Paystack. Signed and `mobile-v*` tag builds use production.
+
+Play listing assets live in `play-assets/`. `icon.png` stays 1024x1024 RGB because
+`app.json` uses it as the Expo/Android app icon; `listing-icon.png` is the 512x512 RGB
+Play listing icon, `feature.png` is 1024x500 RGB, and `screenshot-*.png` are 1080x1920
+phone screenshots.
+
 ## Try it without production data
 
 `dev/mock-api.mjs` is an in-memory copy of the API routes the app calls, with sample

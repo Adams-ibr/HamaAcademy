@@ -742,21 +742,26 @@ export function AssessmentPlayer() {
       </div>
 
       {/* Question dots */}
-      <div className="flex flex-wrap gap-1.5 justify-center">
+      <div className="flex flex-wrap justify-center gap-0.5">
         {questions.map((_, qi) => (
           <button
             key={qi}
+            type="button"
             onClick={() => setCurrent(qi)}
-            className={cn(
-              'h-2.5 w-2.5 rounded-full transition-colors',
-              qi === current
-                ? 'bg-brand-500 scale-125'
-                : answers[questions[qi].id] !== undefined
-                  ? 'bg-brand-200'
-                  : 'bg-line'
-            )}
+            className="flex h-6 w-6 items-center justify-center"
             aria-label={t('assess.questionOf', { current: qi + 1, total: totalQ })}
-          />
+          >
+            <span
+              className={cn(
+                'h-2.5 w-2.5 rounded-full transition-colors',
+                qi === current
+                  ? 'bg-brand-500 scale-125'
+                  : answers[questions[qi].id] !== undefined
+                    ? 'bg-brand-200'
+                    : 'bg-line'
+              )}
+            />
+          </button>
         ))}
       </div>
     </div>

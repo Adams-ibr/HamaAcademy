@@ -1,9 +1,11 @@
 name: Build Android APK
 
-# Preview: a debug-signed APK, for testing only.
+# Preview: a debug-signed APK, for testing only. Preview builds need a non-production
+# API URL from the `api_url` input or the MOBILE_PREVIEW_API_URL repository variable,
+# and fail rather than pointing at the production API and Paystack.
 # Signed: a release APK and AAB, from the `signed` input or a mobile-v* tag. Needs the
 # secrets ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and
-# ANDROID_KEY_PASSWORD, and fails without them.
+# ANDROID_KEY_PASSWORD, and fails without them. Signed builds always use production.
 
 on:
   workflow_dispatch:
@@ -12,8 +14,11 @@ on:
         description: Sign with the production keystore
         type: boolean
         default: false
+      api_url:
+        description: Non-production API URL for preview builds (ignored when signed)
+        type: string
+        required: false
   push:
-    branches: [main]
     tags: ['mobile-v*']
     paths: ['mobile-app/**', '.github/workflows/build-apk.yml']
   pull_request:
@@ -37,8 +42,34 @@ jobs:
     timeout-minutes: 60
     env:
       SIGNED: ${{ inputs.signed || startsWith(github.ref, 'refs/tags/mobile-v') }}
-      EXPO_PUBLIC_API_URL: https://www.hamaacademy.com
     steps:
+      - name: Choose API URL
+        working-directory: .
+        env:
+          PREVIEW_API_URL: ${{ inputs.api_url || vars.MOBILE_PREVIEW_API_URL }}
+        run: |
+          set -euo pipefail
+          production=https://www.hamaacademy.com
+          if [ "$SIGNED" = 'true' ]; then
+            url=$production
+          else
+            url=${PREVIEW_API_URL:-}
+            if [ -z "$url" ]; then
+              echo "::error title=Missing preview API URL::Set the api_url workflow input or the MOBILE_PREVIEW_API_URL repository variable to a non-production API URL for unsigned preview builds."
+              exit 1
+            fi
+            case "$url" in
+              http://*|https://*) ;;
+              *) echo "::error title=Invalid preview API URL::The preview API URL must start with http:// or https://."; exit 1 ;;
+            esac
+            normalized=${url%/}
+            if [ "$normalized" = "$production" ] || [ "$normalized" = "https://hamaacademy.com" ]; then
+              echo "::error title=Production URL on preview build::Unsigned preview builds must not point at the production API and Paystack. Use a non-production api_url."
+              exit 1
+            fi
+          fi
+          echo "EXPO_PUBLIC_API_URL=$url" >> "$GITHUB_ENV"
+          echo "Using API URL: $url"
       - name: Require signing secrets
         if: env.SIGNED == 'true'
         working-directory: .

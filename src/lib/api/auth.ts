@@ -917,8 +917,8 @@ export const authApi = {
     return apiFetch<{ message?: string }>('/api/auth/change-password', { method: 'POST', body: input, token })
   },
 
-  deleteAccount(token: string): Promise<unknown> {
-    return apiFetch<unknown>('/api/auth/account', { method: 'DELETE', token })
+  deleteAccount(token: string, password: string): Promise<unknown> {
+    return apiFetch<unknown>('/api/auth/account', { method: 'DELETE', body: { password }, token })
   },
 
   getPreferences(token: string): Promise<{ preferences: UserPreferences }> {

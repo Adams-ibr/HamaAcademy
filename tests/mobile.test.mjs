@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { client, price, checkoutHost, checkoutReturn, inTurn, joinPages, money, naira, pagedCatalogue, paymentAnswer, paymentChecks, paymentPage, paymentRefusal, RequestError, supportAddress, supportFallback, supportLink, waitMinutes } from '../mobile-app/src/api.ts'
-import { articlePage, coverSource, hasPlayer, isExternal, isHtml, minutes, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
+import { articlePage, coverSource, hasPlayer, isExternal, isHtml, isSafeRedirect, minutes, paragraphs, parseVideo, resign, unsigned } from '../mobile-app/src/media.ts'
 import { canGoBack, navigate, start, top } from '../mobile-app/src/navigation.ts'
 import { readFileSync } from 'node:fs'
 import { keepProgress, sendProgress, StudySession, studySession, unsentProgress } from '../mobile-app/src/course.ts'
@@ -36,6 +36,27 @@ test('mobile session survives transient failures but expires on rejection', asyn
   assert.equal(expired, 0)
   await assert.rejects(api('me'), e => e instanceof RequestError && e.status === 401)
   assert.equal(expired, 1)
+})
+
+test('mobile keeps HTTP status for non-JSON errors and reserves offline for network failures', async t => {
+  const replies = [
+    new Response('<html>Bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }),
+    new Response('{broken', { status: 500, headers: { 'Content-Type': 'application/json' } }),
+    new Response(JSON.stringify({ error: 'Server said no' }), { status: 400, headers: { 'Content-Type': 'application/json' } })
+  ]
+  t.mock.method(globalThis, 'fetch', async () => replies.shift())
+  await assert.rejects(client()('login', {}), e => e instanceof RequestError && e.status === 502 && e.wording.key === 'network.failed')
+  await assert.rejects(client()('login', {}), e => e instanceof RequestError && e.status === 500 && e.wording.key === 'network.failed')
+  await assert.rejects(client()('login', {}), e => e instanceof RequestError && e.status === 400 && e.message === 'Server said no')
+  t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('Network request failed') })
+  await assert.rejects(client()('login', {}), e => e instanceof RequestError && e.status === 0 && e.wording.key === 'network.offline')
+})
+
+test('mobile checkout opens safe app redirects and blocks script schemes', () => {
+  for (const url of ['https://bank.test/pay', 'intent://pay#Intent;scheme=https;package=com.bank;end', 'gtworld://pay',
+    'hamaacademy://checkout', 'mailto:support@hama.test']) assert.equal(isSafeRedirect(url), true, url)
+  for (const url of ['javascript:alert(1)', 'file:///sdcard/x', 'data:text/html,hi', 'vbscript:x', 'intent://x y',
+    'intent://x#Intent;S.browser_fallback_url=javascript:alert(1);end', 'content://x', '']) assert.equal(isSafeRedirect(url), false, url)
 })
 
 test('mobile checkout only opens Paystack authorization links', () => {

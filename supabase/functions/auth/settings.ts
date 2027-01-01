@@ -1,4 +1,4 @@
-import { PAYSTACK_PUBLIC_KEY, errorResponse, json, readBody, supabase } from './runtime.ts'
+import { PAYSTACK_PUBLIC_KEY, errorResponse, failure, json, readBody, supabase } from './runtime.ts'
 import { requireAdmin } from './identity.ts'
 
 // ---------------------------------------------------------------------------
@@ -82,13 +82,13 @@ export async function handleAdminUpdateSettings(req: Request): Promise<Response>
     .eq('id', true)
     .select('*')
     .single()
-  if (error) return errorResponse(500, 'Failed to save settings: ' + error.message)
+  if (error) return failure(500, 'SETTINGS_SAVE_FAILED', 'Failed to save settings.', error)
   return json({ settings: mapSettings(data as SettingsRow) })
 }
 
 export async function handlePublicSettings(req: Request): Promise<Response> {
   const { data, error } = await supabase.from('platform_settings').select('*').eq('id', true).maybeSingle()
-  if (error) return errorResponse(500, 'Failed to load settings: ' + error.message)
+  if (error) return failure(500, 'SETTINGS_LOAD_FAILED', 'Failed to load settings.', error)
   if (!data) return errorResponse(500, 'Platform settings are not configured.')
   const settings = data as SettingsRow
   return json({

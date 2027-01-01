@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Mail, MoreVertical,
@@ -30,6 +30,8 @@ export default function AdminUsers() {
   const perPage = 25
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [statusTotals, setStatusTotals] = useState<{ active: number | null; suspended: number | null }>({ active: null, suspended: null })
+  const requestId = useRef(0)
 
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -49,13 +51,10 @@ export default function AdminUsers() {
     return () => window.clearTimeout(searchTimer.current)
   }, [search])
 
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch, roleFilter, statusFilter])
-
   const loadUsers = useCallback(async (p: number) => {
     const token = getStoredToken()
     if (!token) return
+    const current = ++requestId.current
     setLoading(true)
     setError(null)
     try {
@@ -66,19 +65,40 @@ export default function AdminUsers() {
         page: p,
         perPage
       })
+      if (current !== requestId.current) return
       setUsers(res.users)
       setTotal(res.total)
       setPage(res.page)
     } catch (err) {
+      if (current !== requestId.current) return
       setError(err instanceof Error ? err.message : t('admin.loadFailed'))
     } finally {
-      setLoading(false)
+      if (current === requestId.current) setLoading(false)
     }
   }, [debouncedSearch, roleFilter, statusFilter, t])
 
+  const loadStatusTotals = useCallback(async () => {
+    const token = getStoredToken()
+    if (!token) return
+    try {
+      const [active, suspended] = await Promise.all([
+        adminApi.listUsers(token, { page: 1, perPage: 1, status: 'active' }),
+        adminApi.listUsers(token, { page: 1, perPage: 1, status: 'suspended' })
+      ])
+      setStatusTotals({ active: active.total, suspended: suspended.total })
+    } catch {
+      setStatusTotals({ active: null, suspended: null })
+    }
+  }, [])
+
   useEffect(() => {
-    loadUsers(page)
+    setPage(1)
+    loadUsers(1)
   }, [loadUsers])
+
+  useEffect(() => {
+    loadStatusTotals()
+  }, [loadStatusTotals])
 
   const totalPages = Math.max(1, Math.ceil(total / perPage))
 
@@ -90,6 +110,7 @@ export default function AdminUsers() {
       await fn()
       toast(successTitle, successBody)
       refetch()
+      loadStatusTotals()
       return true
     } catch (err) {
       toast(t('admin.errorTitle'), err instanceof Error ? err.message : t('admin.errorGeneric'), 'error')
@@ -97,13 +118,7 @@ export default function AdminUsers() {
     } finally {
       setMutating(false)
     }
-  }, [refetch, t, toast])
-
-  const stats = useMemo(() => ({
-    total,
-    active: users.filter((u) => u.isActive).length,
-    suspended: users.filter((u) => !u.isActive).length
-  }), [total, users])
+  }, [loadStatusTotals, refetch, t, toast])
 
   return (
     <div className="space-y-6">
@@ -122,11 +137,11 @@ export default function AdminUsers() {
         </div>
         <div className="card flex items-center gap-3 p-4">
           <span className="rounded-full bg-success/10 p-2.5 text-success"><CheckCircle2 className="h-4 w-4" /></span>
-          <div><p className="text-lg font-bold text-ink">{stats.active}</p><p className="text-xs text-muted">{t('admin.statActive')}</p></div>
+          <div><p className="text-lg font-bold text-ink">{statusTotals.active === null ? '—' : statusTotals.active}</p><p className="text-xs text-muted">{t('admin.statActive')}</p></div>
         </div>
         <div className="card flex items-center gap-3 p-4">
           <span className="rounded-full bg-danger/10 p-2.5 text-danger"><ShieldAlert className="h-4 w-4" /></span>
-          <div><p className="text-lg font-bold text-ink">{stats.suspended}</p><p className="text-xs text-muted">{t('admin.statSuspended')}</p></div>
+          <div><p className="text-lg font-bold text-ink">{statusTotals.suspended === null ? '—' : statusTotals.suspended}</p><p className="text-xs text-muted">{t('admin.statSuspended')}</p></div>
         </div>
       </div>
 
@@ -143,14 +158,14 @@ export default function AdminUsers() {
           />
         </div>
         <div className="flex gap-3">
-          <select aria-label={t('admin.role')} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | AdminRole)} className="input-base">
+          <select aria-label={t('admin.role')} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | AdminRole)} className="input-base min-w-0 flex-1">
             <option value="all">{t('admin.allRoles')}</option>
             <option value="student">{t('admin.studentsLabel')}</option>
             <option value="instructor">{t('admin.instructorsLabel')}</option>
             <option value="admin">{t('admin.adminsLabel')}</option>
             <option value="support">{t('admin.supportLabel')}</option>
           </select>
-          <select aria-label={t('admin.status')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'suspended')} className="input-base">
+          <select aria-label={t('admin.status')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'suspended')} className="input-base min-w-0 flex-1">
             <option value="all">{t('admin.allStatuses')}</option>
             <option value="active">{t('admin.active')}</option>
             <option value="suspended">{t('admin.suspended')}</option>
@@ -185,7 +200,7 @@ export default function AdminUsers() {
             action={<Button variant="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t('admin.newUser')}</Button>}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label={t('admin.userManagement')} className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">
@@ -219,7 +234,7 @@ export default function AdminUsers() {
                     <td className="hidden px-5 py-3 text-muted lg:table-cell">{formatDate(u.joinedAt)}</td>
                     <td className="hidden px-5 py-3 text-muted lg:table-cell">{u.lastSignInAt ? timeAgo(u.lastSignInAt) : '—'}</td>
                     <td className="px-5 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1 opacity-100 transition-opacity lg:opacity-0 lg:group-hover:opacity-100">
+                      <div className="flex items-center justify-end gap-1 opacity-100 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
                         <button
                           onClick={() => setEditing(u)}
                           className="rounded px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"

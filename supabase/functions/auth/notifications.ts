@@ -1,6 +1,6 @@
 import { requireAdmin, requireUser } from './identity.ts'
 import { selectAll } from './paging.ts'
-import { errorResponse, json, supabase } from './runtime.ts'
+import { errorResponse, failure, json, supabase } from './runtime.ts'
 import { pathId, uuid } from './users.ts'
 
 // ---------------------------------------------------------------------------
@@ -16,7 +16,7 @@ export async function handleAdminListAnnouncements(req: Request): Promise<Respon
     .select('*, profiles!announcements_author_id_fkey(id, name), courses(id, title)')
     .order('created_at', { ascending: false })
     .limit(50)
-  if (error) return errorResponse(500, 'Failed to load announcements: ' + error.message)
+  if (error) return failure(500, 'ANNOUNCEMENTS_LOAD_FAILED', 'Failed to load announcements.', error)
 
   const announcements = (data ?? []).map((a) => ({
     id: a.id,
@@ -58,11 +58,11 @@ export async function handleAdminCreateAnnouncement(req: Request): Promise<Respo
     .single()
   if (insertError?.code === '23503' && body.courseId) return errorResponse(422, 'Course does not exist.')
   if (insertError || !announcement) {
-    return errorResponse(500, 'Failed to create announcement: ' + (insertError?.message ?? 'unknown error'))
+    return failure(500, 'ANNOUNCEMENT_CREATE_FAILED', 'Failed to create announcement.', insertError)
   }
 
   const { data: users, error: usersError } = await selectAll<{ id: string }>('profiles', 'id')
-  if (usersError) return errorResponse(500, 'The announcement was saved, but notifications could not be sent: ' + usersError.message)
+  if (usersError) return failure(500, 'ANNOUNCEMENT_NOTIFY_FAILED', 'The announcement was saved, but notifications could not be sent.', usersError)
   const userIds = users.map((u) => u.id)
   if (userIds.length > 0) {
     const rows = userIds.map((uid: string) => ({
@@ -74,7 +74,7 @@ export async function handleAdminCreateAnnouncement(req: Request): Promise<Respo
     }))
     for (let i = 0; i < rows.length; i += 500) {
       const { error } = await supabase.from('notifications').insert(rows.slice(i, i + 500))
-      if (error) return errorResponse(500, `The announcement was saved, but only ${i} of ${rows.length} people were notified: ` + error.message)
+      if (error) return failure(500, 'ANNOUNCEMENT_NOTIFY_FAILED', `The announcement was saved, but only ${i} of ${rows.length} people were notified.`, error)
     }
   }
 
@@ -89,7 +89,7 @@ export async function handleAdminDeleteAnnouncement(req: Request): Promise<Respo
   if (!id) return errorResponse(404, 'Announcement not found.')
 
   const { data, error } = await supabase.from('announcements').delete().eq('id', id).select('id')
-  if (error) return errorResponse(500, 'Failed to delete announcement: ' + error.message)
+  if (error) return failure(500, 'ANNOUNCEMENT_DELETE_FAILED', 'Failed to delete announcement.', error)
   if (!data.length) return errorResponse(404, 'Announcement not found.')
   return json({ ok: true })
 }
@@ -104,7 +104,7 @@ export async function handleMyAnnouncements(req: Request): Promise<Response> {
     .is('course_id', null)
     .order('created_at', { ascending: false })
     .limit(20)
-  if (error) return errorResponse(500, 'Failed to load announcements: ' + error.message)
+  if (error) return failure(500, 'ANNOUNCEMENTS_LOAD_FAILED', 'Failed to load announcements.', error)
 
   const announcements = (data ?? []).map((a) => ({
     id: a.id,
@@ -130,7 +130,7 @@ export async function handleMyNotifications(req: Request): Promise<Response> {
     .eq('user_id', guard.profile.id)
     .order('created_at', { ascending: false })
     .limit(50)
-  if (error) return errorResponse(500, 'Failed to load notifications: ' + error.message)
+  if (error) return failure(500, 'NOTIFICATIONS_LOAD_FAILED', 'Failed to load notifications.', error)
 
   const notifications = (data ?? []).map((n) => ({
     id: n.id,
@@ -154,6 +154,6 @@ export async function handleMarkNotificationsRead(req: Request): Promise<Respons
     .update({ is_read: true })
     .eq('user_id', guard.profile.id)
     .eq('is_read', false)
-  if (error) return errorResponse(500, 'Failed to update notifications: ' + error.message)
+  if (error) return failure(500, 'NOTIFICATIONS_UPDATE_FAILED', 'Failed to update notifications.', error)
   return json({ ok: true })
 }

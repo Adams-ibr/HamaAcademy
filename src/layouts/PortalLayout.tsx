@@ -83,7 +83,7 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
       </aside>
 
       <div className="lg:pl-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-1 border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6">
           <button type="button" className="rounded p-3 text-ink lg:hidden" onClick={() => setMobileNav(true)} aria-label={t('nav.openNavigation')} aria-haspopup="dialog" aria-controls={drawerId}>
             <PanelLeft className="h-5 w-5" />
           </button>
@@ -93,16 +93,16 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
             <span className="font-medium text-ink">{t(`nav.${role}Dashboard`)}</span>
           </div>
           <div className="flex items-center gap-1">
-            <Link to="/messages" aria-label={t('nav.unreadMessages', { count: unreadMsg })} className="flex items-center gap-1 p-2 text-muted">
+            <Link to="/messages" aria-label={t('nav.unreadMessages', { count: unreadMsg })} className="hidden items-center gap-1 p-2 text-muted min-[360px]:flex">
               <MessageSquare className="h-5 w-5" />{!!unreadMsg && <span className="text-xs font-bold text-brand-700">{unreadMsg}</span>}
             </Link>
             <Link to="/checkout" aria-label={t('nav.cartCount', { count: cart.length })} className="flex items-center gap-1 p-2 text-muted">
               <ShoppingBag className="h-5 w-5" />{cart.length}
             </Link>
-            <Link to="/search" className="rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('common.search')}>
+            <Link to="/search" className="hidden rounded p-2 text-muted hover:bg-line/40 hover:text-ink min-[360px]:inline-flex" aria-label={t('common.search')}>
               <Search className="h-4.5 h-5 w-5" />
             </Link>
-            <ThemeToggle compact className="h-9 px-2.5" />
+            <ThemeToggle compact className="hidden h-9 px-2.5 min-[360px]:inline-flex" />
 
             <div ref={notificationsMenu.container} onBlur={notificationsMenu.onBlur} onKeyDown={notificationsMenu.onKeyDown}>
               <button ref={notificationsMenu.trigger} type="button" onClick={() => notificationsMenu.setOpen(!notificationsMenu.open)} className="relative rounded p-2 text-muted hover:bg-line/40 hover:text-ink" aria-label={t('nav.notifications')} aria-expanded={notificationsMenu.open} aria-controls={notificationsMenu.id}>
@@ -173,7 +173,7 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-line bg-surface py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] lg:hidden" aria-label={t('footer.quickLinks')}>
         {MOBILE_NAV.map((item) => (
-          <NavLink key={item.label} to={item.to} end={item.end} className={({ isActive }) => cn('flex flex-col items-center gap-0.5 rounded px-3 py-1 text-[10px] font-medium', isActive ? 'text-brand-700' : 'text-muted')}>
+          <NavLink key={item.label} to={item.to} end={item.end} className={({ isActive }) => cn('flex flex-col items-center gap-0.5 rounded px-2 py-1 text-[10px] font-medium sm:px-3', isActive ? 'text-brand-700' : 'text-muted')}>
             {item.icon}{t(item.label)}
           </NavLink>
         ))}

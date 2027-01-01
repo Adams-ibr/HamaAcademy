@@ -1,5 +1,5 @@
 import { requireAdmin } from './identity.ts'
-import { corsHeaders, errorResponse, json, readBody, supabase } from './runtime.ts'
+import { corsHeaders, errorResponse, failure, json, readBody, supabase } from './runtime.ts'
 import { slugFor, slugify } from './courses.ts'
 import { pathId } from './users.ts'
 
@@ -18,7 +18,7 @@ export async function handleAdminListCategories(req: Request): Promise<Response>
   if (guard instanceof Response) return guard
 
   const { data, error } = await supabase.from('categories').select('*').order('name')
-  if (error) return errorResponse(500, 'Failed to load categories: ' + error.message)
+  if (error) return failure(500, 'CATEGORIES_LOAD_FAILED', 'Failed to load categories.', error)
 
   const rows = (data ?? []) as CategoryRow[]
   return json({ categories: rows.map(mapCategory) })
@@ -26,7 +26,7 @@ export async function handleAdminListCategories(req: Request): Promise<Response>
 
 export async function handleListCategories() {
   const { data, error } = await supabase.from('categories').select('*').order('name')
-  if (error) return errorResponse(500, 'Failed to load categories: ' + error.message)
+  if (error) return failure(500, 'CATEGORIES_LOAD_FAILED', 'Failed to load categories.', error)
   return json({ categories: (data ?? []).map((c) => mapCategory(c as CategoryRow)) })
 }
 
@@ -61,7 +61,7 @@ export async function handleAdminCreateCategory(req: Request): Promise<Response>
 
   if (error) {
     if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A category with this slug already exists.')
-    return errorResponse(500, 'Failed to create category: ' + error.message)
+    return failure(500, 'CATEGORY_CREATE_FAILED', 'Failed to create category.', error)
   }
 
   return json({ category: mapCategory(data as CategoryRow) }, 201)
@@ -101,7 +101,7 @@ export async function handleAdminUpdateCategory(req: Request): Promise<Response>
   const { data, error } = await supabase.from('categories').update(patch).eq('id', id).select('*').single()
   if (error) {
     if (/duplicate key/i.test(error.message)) return errorResponse(409, 'A category with this slug already exists.')
-    return errorResponse(500, 'Failed to update category: ' + error.message)
+    return failure(500, 'CATEGORY_UPDATE_FAILED', 'Failed to update category.', error)
   }
 
   return json({ category: mapCategory(data as CategoryRow) })
@@ -121,7 +121,7 @@ export async function handleAdminDeleteCategory(req: Request): Promise<Response>
   if ((count ?? 0) > 0) return errorResponse(409, 'This category has courses and cannot be deleted.')
 
   const { error } = await supabase.from('categories').delete().eq('id', id)
-  if (error) return errorResponse(500, 'Failed to delete category: ' + error.message)
+  if (error) return failure(500, 'CATEGORY_DELETE_FAILED', 'Failed to delete category.', error)
 
   return new Response(null, { status: 204, headers: corsHeaders })
 }

@@ -19,7 +19,7 @@
   --brand-700: 0 88 56;
   --brand-800: 10 63 45;
   --brand-900: 15 45 35;
-  --success: 0 125 74;
+  --success: 0 112 66;
   --danger: 192 57 43;
   --warning: 143 83 18;
   --gold: 248 184 0;
@@ -69,7 +69,8 @@
     outline-offset: 2px;
   }
   :root[data-theme='dark'] .bg-success.text-white,
-  :root[data-theme='dark'] .bg-warning.text-white {
+  :root[data-theme='dark'] .bg-warning.text-white,
+  :root[data-theme='dark'] .bg-muted.text-white {
     color: rgb(var(--brand-900));
   }
 }

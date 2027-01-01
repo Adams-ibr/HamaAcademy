@@ -1,15 +1,23 @@
-import React, { useState } from 'react'
-import { Text, View } from 'react-native'
+import React, { useContext, useEffect, useState } from 'react'
+import { AppState, Text, View } from 'react-native'
 import { Client, Course, naira } from './api'
 import { date, dateTime, t } from './i18n'
-import { Button, Empty, Failed, Field, s, Status, useResource } from './ui'
+import { Active, Button, Empty, Failed, Field, s, Status, useResource } from './ui'
 
 export function Updates({ api }: { api: Client }) {
   type Notice = { id: string; title: string; message: string; read: boolean }
   type Announcement = { id: string; title: string; body: string; authorName: string; createdAt: string }
   const notices = useResource<{ notifications: Notice[] }>(api, 'me/notifications')
   const posts = useResource<{ announcements: Announcement[] }>(api, 'me/announcements')
+  const active = useContext(Active)
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (!active) return
+    const refresh = () => { void notices.refresh(); void posts.refresh() }
+    const timer = setInterval(refresh, 60000)
+    const state = AppState.addEventListener('change', next => { if (next === 'active') refresh() })
+    return () => { clearInterval(timer); state.remove() }
+  }, [active, notices.refresh, posts.refresh])
   return <>
     <Text accessibilityRole="header" style={s.hero}>{t('page.Updates')}</Text>
     <Status resource={notices} />

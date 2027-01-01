@@ -117,6 +117,22 @@ export default function LearningPlayer() {
   const [curriculumOpen, setCurriculumOpen] = useState(false)
   const [completedFlash, setCompletedFlash] = useState(false)
   const [autoplay, setAutoplay] = useState(false)
+  const [isDesktop, setIsDesktop] = useState(false)
+  const drawerRef = useRef<HTMLElement>(null)
+  const drawerHidden = !curriculumOpen && !isDesktop
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)')
+    const update = () => setIsDesktop(media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  useEffect(() => {
+    const drawer = drawerRef.current as (HTMLElement & { inert: boolean }) | null
+    if (drawer) drawer.inert = drawerHidden
+  }, [drawerHidden])
 
   const enrollment = useMemo(
     () => currentUser ? enrollments.find((e) => e.userId === currentUser.id && e.courseId === courseId) : null,
@@ -271,10 +287,15 @@ export default function LearningPlayer() {
       </header>
 
       <div className="mx-auto flex max-w-[1400px]">
-        <aside className={cn(
-          'fixed inset-y-0 left-0 z-40 w-80 overflow-y-auto border-r border-line bg-surface transition-transform lg:sticky lg:top-0 lg:z-0 lg:translate-x-0 lg:h-screen',
-          curriculumOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        )}>
+        <aside
+          ref={drawerRef}
+          aria-hidden={drawerHidden || undefined}
+          tabIndex={drawerHidden ? -1 : undefined}
+          className={cn(
+            'fixed inset-y-0 left-0 z-40 w-80 overflow-y-auto border-r border-line bg-surface transition-transform lg:sticky lg:top-0 lg:z-0 lg:translate-x-0 lg:h-screen',
+            curriculumOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          )}
+        >
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <p className="text-sm font-semibold text-ink">{t('player.courseContent')}</p>
             <button className="rounded p-1 text-muted hover:text-ink lg:hidden" onClick={() => setCurriculumOpen(false)} aria-label={t('player.closeCurriculum')}><X className="h-5 w-5" /></button>
@@ -350,6 +371,7 @@ export default function LearningPlayer() {
                 <div className="py-4">
                   <div className="flex items-center gap-2 text-sm text-muted"><StickyNote className="h-4 w-4 text-brand-500" /> {t('player.privateNotes')}</div>
                   <textarea
+                    aria-label={t('player.privateNotes')}
                     value={notes}
                     onChange={(e) => {
                       setNotes(e.target.value)

@@ -10,8 +10,10 @@ Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'test-only')
 Deno.env.set('SMTP_PASS', 'test-only')
 Deno.env.set('PAYSTACK_SECRET_KEY', 'test-only')
 Deno.env.set('FRONTEND_URL', 'https://academy.test')
+Deno.env.delete('RESEND_API_KEY')
+Deno.env.delete('ASSESSMENT_START_REQUIRED')
 const { handleRequest } = await import('../supabase/functions/auth/router.ts')
-const { hashPassword, sha256Hex } = await import('../supabase/functions/auth/identity.ts')
+const { hashPassword, sha256Hex, throttleKey } = await import('../supabase/functions/auth/identity.ts')
 
 const db = new PGlite({ extensions: { pgcrypto } })
 await db.exec(`
@@ -120,17 +122,32 @@ async function paystack(url: URL, req: Request): Promise<Response> {
   return Response.json({ status: true, data: charges.get(url.pathname.split('/').at(-1)!) })
 }
 
+const resendMail: { to: string; subject: string; token: string }[] = []
+let resendDown = false
+const storageRequests: { method: string; path: string; body: string }[] = []
+
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const req = new Request(input, init)
   const url = new URL(req.url)
   if (url.origin === 'https://api.paystack.co') return paystack(url, req)
+  if (url.origin === 'https://api.resend.com') {
+    if (resendDown) return Response.json({ message: 'secret resend detail' }, { status: 500 })
+    const body = await req.json()
+    const text = String(body.text ?? '')
+    resendMail.push({ to: body.to?.[0], subject: body.subject, token: /token=(\w+)/.exec(text)?.[1] ?? '' })
+    return Response.json({ id: 'email-1' })
+  }
   if (url.origin !== HOST) throw new Error(`Unexpected request to ${url.origin}`)
   if (url.pathname.startsWith('/storage/v1/object/sign/')) {
     const { paths } = await req.json()
     if (!paths) return Response.json({ signedURL: url.pathname.replace('/storage/v1', '') + '?token=fresh' })
     return Response.json(paths.map((path: string) => ({ path, signedURL: `/object/sign/course-media/${path}?token=fresh`, error: null })))
   }
-  if (url.pathname.startsWith('/storage/v1/')) return Response.json({ Key: 'ok', name: 'ok' })
+  if (url.pathname.startsWith('/storage/v1/')) {
+    const body = req.method === 'DELETE' ? await req.clone().text().catch(() => '') : ''
+    storageRequests.push({ method: req.method, path: url.pathname, body })
+    return Response.json(req.method === 'DELETE' ? [] : { Key: 'ok', name: 'ok' })
+  }
   return rest(req, url)
 }) as typeof fetch
 
@@ -368,14 +385,38 @@ test('instructors cannot publish or unpublish through any route', async () => {
   equal([(await call('POST', '/me/teaching/status', { id, status: 'pending' }, teacher)).status, await status(id)], [200, 'pending'], 'submit')
 })
 
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])
+const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00])
+const GIF_BYTES = new TextEncoder().encode('GIF89a\x01\x00')
+const WEBP_BYTES = new TextEncoder().encode('RIFF\x00\x00\x00\x00WEBP')
+
+function dataUrl(mime: string, bytes: Uint8Array): string {
+  let raw = ''
+  for (const byte of bytes) raw += String.fromCharCode(byte)
+  return `data:${mime};base64,${btoa(raw)}`
+}
+async function uploadMedia(token: string, courseId: string, bytes: Uint8Array, type: string, name = 'file') {
+  const form = new FormData()
+  form.set('file', new File([bytes as unknown as BlobPart], name, { type }))
+  return handleRequest(new Request(`${HOST}/auth/courses/media?courseId=${courseId}`, {
+    method: 'POST', body: form, headers: { authorization: `Bearer ${token}` }
+  }))
+}
+
 test('an uploaded file opens straight away', async () => {
   const { id } = await newCourse(teacher.token)
-  const form = new FormData()
-  form.set('file', new File(['x'], 'a.png', { type: 'image/png' }))
-  const r = await handleRequest(new Request(`${HOST}/auth/courses/media?courseId=${id}`, {
-    method: 'POST', body: form, headers: { authorization: `Bearer ${teacher.token}` }
-  }))
+  const r = await uploadMedia(teacher.token, id, PNG_BYTES, 'image/png', 'a.png')
   equal([r.status, /\/object\/sign\/course-media\/.*\?token=/.test((await r.json()).url)], [200, true], 'signed')
+})
+
+test('lesson media rejects SVG, unsupported types and mismatched magic bytes', async () => {
+  const { id } = await newCourse(teacher.token)
+  const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>')
+  equal((await uploadMedia(teacher.token, id, svg, 'image/svg+xml', 'x.svg')).status, 415, 'svg declared')
+  equal((await uploadMedia(teacher.token, id, svg, 'image/png', 'x.png')).status, 422, 'svg as png')
+  equal((await uploadMedia(teacher.token, id, PNG_BYTES, 'video/mp4', 'x.mp4')).status, 422, 'png as mp4')
+  equal((await uploadMedia(teacher.token, id, PNG_BYTES, 'text/html', 'x.html')).status, 415, 'html')
+  equal((await uploadMedia(teacher.token, id, new Uint8Array([0, 0, 0, 24]), 'video/mp4', 'x.mp4')).status, 422, 'bad mp4')
 })
 
 test('media opens for author, admin and enrolled learner, survives a save, and outlives unpublishing', async () => {
@@ -426,12 +467,16 @@ test('a refunded learner loses the course, its progress and its certificate, pub
     const order = await buy(learner, id)
     await buy(kept, id)
     if (unpublished) equal((await call('PATCH', `/admin/courses/${id}`, { status: 'draft' }, admin)).status, 200, 'unpublish')
-    const use = async (who: { token: string }) => [
-      (await call('GET', `/courses/${id}/full`, undefined, who)).status,
-      (await call('PATCH', `/me/enrollments/${id}`, { completedLessons: [lesson] }, who)).status,
-      (await call('GET', `/me/assessments/${exam}`, undefined, who)).status,
-      (await call('POST', `/me/assessments/${exam}/attempt`, { answers }, who)).status
-    ]
+    const use = async (who: { token: string }) => {
+      const started = await call('POST', `/me/assessments/${exam}/start`, {}, who)
+      const attemptId = started.body?.assessment?.attempt?.id
+      return [
+        (await call('GET', `/courses/${id}/full`, undefined, who)).status,
+        (await call('PATCH', `/me/enrollments/${id}`, { completedLessons: [lesson] }, who)).status,
+        (await call('GET', `/me/assessments/${exam}`, undefined, who)).status,
+        (await call('POST', `/me/assessments/${exam}/attempt`, { answers, ...(attemptId ? { attemptId } : {}) }, who)).status
+      ]
+    }
     equal((await call('GET', `/courses/${id}/full`, undefined, learner)).status, 200, `${label}: before`)
     equal((await call('POST', `/admin/orders/${order}/refund`, {}, admin)).status, 200, `${label}: refund`)
     equal(await use(learner), [403, 422, 403, 403], `${label}: refunded`)
@@ -723,7 +768,7 @@ test('admins cannot lock themselves out, whatever the case of the id', async () 
     }
     await rows('update courses set instructor_id=$1 where instructor_id=$2', [teacher.id, admin.id]) // course owners cannot be demoted
     equal((await call('PATCH', `/admin/users/${admin.id}`, { role: 'support' }, boss)).status, 200, 'one of two')
-    equal((await call('DELETE', '/account', undefined, boss)).status, 409, 'last admin deletes own account')
+    equal((await call('DELETE', '/account', { password: PASSWORD }, boss)).status, 409, 'last admin deletes own account')
   } finally {
     await rows("update profiles set role='admin' where id=$1", [admin.id])
   }
@@ -933,10 +978,10 @@ test('course searches and slugs are taken literally', async () => {
 test('an instructor who owns courses is told how to delete the account', async () => {
   const owner = await person('instructor')
   const { id } = await newCourse(owner.token)
-  const r = await call('DELETE', '/account', undefined, owner)
+  const r = await call('DELETE', '/account', { password: PASSWORD }, owner)
   equal([r.status, r.body.code, /admin/.test(r.body.error), !!await profile(owner.email)], [409, 'USER_OWNS_COURSES', true, true], 'refused')
   await call('PATCH', `/admin/courses/${id}`, { instructorId: teacher.id }, admin)
-  equal((await call('DELETE', '/account', undefined, owner)).status, 204, 'after reassignment')
+  equal((await call('DELETE', '/account', { password: PASSWORD }, owner)).status, 204, 'after reassignment')
 })
 
 test('malformed ids are not found, and ids work in any case', async () => {
@@ -1072,24 +1117,30 @@ test('an attempt that runs out is not scored and is used up', async () => {
   const wrong = await exam.submit({ [exam.questions[0]]: '1' }, second)
   equal([wrong.body.result.passed, wrong.body.result.gradedAnswers[exam.questions[0]].correct], [false, '0'], 'answers after the last attempt')
   const over = await exam.start()
-  equal([over.status, over.body.code, (await exam.submit(right)).body.code], [409, 'attempts_used', 'attempts_used'], 'no attempts left')
+  equal([over.status, over.body.code], [409, 'attempts_used'], 'no attempts left')
+  equal((await exam.submit(right)).body.code, 'attempt_not_started', 'must start before submitting')
   equal([(await exam.submit(right, crypto.randomUUID())).body.code, (await exam.submit(right, 'junk')).body.code],
     ['attempt_not_started', 'attempt_not_started'], 'an attempt of nobody')
 })
 
-test('older clients submit without starting, until that is switched off', async () => {
+test('starting an attempt is required by default, and can be relaxed for older clients', async () => {
   const exam = await examCourse([mc], { retakeLimit: 3 })
   const wrong = { [exam.questions[0]]: '1' }
   const alone = await exam.submit(wrong)
-  equal([alone.status, alone.body.result.gradedAnswers[exam.questions[0]].correct], [200, null], 'stored as before')
-  const { id } = (await exam.start()).body.assessment.attempt
-  equal((await exam.submit(wrong)).body.result.attemptId, id, 'ends the running attempt')
-  Deno.env.set('ASSESSMENT_START_REQUIRED', 'true')
+  equal([alone.status, alone.body.code], [409, 'attempt_not_started'], 'refused by default')
+  const hidden = await exam.open()
+  equal([hidden.questions, hidden.questionCount], [[], 1], 'questions hidden until start')
+  const started = (await exam.start()).body.assessment
+  equal([started.questions.length, (await exam.open()).questions.length, (await exam.submit(wrong, started.attempt.id)).status], [1, 1, 200], 'started')
+
+  Deno.env.set('ASSESSMENT_START_REQUIRED', 'false')
   try {
-    const hidden = await exam.open()
-    equal([hidden.questions, hidden.questionCount, (await exam.submit(wrong)).body.code], [[], 1, 'attempt_not_started'], 'switched off')
-    const started = (await exam.start()).body.assessment
-    equal([started.questions.length, (await exam.open()).questions.length, (await exam.submit(wrong, started.attempt.id)).status], [1, 1, 200], 'started')
+    const legacy = await examCourse([mc], { retakeLimit: 3 })
+    const wrongLegacy = { [legacy.questions[0]]: '1' }
+    const stored = await legacy.submit(wrongLegacy)
+    equal([stored.status, stored.body.result.gradedAnswers[legacy.questions[0]].correct], [200, null], 'legacy stored as before')
+    const { id } = (await legacy.start()).body.assessment.attempt
+    equal((await legacy.submit(wrongLegacy)).body.result.attemptId, id, 'ends the running attempt')
   } finally { Deno.env.delete('ASSESSMENT_START_REQUIRED') }
 })
 
@@ -1106,9 +1157,11 @@ test('essays are handed in, never scored, and do not hold back the certificate',
   equal([awaitingReview, passed], [true, false], 'list')
 
   const mixed = await examCourse([mc, essay])
-  const half = (await mixed.submit({ [mixed.questions[1]]: 'My essay' })).body.result
+  const halfAttempt = (await mixed.start()).body.assessment.attempt.id
+  const half = (await mixed.submit({ [mixed.questions[1]]: 'My essay' }, halfAttempt)).body.result
   equal([half.score, half.total, half.passed, half.awaitingReview], [0, 1, false, false], 'an essay cannot pass it')
-  const full = (await mixed.submit({ [mixed.questions[0]]: '0' })).body.result
+  const fullAttempt = (await mixed.start()).body.assessment.attempt.id
+  const full = (await mixed.submit({ [mixed.questions[0]]: '0' }, fullAttempt)).body.result
   equal([full.score, full.total, full.passed], [100, 1, true], 'nor fail it')
   equal((await (await examCourse([])).start()).status, 422, 'no questions')
 })
@@ -1119,7 +1172,8 @@ test('attempts in progress and essays are left out of the pass rate', async () =
   await (await examCourse([mc])).start()
   equal(await report(), { ...before, totalAssessments: before.totalAssessments + 1 }, 'in progress')
   const only = await examCourse([essay])
-  await only.submit({ [only.questions[0]]: 'My essay' })
+  const attemptId = (await only.start()).body.assessment.attempt.id
+  await only.submit({ [only.questions[0]]: 'My essay' }, attemptId)
   equal(await report(), { ...before, totalAssessments: before.totalAssessments + 2, attempts: before.attempts + 1 }, 'essay')
 })
 
@@ -1194,4 +1248,222 @@ test('a draft comes back on another device and is scored when nobody submits', a
   await words.draft({ [words.questions[0]]: 'My essay' }, (await words.start()).body.assessment.attempt.id)
   await words.wait(640)
   equal((await words.listed()).awaitingReview, true, 'an essay')
+})
+
+
+test('deleting an account needs the current password, and keeps financial records', async () => {
+  const user = await person('student')
+  for (const body of [undefined, {}, { password: 123 }, { password: null }]) {
+    equal((await call('DELETE', '/account', body, user)).status, 422, JSON.stringify(body))
+  }
+  equal((await call('DELETE', '/account', { password: 'wrong-password' }, user)).status, 400, 'wrong password')
+  equal((await call('DELETE', '/account', { password: PASSWORD }, user)).status, 204, 'self delete')
+  equal((await rows('select id from profiles where id=$1', [user.id])).length, 0, 'no orders: hard delete')
+  equal((await call('GET', '/me', undefined, user)).status, 401, 'session gone')
+
+  const { id: course, exam } = await paidCourse()
+  const ordered = await person('student')
+  const adminOrdered = await person('student')
+  const orderId = await buy(ordered, course)
+  await buy(adminOrdered, course)
+  await rows("insert into certificates(user_id,course_id,instructor_id,verification_code) values($1,$2,$3,'CERT-DELETE')", [ordered.id, course, teacher.id])
+  await rows("insert into reviews(course_id,user_id,user_name,rating,text) values($1,$2,'N',5,'Great')", [course, ordered.id])
+  await rows('insert into assessment_attempts(assessment_id,user_id,score,passed) values($1,$2,100,true)', [exam, ordered.id])
+  await rows('insert into user_preferences(user_id) values($1)', [ordered.id])
+  await rows('insert into wishlist(user_id,course_id) values($1,$2)', [ordered.id, course])
+  await rows('insert into cart_items(user_id,course_id) values($1,$2)', [ordered.id, course])
+  await rows("insert into notifications(user_id,title,message) values($1,'T','M')", [ordered.id])
+  await rows("update orders set refund_status='partial', refunds_processed='{\"R1\":100}' where id=$1", [orderId])
+  const avatar = `${HOST}/storage/v1/object/public/avatars/${ordered.id}/old.png`
+  await rows('update profiles set avatar=$2, title=$3, bio=$4, skills=array[$5], headline=$6, website=$7 where id=$1',
+    [ordered.id, avatar, 'Dr', 'Bio', 'Skill', 'Headline', 'https://example.test'])
+  storageRequests.length = 0
+  equal((await call('DELETE', '/account', { password: PASSWORD }, ordered)).status, 204, 'ordered self delete')
+  const retained = (await rows('select * from profiles where id=$1', [ordered.id]))[0]
+  equal([retained.email, retained.name, retained.role, retained.is_active, retained.email_confirmed, retained.password_hash,
+    retained.avatar, retained.title, retained.bio, retained.skills, retained.headline, retained.website,
+    retained.confirmation_token_hash, retained.confirmation_token_expires_at, retained.pending_email,
+    retained.reset_token_hash, retained.reset_token_expires_at],
+    [`deleted-${ordered.id}@deleted.hamaacademy.invalid`, 'Deleted user', 'student', false, false, '', null, null, null, [], null, null,
+      null, null, null, null, null], 'anonymised profile')
+  for (const [table, value] of [['enrollments', 0], ['certificates', 0], ['reviews', 0], ['assessment_attempts', 0],
+    ['user_preferences', 0], ['wishlist', 0], ['cart_items', 0], ['notifications', 0], ['user_sessions', 0]] as const) {
+    equal((await rows(`select count(*)::int as n from ${table} where user_id=$1`, [ordered.id]))[0].n, value, table)
+  }
+  const keptOrder = await orderRow(orderId)
+  equal([keptOrder.user_id, keptOrder.refund_status, keptOrder.refunds_processed],
+    [ordered.id, 'partial', { R1: 100 }], 'order kept')
+  equal((await rows('select count(*)::int as n from order_items where order_id=$1', [orderId]))[0].n, 1, 'order items kept')
+  equal(storageRequests.some((r) => r.method === 'DELETE' && JSON.stringify(r).includes(`${ordered.id}/old.png`)), true, 'old avatar removed')
+  equal((await call('GET', '/me', undefined, ordered)).status, 401, 'old session invalid')
+  equal((await login(ordered.email, PASSWORD)).status, 401, 'old email cannot sign in')
+
+  equal((await call('DELETE', `/admin/users/${adminOrdered.id}`, undefined, admin)).status, 204, 'admin delete ordered user')
+  equal((await rows('select count(*)::int as n from profiles where id=$1', [adminOrdered.id]))[0].n, 1, 'profile retained')
+  equal((await rows('select count(*)::int as n from orders where user_id=$1 and status=\'completed\'', [adminOrdered.id]))[0].n, 1, 'orders kept')
+  equal((await rows('select count(*)::int as n from enrollments where user_id=$1', [adminOrdered.id]))[0].n, 0, 'enrollments removed')
+
+  const owner = await person('instructor')
+  await newCourse(owner.token)
+  await rows("insert into orders(user_id,total,status,payment_method) values($1,0,'completed','free')", [owner.id])
+  equal((await call('DELETE', '/account', { password: PASSWORD }, owner)).body.code, 'USER_OWNS_COURSES', 'owner self delete blocked')
+  equal((await call('DELETE', `/admin/users/${owner.id}`, undefined, admin)).body.code, 'USER_OWNS_COURSES', 'owner admin delete blocked')
+  equal((await rows('select count(*)::int as n from profiles where id=$1', [owner.id]))[0].n, 1, 'owner retained')
+})
+
+test('old PBKDF2 hashes still verify and are rehashed on login', async () => {
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(PASSWORD), 'PBKDF2', false, ['deriveBits'])
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100_000 }, key, 256))
+  const b64 = (bytes: Uint8Array) => btoa([...bytes].map((b) => String.fromCharCode(b)).join(''))
+  const oldHash = `pbkdf2$100000$${b64(salt)}$${b64(bits)}`
+  const user = await person('student', { password_hash: oldHash })
+  equal((await login(user.email, PASSWORD)).status, 200, 'old hash accepted')
+  const updated = (await rows('select password_hash from profiles where id=$1', [user.id]))[0].password_hash
+  equal([updated.startsWith('pbkdf2$600000$'), updated !== oldHash], [true, true], 'rehashed to current')
+  equal((await login(user.email, PASSWORD)).status, 200, 'new hash accepted')
+})
+
+test('per-IP login and forgot-password caps apply across accounts', async () => {
+  const ip = '203.0.113.90'
+  const user = await person('student')
+  await rows("insert into auth_throttle(key,hits,expires_at) values($1,50,now()+interval '15 minutes') on conflict(key) do update set hits=50,expires_at=excluded.expires_at",
+    [await throttleKey('login-ip', ip)])
+  const blocked = await login(user.email, PASSWORD, ip)
+  equal([blocked.status, blocked.body.code, blocked.retry > 0 && blocked.retry <= 900], [429, 'RATE_LIMITED', true], 'login ip cap')
+  equal((await login(user.email, PASSWORD, '203.0.113.92')).status, 200, 'another ip')
+
+  const forgotIp = '203.0.113.91'
+  await rows("insert into auth_throttle(key,hits,expires_at) values($1,20,now()+interval '1 hour') on conflict(key) do update set hits=20,expires_at=excluded.expires_at",
+    [await throttleKey('forgot-ip', forgotIp)])
+  const forgot = await call('POST', '/forgot-password', { email: user.email }, { ip: forgotIp })
+  equal([forgot.status, forgot.body.code, forgot.retry > 0], [429, 'RATE_LIMITED', true], 'forgot ip cap')
+})
+
+test('a failed email leaves the previous token working', async () => {
+  const pending = await person('student', { email_confirmed: false })
+  mail.length = 0
+  equal((await call('POST', '/resend-confirmation', { email: pending.email, password: PASSWORD }, { ip: '203.0.113.120' })).status, 200, 'resend')
+  const signupToken = mail[0].token
+  await rows('delete from auth_throttle where key=$1', [await throttleKey('mail-recent:signup', pending.email)])
+  mailDown = true
+  const failedResend = await call('POST', '/resend-confirmation', { email: pending.email, password: PASSWORD }, { ip: '203.0.113.121' })
+  mailDown = false
+  equal(failedResend.status, 503, 'resend failed')
+  equal((await call('POST', '/verify-email', { token: signupToken })).status, 200, 'previous signup token works')
+
+  const recovery = await person('student')
+  mail.length = 0
+  await call('POST', '/forgot-password', { email: recovery.email }, { ip: '203.0.113.122' })
+  const resetToken = mail[0].token
+  await rows('delete from auth_throttle where key=$1', [await throttleKey('mail-recent:recovery', recovery.email)])
+  mailDown = true
+  const failedForgot = await call('POST', '/forgot-password', { email: recovery.email }, { ip: '203.0.113.123' })
+  mailDown = false
+  equal([failedForgot.status, JSON.stringify(failedForgot.body)], [200, JSON.stringify({ message: 'If that email exists, a reset link has been sent.' })], 'generic forgot failure')
+  equal((await call('POST', '/reset-password', { token: resetToken, password: 'new-reset-password' })).status, 200, 'previous reset token works')
+
+  const changer = await person('student')
+  const firstNew = `${crypto.randomUUID()}@x.co`
+  const secondNew = `${crypto.randomUUID()}@x.co`
+  mail.length = 0
+  equal((await call('POST', '/me/email', { newEmail: firstNew, password: PASSWORD }, changer)).status, 200, 'first change')
+  const changeToken = mail[0].token
+  mailDown = true
+  const failedChange = await call('POST', '/me/email', { newEmail: secondNew, password: PASSWORD }, changer)
+  mailDown = false
+  equal(failedChange.status, 503, 'change failed')
+  equal((await call('POST', '/verify-email', { token: changeToken })).status, 200, 'previous change token works')
+  equal((await rows('select email,pending_email from profiles where id=$1', [changer.id]))[0],
+    { email: firstNew, pending_email: null }, 'first address applied')
+})
+
+test('Resend delivery and failures are handled when configured', async () => {
+  try {
+    Deno.env.set('RESEND_API_KEY', 'test-resend')
+    const user = await person('student')
+    mail.length = 0
+    resendMail.length = 0
+    resendDown = false
+    const sent = await call('POST', '/forgot-password', { email: user.email }, { ip: '203.0.113.130' })
+    equal([sent.status, mail.length, resendMail.length, resendMail[0]?.to], [200, 0, 1, user.email], 'resend delivery')
+    equal((await call('POST', '/reset-password', { token: resendMail[0].token, password: 'new-password-resend' })).status, 200, 'resend token works')
+
+    resendMail.length = 0
+    resendDown = true
+    const failed = await call('POST', '/register', { name: 'N', email: `${crypto.randomUUID()}@x.co`, password: PASSWORD }, { ip: '203.0.113.131' })
+    resendDown = false
+    equal([failed.status, failed.body.code, JSON.stringify(failed.body).includes('secret'), resendMail.length],
+      [503, 'EMAIL_FAILED', false, 0], 'resend failure is generic')
+  } finally {
+    resendDown = false
+    Deno.env.delete('RESEND_API_KEY')
+  }
+})
+
+test('avatar uploads validate base64, size and magic bytes, and replace old objects', async () => {
+  const user = await person('student')
+  const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>')
+  equal((await call('POST', '/me/avatar', { dataUrl: dataUrl('image/svg+xml', svg) }, user)).status, 422, 'svg declared')
+  equal((await call('POST', '/me/avatar', { dataUrl: dataUrl('image/png', svg) }, user)).status, 422, 'svg as png')
+  equal((await call('POST', '/me/avatar', { dataUrl: 'data:image/png;base64,!!!!' }, user)).status, 422, 'malformed base64')
+  equal((await call('POST', '/me/avatar', { dataUrl: `data:image/png;base64,${'A'.repeat(2_800_000)}` }, user)).status, 413, 'oversize before decode')
+  storageRequests.length = 0
+  let previousPath = ''
+  for (const [mime, bytes, ext] of [['image/png', PNG_BYTES, 'png'], ['image/jpeg', JPEG_BYTES, 'jpg'],
+    ['image/gif', GIF_BYTES, 'gif'], ['image/webp', WEBP_BYTES, 'webp']] as const) {
+    const r = await call('POST', '/me/avatar', { dataUrl: dataUrl(mime, bytes) }, user)
+    equal([r.status, r.body.avatar.endsWith(`.${ext}`)], [200, true], mime)
+    if (previousPath) {
+      equal(storageRequests.some((request) => request.method === 'DELETE' && JSON.stringify(request).includes(previousPath)),
+        true, `old ${ext} removed`)
+    }
+    previousPath = r.body.avatar.split('/avatars/')[1]
+  }
+})
+
+test('email lookups ignore case and legacy mixed-case profiles work', async () => {
+  const raw = `Mixed.${crypto.randomUUID().slice(0, 8)}@X.co`
+  const user = await person('student', { email: raw })
+  equal((await login(raw.toLowerCase(), PASSWORD)).status, 200, 'login lower case')
+  equal((await call('POST', '/register', { name: 'N', email: raw.toUpperCase(), password: PASSWORD }, { ip: '203.0.113.200' })).status, 409, 'duplicate differs by case')
+  mail.length = 0
+  await call('POST', '/forgot-password', { email: raw.toUpperCase() }, { ip: '203.0.113.201' })
+  equal(mail.length, 1, 'reset sent for mixed case')
+  equal((await call('POST', '/reset-password', { token: mail[0].token, password: 'new-password-case' })).status, 200, 'reset by mixed case')
+  equal((await rows("select indexname from pg_indexes where schemaname='public' and indexname='profiles_email_lower_idx'")).length, 1, 'lower email index')
+})
+
+test('admin enum filters ignore invalid values', async () => {
+  const users = await call('GET', '/admin/users?role=junk', undefined, admin)
+  const allUsers = await call('GET', '/admin/users?perPage=100', undefined, admin)
+  const students = await call('GET', '/admin/users?role=student&perPage=100', undefined, admin)
+  equal([users.status, users.body.total, users.body.total === allUsers.body.total], [200, allUsers.body.total, true], 'invalid role ignored')
+  equal(students.body.users.every((u: Row) => u.role === 'student'), true, 'valid role filters')
+  const courses = await call('GET', '/admin/courses?status=junk', undefined, admin)
+  const allCourses = await call('GET', '/admin/courses', undefined, admin)
+  equal([courses.status, courses.body.total, courses.body.total === allCourses.body.total], [200, allCourses.body.total, true], 'invalid course status ignored')
+  equal([(await call('GET', '/admin/instructors/detailed?status=junk', undefined, admin)).status,
+    (await call('GET', '/admin/users?status=junk', undefined, admin)).status], [200, 200], 'invalid status ignored')
+})
+
+test('database failures never leak details from handlers', async () => {
+  const cases: [string, string, string, { token?: string; ip?: string } | undefined][] = [
+    ['platform_settings', 'GET', '/settings', undefined],
+    ['categories', 'GET', '/categories', undefined],
+    ['courses', 'GET', '/courses', undefined],
+    ['enrollments', 'GET', '/me/enrollments', teacher],
+    ['notifications', 'GET', '/me/notifications', teacher],
+    ['certificates', 'GET', '/me/certificates', teacher],
+    ['orders', 'GET', '/admin/payments', admin],
+    ['orders', 'GET', '/admin/reports', admin],
+    ['assessment_attempts', 'GET', '/admin/assessment-attempts', admin]
+  ]
+  for (const [table, method, path, who] of cases) {
+    brokenTable = table
+    try {
+      const r = await call(method, path, undefined, who)
+      equal([r.status, JSON.stringify(r.body).includes('secret')], [500, false], `${path} ${table}`)
+    } finally { brokenTable = '' }
+  }
 })

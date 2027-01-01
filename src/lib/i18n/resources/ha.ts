@@ -4,6 +4,18 @@ export default {
     tagline: 'Ka koyi ba tare da iyaka ba. Ka gina ƙwarewa masu muhimmanci.'
   },
 
+  faqItems: {
+    certsQ: "Yaya takaddun shaida suke aiki?",
+    certsA: "A kwasa-kwasan da ke da takardar shaida, kammala dukkan darussa ka kuma ci duk wani tantancewa. Takardar shaidarka za ta bayyana a ƙarƙashin Takaddun Shaida.",
+    questionQ: "Yaya zan yi tambaya?",
+    questionA: "Buɗe Al'umma don yin rubutu a ɗaya daga cikin kwasa-kwasanka. Kana iya aika wa malaminka saƙo a keɓance.",
+    deadlinesQ: "A ina zan sami lokutan ƙarshe na?",
+    deadlinesA: "Kalandarka tana nuna ayyukan da ba a gama ba da kwanakin ƙarshe. Buɗe Ayyuka don mika aikinka ka ga amsa.",
+    ordersQ: "A ina zan duba oda na?",
+    ordersA: "Shiga ka zaɓi Oda Na a dashboard ɗin ɗalibi.",
+    noMatches: "Babu tambayoyin da suka dace da bincikenka."
+  },
+
   common: {
     offline: "Ba mu iya haɗuwa da sabar ba. Duba haɗin intanet ɗinka ka sake gwadawa.",
     loginRequired: "Shiga don ci gaba.",
@@ -175,7 +187,8 @@ export default {
     deleteData: 'Goge asusunka yana cire bayanin martabarka, bayanan shiga, rijistar kwasa-kwasai, ci gaban darussa, yunƙurin jarrabawa, shaidun kammalawa, saƙonni, jerin so, kwando, da bayanan umarnin da ke da alaƙa da asusunka.',
     deleteCourses: 'Idan kana da kwasa-kwasan da suka mallaka, dole ne admin ya ba wa wani malami su kafin a goge asusun.',
     deleteSignIn: 'Shiga cikin asusun da kake son gogewa. Idan ba za ka iya shiga ba, tuntuɓi masu tallafi daga adireshin imel ɗin asusun.',
-    deleteSignedIn: 'Kana shiga a matsayin {{email}}.'
+    deleteSignedIn: 'Kana shiga a matsayin {{email}}.',
+    deletePasswordRequired: 'Shigar da kalmar sirri ta yanzu don goge asusunka.'
   },
   theme: {
     night: 'Yanayin dare',
@@ -627,6 +640,7 @@ export default {
     removedFromCart: 'An cire daga kwandon siyayya',
     addedToCart: 'An ƙara zuwa kwandon siyayya',
     inCart: 'Yana cikin kwando ✓',
+    removeFromCart: 'Cire daga kwandon siyayya',
     addToCart: 'Ƙara zuwa kwandon siyayya',
     removedFromWishlist: 'An cire daga jerin so'
   },

@@ -4,6 +4,18 @@ export default {
     tagline: 'Mụta ihe na-enweghị njedebe. Wuo nkà ndị dị mkpa.'
   },
 
+  faqItems: {
+    certsQ: "Kedu ka asambodo si arụ ọrụ?",
+    certsA: "N'ime nkuzi ndị nwere asambodo, mechaa nkuzi niile ma gafee ule ọ bụla. Asambodo gị ga-apụta n'okpuru Asambodo.",
+    questionQ: "Kedu ka m ga-esi jụọ ajụjụ?",
+    questionA: "Mepee Obodo iji biputere n'otu n'ime nkuzi gị. Ị nwekwara ike izipu onye nkuzi gị ozi nzuzo.",
+    deadlinesQ: "Ebee ka m ga-ahụ oge ngwụcha m?",
+    deadlinesA: "Kalenda gị na-egosi ọrụ ndị na-emechabeghị na ụbọchị ngwụcha. Mepee Ọrụ iji nyefee ọrụ gị ma hụ nzaghachi.",
+    ordersQ: "Ebee ka m ga-elerịta iwu m?",
+    ordersA: "Banye ma họrọ Iwu M na dashboard nwa akwụkwọ.",
+    noMatches: "Enweghị ajụjụ dabara na ọchụchọ gị."
+  },
+
   common: {
     offline: "Anyị enweghị ike iru sava. Lelee njikọ ịntanetị gị ma nwaa ọzọ.",
     loginRequired: "Banye iji gaa n'ihu.",
@@ -175,7 +187,8 @@ export default {
     deleteData: 'Ihichapụ akaụntụ gị na-ewepụ profaịlụ gị, nkọwa mbanye, ndebanye aha, ọganihu ihe ọmụmụ, mgbalị nnwale, asambodo, ozi, ndepụta ọchịchọ, ụgbọ ala, na ndekọ iwu jikọtara na akaụntụ gị.',
     deleteCourses: 'Ọ bụrụ na ị nwere ihe ọmụmụ, onye nchịkwa ga-ekenye ha nye onye nkuzi ọzọ tupu ehichapụ akaụntụ ahụ.',
     deleteSignIn: 'Banye na akaụntụ ị chọrọ ihichapụ. Ọ bụrụ na ịnweghị ike ịbanye, kpọtụrụ nkwado site na adreesị ozi ịntanetị dị na akaụntụ ahụ.',
-    deleteSignedIn: 'Ị banyere dịka {{email}}.'
+    deleteSignedIn: 'Ị banyere dịka {{email}}.',
+    deletePasswordRequired: 'Tinye okwuntụhie gị ugbu a iji hichapụ akaụntụ gị.'
   },
   theme: {
     night: 'Ọnọdụ abalị',
@@ -626,6 +639,7 @@ export default {
     removedFromCart: 'Ewepụrụ na nkata',
     addedToCart: 'Agbakwunyere na nkata',
     inCart: 'Nọ na nkata ✓',
+    removeFromCart: 'Wepụ na nkata',
     addToCart: 'Tinye na nkata',
     removedFromWishlist: 'Ewepụrụ na ndị ịchọrọ'
   },
