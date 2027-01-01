@@ -29,7 +29,7 @@ export function CourseThumbnail({ src, className, eager }: { src?: string | null
   return <img src={src} alt="" onError={() => setFailedSrc(src)} className={cn('h-full w-full object-cover', className)} loading={eager ? 'eager' : 'lazy'} />
 }
 
-export function CourseCard({ course, large, compact }: { course: Course | AdminCourse; large?: boolean; compact?: boolean }) {
+export function CourseCard({ course, large, compact, courseBase = '/courses' }: { course: Course | AdminCourse; large?: boolean; compact?: boolean; courseBase?: string }) {
   const { t } = useTranslation()
   const { currentUser, wishlist, toggleWishlist, toast } = useApp()
   const saved = wishlist.includes(course.id)
@@ -78,7 +78,7 @@ export function CourseCard({ course, large, compact }: { course: Course | AdminC
 
       <div className={cn('flex flex-1 flex-col gap-2 p-4', large && 'p-5')}>
         <p className="break-words text-xs font-semibold uppercase tracking-wide text-brand-700">{'categoryName' in course && course.categoryName || t('cards.course')}</p>
-        <Heading className={cn('line-clamp-2 break-words font-semibold leading-snug text-ink', large ? 'text-lg' : 'text-[15px]')}><Link to={`/courses/${course.slug}`} className="after:absolute after:inset-0 after:content-['']">{course.title}</Link></Heading>
+        <Heading className={cn('line-clamp-2 break-words font-semibold leading-snug text-ink', large ? 'text-lg' : 'text-[15px]')}><Link to={`${courseBase}/${course.slug}`} className="after:absolute after:inset-0 after:content-['']">{course.title}</Link></Heading>
         <p className="line-clamp-1 text-xs text-muted">{course.subtitle}</p>
 
         <div className="flex items-center gap-1.5 text-xs">

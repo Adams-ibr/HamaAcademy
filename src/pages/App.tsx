@@ -201,6 +201,7 @@ const ROUTE_META: { test: RegExp; title: string; description: string }[] = [
   { test: /^\/admin(?:\/.*)?\/?$/, title: 'Admin — Hama Academy', description: 'Hama Academy platform administration.' },
   { test: /^\/instructor(?:\/.*)?\/?$/, title: 'Instructor — Hama Academy', description: 'Hama Academy instructor workspace.' },
   { test: /^\/discover\/?$/, title: 'Discover Courses — Hama Academy', description: 'Explore courses inside your Hama Academy student dashboard.' },
+  { test: /^\/discover\/[^/]+\/?$/, title: 'Course Details — Hama Academy', description: 'Explore course curriculum, outcomes, assessments and enrolment options inside your student dashboard.' },
   { test: /^\/(dashboard|my-learning|wishlist|certificates|orders|assignments|assessments|calendar|messages|community|profile|settings|notifications|checkout|learning)(?:\/.*)?\/?$/, title: 'Hama Academy', description: 'Your learning workspace on Hama Academy.' }
 ]
 
@@ -368,6 +369,7 @@ export default function App() {
           <Route element={<PortalLayout nav={STUDENT_NAV} role="student" />}>
             <Route path="/dashboard" element={<StudentDashboard />} />
             <Route path="/discover" element={<Courses embedded />} />
+            <Route path="/discover/:slug" element={<CourseDetails embedded />} />
             <Route path="/community" element={<Community />} />
             <Route path="/my-learning" element={<MyLearning />} />
             <Route path="/wishlist" element={<Wishlist />} />

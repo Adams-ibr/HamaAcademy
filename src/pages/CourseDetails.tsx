@@ -31,8 +31,9 @@ function CodeIcon() {
   return <span className="text-xs font-bold" />
 }
 
-export default function CourseDetails() {
+export default function CourseDetails({ embedded = false }: { embedded?: boolean } = {}) {
   const { slug } = useParams()
+  const courseBase = embedded ? '/discover' : '/courses'
   const nav = useNavigate()
   const { t } = useTranslation()
   const { currentUser, enrollments, wishlist, toggleWishlist, enroll, toast, addToCart } = useApp()
@@ -88,7 +89,7 @@ export default function CourseDetails() {
     return (
       <div className="container-page py-20 text-center">
         <h1 className="font-display text-2xl font-bold text-ink">{t('course.notFound')}</h1>
-        <Button variant="primary" className="mt-4" onClick={() => nav('/courses')}>{t('course.browseAll')}</Button>
+        <Button variant="primary" className="mt-4" onClick={() => nav(courseBase)}>{t('course.browseAll')}</Button>
       </div>
     )
   }
@@ -104,7 +105,7 @@ export default function CourseDetails() {
   const handleEnroll = async () => {
     if (enrolling) return
     const firstLessonId = sections[0]?.lessons?.[0]?.id || 'l1'
-    if (!currentUser) { nav(withNext('/login', `/courses/${course.slug}`)); return }
+    if (!currentUser) { nav(withNext('/login', `${courseBase}/${course.slug}`)); return }
     if (enrolled) { nav(`/learning/${course.id}/${myEnrollment?.currentLessonId ?? firstLessonId}`); return }
     setEnrolling(true)
     try {
@@ -134,7 +135,7 @@ export default function CourseDetails() {
       <section className="border-b border-line bg-surface">
         <div className="container-page py-8 lg:py-12">
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <Link to="/courses" className="hover:text-brand-700">{t('nav.courses')}</Link>
+            <Link to={courseBase} className="hover:text-brand-700">{t('nav.courses')}</Link>
             <span>/</span>
             <span className="font-medium text-ink">{category?.name}</span>
           </div>
@@ -362,7 +363,7 @@ export default function CourseDetails() {
           <div className="container-page">
             <h2 className="mb-6 text-xl font-semibold text-ink">{t('course.moreIn', { name: category?.name })}</h2>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {related.map((c) => <CourseCard key={c.id} course={c} />)}
+              {related.map((c) => <CourseCard key={c.id} course={c} courseBase={courseBase} />)}
             </div>
           </div>
         </section>
