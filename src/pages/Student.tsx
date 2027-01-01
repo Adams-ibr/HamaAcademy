@@ -34,7 +34,7 @@ export default function MyLearning() {
         <div className="card p-12 text-center">
           <p className="font-display text-lg font-semibold text-ink">{t('learn.emptyTitle')}</p>
           <p className="mt-1 text-sm text-muted">{t('learn.emptyMessage')}</p>
-          <Link to="/courses" className="btn-primary mt-4">{t('learn.browseCourses')}</Link>
+          <Link to="/discover" className="btn-primary mt-4">{t('learn.browseCourses')}</Link>
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -88,7 +88,7 @@ export function Wishlist() {
         <div className="card p-12 text-center">
           <p className="font-display text-lg font-semibold text-ink">{t('wish.emptyTitle')}</p>
           <p className="mt-1 text-sm text-muted">{t('wish.emptyMessage')}</p>
-          <Link to="/courses" className="btn-primary mt-4">{t('wish.exploreCourses')}</Link>
+          <Link to="/discover" className="btn-primary mt-4">{t('wish.exploreCourses')}</Link>
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -144,7 +144,7 @@ export function Certificates() {
         <div className="card p-12 text-center">
           <p className="font-display text-lg font-semibold text-ink">{t('mycert.emptyTitle')}</p>
           <p className="mt-1 text-sm text-muted">{t('mycert.emptyMessage')}</p>
-          <Link to="/courses" className="btn-primary mt-4">{t('mycert.findCourse')}</Link>
+          <Link to="/discover" className="btn-primary mt-4">{t('mycert.findCourse')}</Link>
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2">
@@ -216,7 +216,7 @@ export function Orders() {
         <div className="card p-12 text-center">
           <p className="font-display text-lg font-semibold text-ink">{t('orders.emptyTitle')}</p>
           <p className="mt-1 text-sm text-muted">{t('orders.emptyMessage')}</p>
-          <Link to="/courses" className="btn-primary mt-4">{t('orders.browseCourses')}</Link>
+          <Link to="/discover" className="btn-primary mt-4">{t('orders.browseCourses')}</Link>
         </div>
       ) : (
         <div className="space-y-4">

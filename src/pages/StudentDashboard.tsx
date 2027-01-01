@@ -137,7 +137,7 @@ export default function StudentDashboard() {
             <div className="card p-10 text-center">
               <p className="font-display text-lg font-semibold text-ink">{t('sdash.noCoursesInProgress')}</p>
               <p className="mt-1 text-sm text-muted">{t('sdash.exploreToday')}</p>
-              <button onClick={() => nav('/courses')} className="btn-primary mt-4">{t('sdash.exploreCourses')}</button>
+              <button onClick={() => nav('/discover')} className="btn-primary mt-4">{t('sdash.exploreCourses')}</button>
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -164,13 +164,13 @@ export default function StudentDashboard() {
 
           <div className="mb-4 mt-8 flex items-center justify-between">
             <h2 className="text-lg font-semibold text-ink">{t('sdash.recommended')}</h2>
-            <Link to="/courses" className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">{t('sdash.more')} <ArrowRight className="h-4 w-4" /></Link>
+            <Link to="/discover" className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">{t('sdash.more')} <ArrowRight className="h-4 w-4" /></Link>
           </div>
           <div className="card flex items-start gap-4 p-5">
             <div className="rounded-card bg-brand-50 p-3 text-brand-700"><Trophy className="h-6 w-6" /></div>
             <div>
               <p className="font-semibold text-ink">{t('sdash.basedOn')}</p>
-              <button onClick={() => nav('/courses')} className="btn-outline mt-3 text-sm">{t('sdash.exploreRecs')}</button>
+              <button onClick={() => nav('/discover')} className="btn-outline mt-3 text-sm">{t('sdash.exploreRecs')}</button>
             </div>
           </div>
         </div>

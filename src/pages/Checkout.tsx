@@ -135,7 +135,7 @@ export default function Checkout() {
           </div>
           <div className="mt-6 flex justify-center gap-6 text-sm font-medium text-brand-700">
             {!canStartOver && <button className="hover:underline" onClick={startOver}>{t('checkout.backToCart')}</button>}
-            <Link to="/courses" className="hover:underline">{t('checkout.browseCourses')}</Link>
+            <Link to="/discover" className="hover:underline">{t('checkout.browseCourses')}</Link>
           </div>
         </div>
       </div>
@@ -151,7 +151,7 @@ export default function Checkout() {
           <p className="mt-2 text-sm text-muted">{t('checkout.orderCompleteDesc')}</p>
           <div className="mt-8 flex justify-center gap-3">
             <Button variant="primary" onClick={() => nav('/my-learning')}>{t('checkout.startLearning')}</Button>
-            <Button variant="outline" onClick={() => nav('/courses')}>{t('checkout.keepBrowsing')}</Button>
+            <Button variant="outline" onClick={() => nav('/discover')}>{t('checkout.keepBrowsing')}</Button>
           </div>
         </div>
       </div>
@@ -179,7 +179,7 @@ export default function Checkout() {
 
   return (
     <div className="container-page py-10">
-      <Link to="/courses" className="text-sm text-muted hover:text-brand-700">{t('checkout.continueBrowsing')}</Link>
+      <Link to="/discover" className="text-sm text-muted hover:text-brand-700">{t('checkout.continueBrowsing')}</Link>
       <h1 className="mt-2 font-display text-2xl font-bold text-ink">{t('checkout.title')}</h1>
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_380px]">
@@ -223,7 +223,7 @@ export default function Checkout() {
                 <div className="flex flex-col items-center gap-3 py-6 text-center">
                   <ShoppingBag className="h-8 w-8 text-muted" />
                   <p className="text-sm text-muted">{t('checkout.cartEmpty')}</p>
-                  <Button variant="outline" onClick={() => nav('/courses')}>{t('checkout.browseCourses')}</Button>
+                  <Button variant="outline" onClick={() => nav('/discover')}>{t('checkout.browseCourses')}</Button>
                 </div>
               ) : items.map((c) => (
                 <div key={c.id} className="flex items-center gap-3">

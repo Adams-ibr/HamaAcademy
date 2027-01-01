@@ -200,6 +200,7 @@ const ROUTE_META: { test: RegExp; title: string; description: string }[] = [
   { test: /^\/search\/?$/, title: 'Search — Hama Academy', description: 'Search courses and learning resources on Hama Academy.' },
   { test: /^\/admin(?:\/.*)?\/?$/, title: 'Admin — Hama Academy', description: 'Hama Academy platform administration.' },
   { test: /^\/instructor(?:\/.*)?\/?$/, title: 'Instructor — Hama Academy', description: 'Hama Academy instructor workspace.' },
+  { test: /^\/discover\/?$/, title: 'Discover Courses — Hama Academy', description: 'Explore courses inside your Hama Academy student dashboard.' },
   { test: /^\/(dashboard|my-learning|wishlist|certificates|orders|assignments|assessments|calendar|messages|community|profile|settings|notifications|checkout|learning)(?:\/.*)?\/?$/, title: 'Hama Academy', description: 'Your learning workspace on Hama Academy.' }
 ]
 
@@ -279,7 +280,7 @@ const NAV_ICONS = {
 const STUDENT_NAV: NavItem[] = [
   { label: 'nav.dashboard', to: '/dashboard', icon: I(NAV_ICONS.dash), end: true },
   { label: 'nav.myLearning', to: '/my-learning', icon: I(NAV_ICONS.book) },
-  { label: 'nav.discover', to: '/courses', icon: I(NAV_ICONS.search) },
+  { label: 'nav.discover', to: '/discover', icon: I(NAV_ICONS.search) },
   { label: 'nav.wishlist', to: '/wishlist', icon: I(NAV_ICONS.heart) },
   { label: 'nav.certificates', to: '/certificates', icon: I(NAV_ICONS.cert) },
   { label: 'nav.orders', to: '/orders', icon: I(NAV_ICONS.cart) },
@@ -366,6 +367,7 @@ export default function App() {
         <Route element={<RequireAuth />}>
           <Route element={<PortalLayout nav={STUDENT_NAV} role="student" />}>
             <Route path="/dashboard" element={<StudentDashboard />} />
+            <Route path="/discover" element={<Courses embedded />} />
             <Route path="/community" element={<Community />} />
             <Route path="/my-learning" element={<MyLearning />} />
             <Route path="/wishlist" element={<Wishlist />} />

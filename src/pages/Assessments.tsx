@@ -59,7 +59,7 @@ export function Assessments() {
           icon={<CheckCircle2 className="h-8 w-8" />}
           title={t('assess.emptyTitle')}
           message={t('assess.emptyMessage')}
-          action={<Link to="/courses" className="btn-primary">{t('asgn.browseCourses')}</Link>}
+          action={<Link to="/discover" className="btn-primary">{t('asgn.browseCourses')}</Link>}
         />
       )}
 

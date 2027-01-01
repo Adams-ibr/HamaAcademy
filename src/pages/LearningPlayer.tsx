@@ -171,7 +171,7 @@ export default function LearningPlayer() {
     return (
       <div className="container-page py-20 text-center">
         <h1 className="font-display text-2xl font-bold text-ink">{t('player.enrollToAccess')}</h1>
-        <Button variant="primary" className="mt-4" onClick={() => nav('/courses')}>{t('course.browseAll')}</Button>
+        <Button variant="primary" className="mt-4" onClick={() => nav('/discover')}>{t('course.browseAll')}</Button>
       </div>
     )
   }

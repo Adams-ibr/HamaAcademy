@@ -52,7 +52,7 @@ function SidebarContent({ nav, role, onNavigate }: { nav: NavItem[]; role: strin
 const MOBILE_NAV: NavItem[] = [
   { label: 'nav.home', to: '/', icon: <Home className="h-5 w-5" />, end: true },
   { label: 'nav.learn', to: '/dashboard', icon: <BookOpen className="h-5 w-5" />, end: true },
-  { label: 'nav.courses', to: '/courses', icon: <Search className="h-5 w-5" /> },
+  { label: 'nav.courses', to: '/discover', icon: <Search className="h-5 w-5" /> },
   { label: 'nav.messages', to: '/messages', icon: <MessageSquare className="h-5 w-5" /> },
   { label: 'nav.profile', to: '/profile', icon: <Users className="h-5 w-5" /> }
 ]
@@ -172,11 +172,12 @@ export function PortalLayout({ nav, role }: { nav: NavItem[]; role: string }) {
       </dialog>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-line bg-surface py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] lg:hidden" aria-label={t('footer.quickLinks')}>
-        {MOBILE_NAV.map((item) => (
-          <NavLink key={item.label} to={item.to} end={item.end} className={({ isActive }) => cn('flex flex-col items-center gap-0.5 rounded px-2 py-1 text-[10px] font-medium sm:px-3', isActive ? 'text-brand-700' : 'text-muted')}>
+        {MOBILE_NAV.map((item) => {
+          const to = item.label === 'nav.courses' && role !== 'student' ? '/courses' : item.to
+          return <NavLink key={item.label} to={to} end={item.end} className={({ isActive }) => cn('flex flex-col items-center gap-0.5 rounded px-2 py-1 text-[10px] font-medium sm:px-3', isActive ? 'text-brand-700' : 'text-muted')}>
             {item.icon}{t(item.label)}
           </NavLink>
-        ))}
+          })}
       </nav>
       <div className="h-14 lg:hidden" />
     </div>

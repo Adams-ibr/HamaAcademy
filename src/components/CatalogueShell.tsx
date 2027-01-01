@@ -4,15 +4,16 @@ import { Skeleton } from './ui'
 
 export const catalogueGrid = 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
 
-export function CatalogueHeader({ title, description, children }: {
+export function CatalogueHeader({ title, description, children, embedded }: {
   title?: string
   description?: string
   children: ReactNode
+  embedded?: boolean
 }) {
   const { t } = useTranslation()
   return (
     <section className="border-b border-line bg-surface">
-      <div className="container-page py-10">
+      <div className={embedded ? 'py-8' : 'container-page py-10'}>
         <p className="text-sm font-semibold text-brand-700">{t('catalog.courseCatalog')}</p>
         <h1 className="mt-1 font-display text-3xl font-bold text-ink">{title ?? t('catalog.exploreCourses')}</h1>
         <p className="mt-2 max-w-xl text-muted">{description ?? t('catalog.heroDesc')}</p>

@@ -14,7 +14,7 @@ import { loadCataloguePage } from '../lib/catalogueData'
 import { publicApi } from '../lib/api/auth'
 import type { AdminCategory, AdminCourse } from '../lib/api/auth'
 
-export default function Courses() {
+export default function Courses({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
   const [categories, setCategories] = useState<AdminCategory[] | null>(null)
@@ -109,12 +109,12 @@ export default function Courses() {
 
   return (
     <div>
-      <CatalogueHeader title={activeCategory ? t('catalog.categoryCourses', { name: activeCategory.name }) : undefined}
+      <CatalogueHeader embedded={embedded} title={activeCategory ? t('catalog.categoryCourses', { name: activeCategory.name }) : undefined}
         description={activeCategory?.description}>
         <SearchInput value={search} onChange={setSearch} placeholder={t('catalog.searchPlaceholder')} />
       </CatalogueHeader>
 
-      <section className="container-page py-8">
+      <section className={embedded ? 'py-8' : 'container-page py-8'}>
         <div className="mb-4 flex gap-2 overflow-x-auto pb-1 scrollbar-none">
           <button
             type="button"
