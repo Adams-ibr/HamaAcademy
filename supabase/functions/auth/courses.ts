@@ -28,8 +28,9 @@ export async function handleCourseMediaUpload(req: Request, requestedId: string)
     allowedMimeTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf',
       'video/mp4', 'video/webm', 'video/quicktime', 'video/ogg', 'video/x-matroska']
   })
-  if (bucketError && !/already exists/i.test(bucketError.message)) {
-    return failure(500, 'MEDIA_STORAGE_FAILED', 'Could not prepare media storage.', bucketError)
+  // The bucket already exists in production; proceed and let upload report a real storage problem.
+  if (bucketError && !/already exists|resource already exists/i.test(bucketError.message)) {
+    console.error('[MEDIA_BUCKET_ENSURE_FAILED]', bucketError.message)
   }
   const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'upload'
   const path = `${courseId}/${guard.profile.id}/${crypto.randomUUID()}-${cleanName}`
