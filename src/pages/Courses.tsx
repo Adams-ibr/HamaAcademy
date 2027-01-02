@@ -228,8 +228,8 @@ export default function Courses({ embedded = false }: { embedded?: boolean } = {
             </div>
           ) : (
             <div className={catalogueGrid}>
-              {courses.map((c) => (
-                <CourseCard key={c.id} course={c} courseBase={embedded ? '/discover' : '/courses'} />
+              {courses.map((c, index) => (
+                <CourseCard key={c.id} course={c} courseBase={embedded ? '/discover' : '/courses'} priority={index < 2} />
               ))}
             </div>
           )}

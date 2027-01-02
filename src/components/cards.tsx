@@ -26,10 +26,10 @@ export function CourseThumbnail({ src, className, eager }: { src?: string | null
   if (!src || failedSrc === src) {
     return <div aria-hidden className="flex h-full w-full items-center justify-center bg-brand-900 text-brand-200"><BookOpen className="h-10 w-10" /></div>
   }
-  return <img src={src} alt="" onError={() => setFailedSrc(src)} className={cn('h-full w-full object-cover', className)} loading={eager ? 'eager' : 'lazy'} />
+  return <img src={src} alt="" onError={() => setFailedSrc(src)} className={cn('h-full w-full object-cover', className)} loading={eager ? 'eager' : 'lazy'} decoding="async" fetchPriority={eager ? 'high' : undefined} />
 }
 
-export function CourseCard({ course, large, compact, courseBase = '/courses' }: { course: Course | AdminCourse; large?: boolean; compact?: boolean; courseBase?: string }) {
+export function CourseCard({ course, large, compact, courseBase = '/courses', priority = false }: { course: Course | AdminCourse; large?: boolean; compact?: boolean; courseBase?: string; priority?: boolean }) {
   const { t } = useTranslation()
   const { currentUser, wishlist, toggleWishlist, toast } = useApp()
   const saved = wishlist.includes(course.id)
@@ -55,7 +55,7 @@ export function CourseCard({ course, large, compact, courseBase = '/courses' }: 
     <>
     <article className="group card relative flex h-full min-w-0 flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-lift focus-within:ring-2 focus-within:ring-brand-500">
       <div className="relative aspect-[16/9] overflow-hidden bg-brand-900">
-        <CourseThumbnail src={course.thumbnail} className="transition-transform duration-300 group-hover:scale-105" />
+        <CourseThumbnail src={course.thumbnail} eager={priority} className="transition-transform duration-300 group-hover:scale-105" />
         {previewVideo && (
           <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setPreviewOpen(true) }}
             aria-label={t('course.preview')} className="absolute inset-0 z-[5] flex items-center justify-center bg-black/10 transition-colors hover:bg-black/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-300">

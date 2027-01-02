@@ -9,7 +9,7 @@ import type { AdminCourse, PublicInstructor } from '../lib/api/auth'
 import { Course } from '../lib/types'
 import { useApp } from '../lib/store'
 import { CourseCard, CoursePreviewPlayer, CourseThumbnail } from '../components/cards'
-import { Accordion, Avatar, Badge, Button, LoadError, Rating } from '../components/ui'
+import { Accordion, Avatar, Badge, Button, LoadError, Rating, Skeleton } from '../components/ui'
 import { formatDuration, formatPrice, timeAgo } from '../lib/localFormat'
 import { discountPercent, withNext } from '../lib/utils'
 import { cn } from '../lib/utils'
@@ -75,8 +75,28 @@ export default function CourseDetails({ embedded = false }: { embedded?: boolean
 
   if (loading) {
     return (
-      <div className="container-page py-20">
-        <h1 className="font-display text-2xl font-bold text-ink">{t('course.loading')}</h1>
+      <div className="container-page min-h-screen py-8 lg:py-12">
+        <span className="sr-only" role="status">{t('course.loading')}</span>
+        <div className="h-4 w-44 animate-pulse rounded bg-line/70" aria-hidden="true" />
+        <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_400px]" aria-hidden="true">
+          <div className="space-y-4">
+            <Skeleton className="h-6 w-36" />
+            <Skeleton className="h-10 w-4/5" />
+            <Skeleton className="h-5 w-2/3" />
+            <div className="flex gap-4 pt-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-4 w-20" /><Skeleton className="h-4 w-28" /></div>
+            <div className="flex items-center gap-3 pt-3"><Skeleton className="h-10 w-10 rounded-full" /><Skeleton className="h-4 w-40" /></div>
+          </div>
+          <div className="card overflow-hidden">
+            <Skeleton className="aspect-video w-full rounded-none" />
+            <div className="space-y-3 p-5">
+              <Skeleton className="h-8 w-32" />
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+          </div>
+        </div>
       </div>
     )
   }
