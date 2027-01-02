@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.hamaacademy.mobile",
-      "versionCode": 3,
+      "versionCode": 4,
       "allowBackup": false,
       "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"]
     },
@@ -31,6 +31,6 @@
         "CFBundleLocalizations": ["en", "ha", "yo", "ig", "pcm", "ff", "kr"]
       }
     },
-    "plugins": ["expo-font", "expo-secure-store", "expo-video", "./plugins/signing.cjs", "./plugins/window.cjs"]
+    "plugins": ["expo-iap", "expo-font", "expo-secure-store", "expo-video", "./plugins/signing.cjs", "./plugins/window.cjs"]
   }
 }
