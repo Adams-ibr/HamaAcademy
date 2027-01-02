@@ -14,7 +14,7 @@ import { loadStoredTheme, useTheme } from './src/theme'
 import { Catalogue, CourseDetail, PendingPayment, Saved, Purchases } from './src/Catalogue'
 import { Checkout, paymentKey } from './src/Checkout'
 import { Contents, LessonScreen } from './src/Lesson'
-import { Login } from './src/Login'
+import { Login, PrivacyLink } from './src/Login'
 import { Library, Certificates, Assessments, Attempt } from './src/Study'
 import { Assignments, Chat, Discussions, Messages } from './src/Community'
 import { Teaching, Updates } from './src/Portal'
@@ -288,6 +288,7 @@ function Academy() {
         <Modal visible={deleteOpen} transparent animationType="fade" onRequestClose={() => { if (!deleting) setDeleteOpen(false) }}>
           <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 18 }}>
             <View style={s.card}>
+              <PrivacyLink />
               <Text accessibilityRole="header" style={s.title}>{t('account.deleteTitle')}</Text>
               <Text style={s.text}>{t('account.deleteText')}</Text>
               <Field label={t('account.deletePasswordLabel')} hint={t('account.deletePasswordHint')} error={deleteError}

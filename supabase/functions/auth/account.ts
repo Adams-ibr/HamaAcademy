@@ -92,7 +92,12 @@ export async function handleResend(req: Request) {
 
 export async function handleRegister(req: Request): Promise<Response> {
   // Any role in the body is ignored: only an admin can make someone an instructor.
-  const { name, email, password } = await readBody(req)
+  const { name, email, password, ageGroup, guardianCode } = await readBody(req)
+  if (ageGroup !== 'adult' && ageGroup !== 'child') return errorResponse(422, 'Update the app and select an age group.')
+  if (ageGroup === 'child' && (typeof guardianCode !== 'string' || !/^[a-f0-9]{32}$/.test(guardianCode))) {
+    return errorResponse(403, 'A parent or guardian must complete verification first.')
+  }
+  if (ageGroup === 'adult' && guardianCode) return errorResponse(422, 'Select the parent-assisted route.')
 
   if (typeof name !== 'string' || !name.trim()) return errorResponse(422, 'Name is required.')
   if (!isEmail(email)) return errorResponse(422, 'A valid email is required.')
@@ -117,8 +122,11 @@ export async function handleRegister(req: Request): Promise<Response> {
     name: name.trim(),
     email: normalizedEmail,
     role: 'student',
+    age_group: ageGroup,
+    guardian_proof: ageGroup === 'child' ? await sha256Hex(String(guardianCode)) : null,
     password_hash: passwordHash
   })
+  if (profileError?.code === 'P7010') return errorResponse(403, 'Guardian approval is invalid, expired or already used.')
   if (profileError?.code === '23505') return errorResponse(409, 'An account with this email already exists.')
   if (profileError) return failure(500, 'REGISTER_FAILED', 'Failed to create account.', profileError)
 

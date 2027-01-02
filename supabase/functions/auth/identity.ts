@@ -111,6 +111,8 @@ export async function findProfileByEmail(email: string): Promise<ProfileRow | nu
 type Role = 'student' | 'instructor' | 'admin' | 'support'
 
 export interface ProfileRow {
+  age_group?: 'adult' | 'child' | null
+  last_activity?: string | null
   id: string
   name: string
   email: string
@@ -172,7 +174,7 @@ export async function authUser(req: Request): Promise<{ id: string; email?: stri
   const tokenHash = await sha256Hex(token)
   const { data, error } = await supabase
     .from('user_sessions')
-    .select('user_id, expires_at, is_revoked')
+    .select('user_id, expires_at, is_revoked, last_seen_at')
     .eq('token_hash', tokenHash)
     .eq('is_revoked', false)
     .maybeSingle()
@@ -181,6 +183,13 @@ export async function authUser(req: Request): Promise<{ id: string; email?: stri
   if (data.expires_at && new Date(data.expires_at).getTime() < Date.now()) return null
   const profile = await getProfile(data.user_id)
   if (!profile?.is_active) return null
+  const path = new URL(req.url).pathname.replace(/\/+$/, '').split('/auth/').pop()!
+  if (profile.age_group === 'child' && ((req.method === 'POST' && path.endsWith('/me/courses')) || /^(checkout|me\/(messages|forum|email|teaching)|profile|courses\/media|admin)(\/|$)/.test(path.replace(/^\//,'')))) {
+    throw errorResponse(403, 'This feature is unavailable for supervised learners.')
+  }
+  if (!data.last_seen_at || Date.parse(data.last_seen_at) < Date.now() - 3600000) {
+    await supabase.from('user_sessions').update({ last_seen_at: new Date().toISOString() }).eq('token_hash', tokenHash).throwOnError()
+  }
   return { id: profile.id, email: profile.email }
 }
 

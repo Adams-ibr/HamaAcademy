@@ -59,6 +59,7 @@ export const ha: Record<Key, string> = {
   'account.expired': 'Zamanka ya ƙare. Ka sake shiga don ci gaba.',
   'account.language': 'Harshe',
   'account.teaching': 'Allon malami',
+  'account.privacy': 'Manufar Sirri',
   'account.delete': 'Goge asusu', // new
   'account.deleteTitle': 'Za ka goge asusunka?', // new
   'account.deleteText': 'Wannan zai goge asusunka, bayanin martabarka, rijista, ci gaban koyo, shaidun kammalawa, saƙonni, da bayanan da suka shafi su har abada. Idan kana da kwasa-kwasan da suka mallaka, dole ne admin ya ba wa wani malami su da farko. Ba za a iya dawo da shi ba.', // new
