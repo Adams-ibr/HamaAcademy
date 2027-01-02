@@ -65,6 +65,13 @@ test('the key check sees ternaries, lists and templates', () => {
   assert.deepEqual(missingKeys('t(`nope.${x}`); t(`auth.zzz${x}`); t(`nav.${role}Dashboard`); t(`admin.status_${s}`)'), ['auth.zzz*'])
 })
 
+test('browser translation leaves the localized interface untouched', () => {
+  const html = readFileSync('index.html', 'utf8')
+  assert.match(html, /<html[^>]*\blang="ha"[^>]*\btranslate="no"/)
+  assert.match(html, /<meta name="google" content="notranslate"/)
+  assert.match(html, /<body[^>]*class="[^"]*\bnotranslate\b/)
+})
+
 test("a course's free-text language picks its locale", () => {
   assert.deepEqual(['Yorùbá', 'yoruba', 'HAUSA', 'Nigerian Pidgin', 'Igbo', 'ig', 'Hausa and English', 'French', '', undefined].map(courseLanguageCode),
     ['yo', 'yo', 'ha', 'pcm', 'ig', 'ig', 'ha', 'en', 'en', 'en'])
