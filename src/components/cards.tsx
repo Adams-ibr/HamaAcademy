@@ -8,7 +8,7 @@ import { formatDuration, formatPrice } from '../lib/localFormat'
 import { discountPercent } from '../lib/utils'
 import { useApp } from '../lib/store'
 import { Avatar, Badge, Modal, Rating } from './ui'
-import { parseVideoUrl } from '../lib/media'
+import { parseVideoUrl } from '../lib/videoUrl.ts'
 import { cn } from '../lib/utils'
 
 

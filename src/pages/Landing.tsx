@@ -193,7 +193,7 @@ export default function Landing() {
           </div>
 
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.55, ease: EASE }}
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line/80 pt-5 lg:mt-6">
+            className="mt-4 flex flex-col items-start gap-3 border-t border-line/80 pt-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between lg:mt-6">
             <div className="flex items-center gap-3 text-sm text-muted sm:gap-4">
               <div aria-hidden className="flex -space-x-2">
                 {instructors.slice(0, 3).map((ins) => (
