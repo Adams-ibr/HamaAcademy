@@ -108,6 +108,11 @@
   }
 }
 
+.landing-page > section:not(:first-child) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 760px;
+}
+
 .cert-sheet {
   --paper: 246 242 231;
   --surface: 255 252 244;

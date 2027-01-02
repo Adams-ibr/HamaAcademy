@@ -124,7 +124,7 @@ export default function Landing() {
   const showcaseFailed = !showcase.length && failed.featured && (failed.trending || !loadingTrending)
 
   return (
-    <div>
+    <div className="landing-page">
       {/* ── HERO ─────────────────────────────────────────────────────────── */}
       <section className="relative isolate overflow-hidden border-b border-line bg-paper">
         <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0 -z-10" />
