@@ -1,7 +1,7 @@
 begin;
-alter table public.profiles add column age_group text check(age_group in ('adult','child')),
-  add column guardian_proof text, add column last_activity timestamptz;
-create table public.guardian_permissions(
+alter table public.profiles add column if not exists age_group text check(age_group in ('adult','child')),
+  add column if not exists guardian_proof text, add column if not exists last_activity timestamptz;
+create table if not exists public.guardian_permissions(
   proof text primary key, guardian_email text not null, verified_by text not null,
   approved_at timestamptz not null default now(), expires_at timestamptz not null default now()+interval '48 hours',
   notice text not null default 'learning-v1', learner uuid unique references public.profiles on delete cascade,
@@ -10,7 +10,7 @@ create table public.guardian_permissions(
 alter table public.guardian_permissions enable row level security;
 revoke all on public.guardian_permissions from public,anon,authenticated;
 -- Only a database operator can attest a completed check. No ID or recording is stored.
-create function public.confirm_guardian(address text, staff text, authority_checked boolean, consent_given boolean)
+create or replace function public.confirm_guardian(address text, staff text, authority_checked boolean, consent_given boolean)
 returns text language plpgsql set search_path=public,pg_temp as $$
 declare code text := replace(gen_random_uuid()::text,'-','');
 begin
@@ -23,7 +23,7 @@ begin
 end $$;
 revoke all on function public.confirm_guardian from public,anon,authenticated,service_role;
 
-create function public.bind_guardian() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+create or replace function public.bind_guardian() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
 begin
   if new.age_group='child' and (tg_op='INSERT' or old.age_group is distinct from 'child') then
     if new.role <> 'student' then raise exception 'Student account required'; end if;
@@ -44,8 +44,8 @@ begin
   return new;
 end $$;
 revoke all on function public.bind_guardian from public,anon,authenticated;
-create trigger bind_guardian after insert or update on public.profiles for each row execute function public.bind_guardian();
-create function public.withdraw_guardian(learner_id uuid) returns void language plpgsql set search_path=public,pg_temp as $$
+create or replace trigger bind_guardian after insert or update on public.profiles for each row execute function public.bind_guardian();
+create or replace function public.withdraw_guardian(learner_id uuid) returns void language plpgsql set search_path=public,pg_temp as $$
 begin
   update profiles set is_active=false where id=learner_id and age_group='child';
   if not found then raise exception 'Child account required'; end if;
@@ -55,17 +55,17 @@ end $$;
 revoke all on function public.withdraw_guardian from public,anon,authenticated,service_role;
 
 -- Record activity even when a session is later removed.
-alter table public.profiles add column retention_warned_at timestamptz;
-create function public.note_activity() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+alter table public.profiles add column if not exists retention_warned_at timestamptz;
+create or replace function public.note_activity() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
 begin
   update profiles set last_activity=greatest(last_activity,new.last_seen_at), retention_warned_at=null
     where id=new.user_id and (last_activity is null or last_activity<new.last_seen_at);
   return new;
 end $$;
-create trigger note_activity after insert or update of last_seen_at on public.user_sessions
+create or replace trigger note_activity after insert or update of last_seen_at on public.user_sessions
 for each row execute function public.note_activity();
 
-create function public.run_family_retention() returns void language plpgsql set search_path=public,pg_temp as $$
+create or replace function public.run_family_retention() returns void language plpgsql set search_path=public,pg_temp as $$
 declare candidate uuid;
 begin
   delete from guardian_permissions where learner is null and expires_at<=now();
