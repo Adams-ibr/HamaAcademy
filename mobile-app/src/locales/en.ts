@@ -56,6 +56,7 @@ export const en = {
   'account.expired': 'Your session has ended. Sign in again to continue.',
   'account.language': 'Language',
   'account.teaching': 'Teaching dashboard',
+  'account.privacy': 'Privacy policy',
   'account.delete': 'Delete account',
   'account.deleteTitle': 'Delete your account?',
   'account.deleteText': 'This permanently deletes your account, profile, enrollments, progress, certificates, messages, and related data. If you own courses, an admin must reassign them first. This cannot be undone.',

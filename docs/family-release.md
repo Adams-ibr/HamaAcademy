@@ -1,0 +1,9 @@
+# Supervised learning release checklist
+
+This branch is a draft. Keep production and the Google Play declaration unchanged until the operational checks below pass.
+
+1. Confirm trained staff can handle requests to info@hamaacademy.com. Give the parent the learning-v1 notice before consent. Explain the data collected, purposes, processors, disclosures, retention, access and withdrawal. Check parental identity and authority live without saving video or documents. Do not ask for child details by email.
+2. Only after explicit approval, a trusted database operator calls confirm_guardian with the verified guardian email, staff identifier and both check results. Give the one-use code directly to that parent. Never save codes in tickets or logs. One guardian email can currently support only one account. Require email confirmation before login.
+3. Verify the guardian before handling access or deletion requests. Call withdraw_guardian with the matching learner UUID to suspend access and revoke sessions. Handle deletion separately. Test both flows on staging. Review existing accounts with missing age groups and test external video, public content, device storage and SDK behavior before release.
+4. Before enabling retention, confirm the scope of paid entitlements and finance holds. Record retention_warned_at only after notice delivery. Check backup expiry with each provider. In staging, schedule public.run_family_retention() daily under the database owner and verify results on fixtures. No production schedule is installed by this migration.
+5. Coordinate client rollout with the API. Older clients cannot register once age selection is required. Test the signed Android build and website against staging before switching production. Recheck the published privacy and deletion pages against actual behavior before submitting Data safety.

@@ -13,6 +13,8 @@ export default function Register() {
   const nav = useNavigate()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
+  const [age, setAge] = useState<'adult' | 'child'>()
+  const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -23,11 +25,12 @@ export default function Register() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!age || (age === 'child' && !/^[a-f0-9]{32}$/.test(code))) return
     setError('')
     if (password.length < 8) { setError(t('auth.register.passwordTooShort')); return }
     if (password !== confirm) { setError(t('auth.register.passwordMismatch')); return }
     setLoading(true)
-    const res = await register(name, email, password)
+    const res = await register(name, email, password, age, age === 'child' ? code : undefined)
     setLoading(false)
     if (!res.ok) { setError(res.error ?? t('auth.register.failed')); return }
     if (res.pendingConfirmation) { setPending(email); return }
@@ -57,9 +60,20 @@ export default function Register() {
       subtitle={t('auth.register.subtitle')}
       footer={<>{t('auth.register.haveAccount')} <Link to={withNext('/login', next)} className="font-medium text-brand-700 hover:underline">{t('auth.register.logIn')}</Link></>}
     >
-      <form onSubmit={submit} className="space-y-4">
-        <Input label={t('auth.register.name')} autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} placeholder={t('auth.register.namePlaceholder')} />
-        <Input label={t('auth.register.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} />
+      {!age && <div className="space-y-4">
+        <h2>How old is the learner? / Shekarun ɗalibi</h2>
+        <Button className="w-full" variant="outline" onClick={() => setAge('child')}>Under 18 / Ƙasa da 18</Button>
+        <Button className="w-full" variant="outline" onClick={() => setAge('adult')}>18 or older / 18 ko fiye</Button>
+      </div>}
+      {age === 'child' && <div className="mb-5 space-y-3">
+        <p>Ask a parent or guardian to contact info@hamaacademy.com for a live verification appointment. Do not send identity documents or child details by email.</p>
+        <p>Iyaye ko waliyyi su tuntuɓi info@hamaacademy.com domin tabbatar da izini.</p>
+        <Link className="underline" to="/privacy">Privacy and parental consent</Link>
+        <Input label="Parent approval code" autoComplete="off" value={code} onChange={e => setCode(e.target.value.trim().toLowerCase())} />
+      </div>}
+      {age && (age === 'adult' || /^[a-f0-9]{32}$/.test(code)) && <form onSubmit={submit} className="space-y-4">
+        <Input label={age === 'child' ? 'Learner nickname' : t('auth.register.name')} autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} placeholder={t('auth.register.namePlaceholder')} />
+        <Input label={age === 'child' ? 'Verified parent email' : t('auth.register.email')} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('common.emailPlaceholder')} />
         <PasswordInput label={t('auth.register.password')} autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.register.passwordHint')} />
         <PasswordInput label={t('auth.register.confirm')} autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={t('auth.register.confirmHint')} />
         <FormError>{error}</FormError>
@@ -71,7 +85,7 @@ export default function Register() {
           <Link to="/terms" className="underline hover:text-ink">{t('footer.terms')}</Link> · <Link to="/privacy" className="underline hover:text-ink">{t('footer.privacy')}</Link>
         </p>
         <p className="text-sm text-muted">{t('auth.register.teach')} <Link to="/support" className="font-medium text-brand-700 hover:underline">{t('mktg.contactSupport')}</Link></p>
-      </form>
+      </form>}
     </AuthShell>
   )
 }

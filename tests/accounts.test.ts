@@ -206,19 +206,19 @@ const [category] = await rows("insert into categories(name,slug) values('C','c')
 test('registration always creates a student and is limited per address', async () => {
   for (const role of ['instructor', 'admin', undefined]) {
     const email = `${crypto.randomUUID()}@x.co`
-    const r = await call('POST', '/register', { name: 'N', email, password: PASSWORD, role }, { ip: '203.0.113.50' })
+    const r = await call('POST', '/register', { ageGroup: 'adult', name: 'N', email, password: PASSWORD, role }, { ip: '203.0.113.50' })
     equal([r.status, r.body.user.role, (await profile(email)).role], [201, 'student', 'student'], `role ${role}`)
   }
   let last
-  for (let i = 0; i < 58; i++) last = await call('POST', '/register', { name: 'N', email: teacher.email, password: PASSWORD }, { ip: '203.0.113.50' })
+  for (let i = 0; i < 58; i++) last = await call('POST', '/register', { ageGroup: 'adult', name: 'N', email: teacher.email, password: PASSWORD }, { ip: '203.0.113.50' })
   equal([last!.status, last!.retry > 0], [429, true], 'over the limit')
-  equal((await call('POST', '/register', { name: 'N', email: teacher.email, password: PASSWORD }, { ip: '203.0.113.51' })).status, 409, 'other address')
+  equal((await call('POST', '/register', { ageGroup: 'adult', name: 'N', email: teacher.email, password: PASSWORD }, { ip: '203.0.113.51' })).status, 409, 'other address')
 })
 
 test('failed delivery at registration can be retried at once; the cooldown answer is identical', async () => {
   const body = { name: 'N', email: 'retry@x.co', password: PASSWORD }
   mailDown = true
-  const failed = await call('POST', '/register', body)
+  const failed = await call('POST', '/register', { ...body, ageGroup: 'adult' })
   mailDown = false
   equal([failed.status, failed.body.code, JSON.stringify(failed.body).includes('secret')], [503, 'EMAIL_FAILED', false], 'delivery failure')
   mail.length = 0
@@ -272,7 +272,7 @@ test('a mail outage does not use up the hourly allowance', async () => {
   const body = { name: 'N', email: 'outage@x.co', password: PASSWORD }
   const user = await person('student')
   mailDown = true
-  equal((await call('POST', '/register', body)).status, 503, 'register')
+  equal((await call('POST', '/register', { ...body, ageGroup: 'adult' })).status, 503, 'register')
   for (let i = 0; i < 6; i++) {
     equal((await call('POST', '/resend-confirmation', body)).status, 503, 'resend')
     await call('POST', '/forgot-password', { email: user.email })
@@ -682,7 +682,7 @@ test('registration, sign-in and checkout limits are independent', async () => {
   const ip = '203.0.113.77', email = `${crypto.randomUUID()}@x.co`
   const { id } = await paidCourse()
   const counters = () => rows('select key, hits from auth_throttle order by key')
-  const register = (address: string) => call('POST', '/register', { name: 'N', email: address, password: PASSWORD }, { ip })
+  const register = (address: string) => call('POST', '/register', { ageGroup: 'adult', name: 'N', email: address, password: PASSWORD }, { ip })
   mail.length = 0
   equal((await register(email)).status, 201, 'register')
   for (let i = 0; i < 60; i++) await register(teacher.email)
@@ -696,7 +696,7 @@ test('registration, sign-in and checkout limits are independent', async () => {
   const before = await counters()
   await buy({ token: signedIn.body.token, ip }, id)
   equal(await counters(), before, 'checkout neither reads nor adds a counter')
-  equal((await call('POST', '/register', { name: 'N', email: `${crypto.randomUUID()}@x.co`, password: PASSWORD }, { ip: '203.0.113.78' })).status, 201, 'another address')
+  equal((await call('POST', '/register', { ageGroup: 'adult', name: 'N', email: `${crypto.randomUUID()}@x.co`, password: PASSWORD }, { ip: '203.0.113.78' })).status, 201, 'another address')
   equal((await login(teacher.email, PASSWORD, ip)).status, 200, 'another account')
 })
 
@@ -1391,7 +1391,7 @@ test('Resend delivery and failures are handled when configured', async () => {
 
     resendMail.length = 0
     resendDown = true
-    const failed = await call('POST', '/register', { name: 'N', email: `${crypto.randomUUID()}@x.co`, password: PASSWORD }, { ip: '203.0.113.131' })
+    const failed = await call('POST', '/register', { ageGroup: 'adult', name: 'N', email: `${crypto.randomUUID()}@x.co`, password: PASSWORD }, { ip: '203.0.113.131' })
     resendDown = false
     equal([failed.status, failed.body.code, JSON.stringify(failed.body).includes('secret'), resendMail.length],
       [503, 'EMAIL_FAILED', false, 0], 'resend failure is generic')
@@ -1426,7 +1426,7 @@ test('email lookups ignore case and legacy mixed-case profiles work', async () =
   const raw = `Mixed.${crypto.randomUUID().slice(0, 8)}@X.co`
   const user = await person('student', { email: raw })
   equal((await login(raw.toLowerCase(), PASSWORD)).status, 200, 'login lower case')
-  equal((await call('POST', '/register', { name: 'N', email: raw.toUpperCase(), password: PASSWORD }, { ip: '203.0.113.200' })).status, 409, 'duplicate differs by case')
+  equal((await call('POST', '/register', { ageGroup: 'adult', name: 'N', email: raw.toUpperCase(), password: PASSWORD }, { ip: '203.0.113.200' })).status, 409, 'duplicate differs by case')
   mail.length = 0
   await call('POST', '/forgot-password', { email: raw.toUpperCase() }, { ip: '203.0.113.201' })
   equal(mail.length, 1, 'reset sent for mixed case')

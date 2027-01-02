@@ -168,8 +168,10 @@ function Privacy() {
 
       <Section title="4. Retention and account deletion">
         <p>
-          We keep account and learning data while your account is active and for as long as needed to provide
-          the Services and resolve disputes. You can delete your account from your account settings or our{' '}
+          After three months of inactivity, student accounts are eligible for deletion following
+          at least 14 days’ notice. We exclude accounts with enrolments, certificates or orders
+          pending review. We remove failed orders without a payment reference after three months
+          if there is no refund, dispute or linked enrolment. You can delete your account from your account settings or our{' '}
           <Link to="/delete-account" className="font-medium text-brand-700 hover:underline">account deletion page</Link>.
           When you delete your account, we remove your profile details, enrolments, certificates, progress,
           messages and other private content. Where you have orders, we retain an anonymised account record and
@@ -210,9 +212,14 @@ function Privacy() {
 
       <Section title="8. Children">
         <p>
-          The Services are not directed to children under 13. If you are under 18, use the Services with the
-          involvement of a parent or guardian. If you believe a child has created an account without appropriate
-          consent, contact us and we will review and remove it where required.
+          Learners under 18 need a parent or legal guardian to contact {CONTACT} before registration.
+          During a live video call, staff check identity and parental authority, explain the use of
+          learning data and request permission. Please do not email identity documents or child details.
+          We record the guardian email, staff identifier, notice version and approval time. We do not
+          retain a video or an identity document. A single-use code expires after 48 hours.
+          Use a nickname and the verified guardian email. We use progress and assessment records to
+          deliver lessons. A guardian may contact {CONTACT} to review or delete records or withdraw
+          permission. Withdrawal disables access and ends existing sessions.
         </p>
       </Section>
 

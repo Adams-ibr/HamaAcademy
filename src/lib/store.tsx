@@ -56,7 +56,7 @@ interface AppState {
   certificates: Certificate[]
   toasts: Toast[]
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; user?: AuthUser }>
-  register: (name: string, email: string, password: string) => Promise<{ ok: boolean; error?: string; user?: AuthUser; pendingConfirmation?: boolean }>
+  register: (name: string, email: string, password: string, ageGroup: 'adult' | 'child', guardianCode?: string) => Promise<{ ok: boolean; error?: string; user?: AuthUser; pendingConfirmation?: boolean }>
   logout: () => Promise<void>
   /** The visitor chose to leave: the auth guard sends them home instead of to a login that returns here. */
   signOut: () => void
@@ -251,9 +251,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [hydrateStudentData])
 
-  const register = useCallback(async (name: string, email: string, password: string) => {
+  const register = useCallback(async (name: string, email: string, password: string, ageGroup: 'adult' | 'child', guardianCode?: string) => {
     try {
-      const { user, pendingConfirmation } = await authApi.register({ name, email, password })
+      const { user, pendingConfirmation } = await authApi.register({ name, email, password, ageGroup, guardianCode })
       return { ok: true, user: normalizeUser(user), pendingConfirmation: !!pendingConfirmation }
     } catch (err) {
       return { ok: false, error: errorMessage(err) }

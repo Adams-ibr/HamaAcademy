@@ -876,7 +876,7 @@ export const studentApi = {
 }
 
 export const authApi = {
-  register(input: { name: string; email: string; password: string }): Promise<RegisterResponse> {
+  register(input: { name: string; email: string; password: string; ageGroup: 'adult' | 'child'; guardianCode?: string }): Promise<RegisterResponse> {
     return apiFetch<RegisterResponse>('/api/auth/register', { method: 'POST', body: input })
   },
 

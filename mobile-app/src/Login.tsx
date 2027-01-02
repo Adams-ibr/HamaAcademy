@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react'
 import { Keyboard, Text, TextInput, View } from 'react-native'
 import { client, RequestError, type Session } from './api'
-import { t, worded, type Wording } from './i18n'
-import { Button, Field, s } from './ui'
+import { language, t, worded, type Wording } from './i18n'
+import { Button, Field, openExternal, s } from './ui'
 
 const modes = ['signIn', 'register', 'reset', 'resend'] as const
 type Mode = typeof modes[number]
@@ -10,8 +10,19 @@ type Mode = typeof modes[number]
 const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const shortest = 8
 
+export function PrivacyLink() {
+  return <Button secondary label={t('account.privacy')} onPress={() => {
+    void openExternal('https://www.hamaacademy.com/privacy')
+  }} />
+}
+
 export function Login({ success }: { success: (session: Session) => Promise<void> }) {
   const [mode, setMode] = useState<Mode>('signIn')
+  const [ageGroup, choose] = useState<'adult' | 'child'>()
+  const [guardianCode, setCode] = useState('')
+  const ha = language() === 'ha'
+  const child = mode === 'register' && ageGroup === 'child'
+  const needsAge = mode === 'register' && (!ageGroup || (child && !/^[0-9a-f]{32}$/.test(guardianCode)))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -31,10 +42,15 @@ export function Login({ success }: { success: (session: Session) => Promise<void
       mode === 'register' && password.length < shortest ? t('login.passwordShort', { min: shortest, count: password.length }) : ''
   }
   const change = (next: Mode, text: Wording = '', problem = false) => {
+    choose(undefined)
+    setCode('')
+    setName('')
+    setPassword('')
+    if (next === 'register') setEmail('')
     setMode(next); setNotice(text); setFailed(problem); setUnconfirmed(false); setChecked(false)
   }
   const submit = async () => {
-    if (busy) return
+    if (busy || needsAge) return
     setChecked(true)
     setNotice('')
     setUnconfirmed(false)
@@ -46,7 +62,7 @@ export function Login({ success }: { success: (session: Session) => Promise<void
       const api = client()
       const details = { email: email.trim(), password }
       if (mode === 'signIn') return await success(await api<Session>('login', details))
-      if (mode === 'register') await api('register', { ...details, name: name.trim() })
+      if (mode === 'register') await api('register', { ...details, ageGroup, guardianCode: child ? guardianCode : undefined, name: name.trim() })
       else if (mode === 'resend') await api('resend-confirmation', details)
       else await api('forgot-password', { email: details.email })
       if (mode === 'reset') setPassword('')
@@ -65,16 +81,29 @@ export function Login({ success }: { success: (session: Session) => Promise<void
       }
     } finally { setBusy(false) }
   }
+  if (needsAge) return <View style={s.card}>
+    <Text style={s.hero}>{ha ? 'Shekarun ɗalibi' : 'Learner age'}</Text>
+    {child ? <>
+      <Text style={s.text}>{ha ? 'Iyaye ko waliyyi su tuntuɓi info@hamaacademy.com don tabbatarwa ta bidiyo. Kada a aika bayanan yaro.' : 'A parent or guardian must contact info@hamaacademy.com for video verification. Do not send child details.'}</Text>
+      <Field label={ha ? 'Lambar izini' : 'Guardian approval code'} value={guardianCode}
+        autoCapitalize="none" autoCorrect={false} onChangeText={v => setCode(v.trim().toLowerCase())} />
+    </> : <>
+      <Button label={ha ? 'Ƙasa da 18' : 'Under 18'} onPress={() => choose('child')} />
+      <Button label={ha ? '18 ko fiye' : '18 or older'} onPress={() => choose('adult')} />
+    </>}
+    <PrivacyLink />
+    <Button secondary label={t('login.signIn')} onPress={() => change('signIn')} />
+  </View>
   return <View style={s.card}>
     <Text accessibilityRole="header" style={s.hero}>{t(`login.${mode}`)}</Text>
     {mode === 'resend' && <Text style={s.text}>{t('login.resendHelp')}</Text>}
     {mode === 'reset' && <Text style={s.text}>{t('login.resetHelp')}</Text>}
     {!!notice && <Text accessibilityLiveRegion="polite" style={failed ? s.error : s.text}>{worded(notice)}</Text>}
     {unconfirmed && <Button secondary disabled={busy} label={t('login.resend')} onPress={() => change('resend')} />}
-    {mode === 'register' && <Field ref={nameRef} label={t('login.name')} placeholder={t('login.namePlaceholder')} value={name} onChangeText={setName}
+    {mode === 'register' && <Field ref={nameRef} label={child ? (ha ? 'Laƙabi' : 'Nickname') : t('login.name')} placeholder={child ? '' : t('login.namePlaceholder')} value={name} onChangeText={setName}
       error={checked ? errors.name : ''} autoComplete="name" textContentType="name" autoCapitalize="words"
       returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => emailRef.current?.focus()} />}
-    <Field ref={emailRef} label={t('login.email')} placeholder="amina@example.com" value={email} onChangeText={setEmail}
+    <Field ref={emailRef} label={child ? (ha ? 'Imel na waliyyi' : 'Guardian email') : t('login.email')} placeholder="amina@example.com" value={email} onChangeText={setEmail}
       error={checked ? errors.email : ''} autoComplete="email" textContentType={mode === 'signIn' ? 'username' : 'emailAddress'}
       keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
       returnKeyType={mode === 'reset' ? 'send' : 'next'} submitBehavior="submit"
@@ -85,6 +114,7 @@ export function Login({ success }: { success: (session: Session) => Promise<void
       autoComplete={mode === 'register' ? 'new-password' : 'current-password'} textContentType={mode === 'register' ? 'newPassword' : 'password'}
       autoCapitalize="none" autoCorrect={false} returnKeyType="done" submitBehavior="submit" onSubmitEditing={submit} />}
     <Button label={t(busy ? 'common.wait' : `login.${mode}`)} disabled={busy} onPress={submit} />
+    <PrivacyLink />
     {modes.filter(m => m !== mode).map(m => <Button key={m} label={t(`login.${m}`)} disabled={busy} secondary onPress={() => change(m)} />)}
   </View>
 }
