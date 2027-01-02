@@ -164,11 +164,11 @@ export default function Landing() {
                   <Sparkles className="h-3.5 w-3.5" /> {t('landing.heroBadge')}
                 </Badge>
               </motion.div>
-              <motion.div variants={HERO_ITEM}>
+              <div>
                 <h1 className="text-balance text-[2.05rem] font-bold leading-[1.08] tracking-[-0.035em] text-ink sm:text-5xl sm:leading-[1.05] lg:text-[3.65rem]">
                   {t('landing.heroTitle')}
                 </h1>
-              </motion.div>
+              </div>
               <motion.div variants={HERO_ITEM}>
                 <p className="mt-4 max-w-xl text-[15px] leading-6 text-muted sm:mt-5 sm:text-lg sm:leading-relaxed">
                   {t('landing.heroBody')}

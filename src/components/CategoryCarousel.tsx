@@ -130,8 +130,8 @@ export function CategoryCarousel({ categories, loading, failed, onRetry }: {
               )}
             >
               <div className="relative aspect-[16/10] overflow-hidden bg-brand-900">
-                {image ? (
-                  <img src={image} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                {visible && image ? (
+                  <img src={image} alt="" width={640} height={400} loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-700 to-brand-900 text-white">
                     <CategoryIcon name={category.name} className="h-14 w-14" />

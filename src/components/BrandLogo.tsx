@@ -3,5 +3,5 @@ import { cn } from '../lib/utils'
 
 export function BrandLogo({ className, alt = 'HamaAcademy' }: { className?: string; alt?: string }) {
   const { dark } = useTheme()
-  return <img src={dark ? '/logo-on-dark.png' : '/logo.png'} alt={alt} className={cn(className)} />
+  return <img src={dark ? '/logo-on-dark.webp' : '/logo.webp'} alt={alt} width={532} height={236} decoding="async" className={cn(className)} />
 }

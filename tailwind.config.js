@@ -29,7 +29,7 @@ export default {
       fontFamily: {
         display: ['"Source Serif 4"', 'Georgia', 'serif'],
         sans: ['Inter', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'monospace']
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
       },
       boxShadow: {
         card: '0 1px 2px rgba(20,24,31,0.04), 0 1px 3px rgba(20,24,31,0.06)',

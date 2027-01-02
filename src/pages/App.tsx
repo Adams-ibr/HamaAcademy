@@ -167,7 +167,7 @@ function PublicLayout() {
 
 function PublicPageLoading() {
   const { t } = useTranslation()
-  return <div role="status" className="container-page py-12 text-muted">{t('common.loading')}</div>
+  return <div role="status" className="container-page flex min-h-screen items-center justify-center py-12 text-muted">{t('common.loading')}</div>
 }
 
 function ScrollToTop() {

@@ -44,6 +44,13 @@ export function LogoScene({ className }: { className?: string }) {
     setReady(false)
     setFailed(false)
 
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    const canRender3d = window.matchMedia('(min-width: 1024px)').matches &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      !connection?.saveData && !/^(slow-)?2g$/.test(connection?.effectiveType ?? '')
+    if (!canRender3d) return
+
     const start = async () => {
       const THREE = await import('three')
       if (cancelled || disposed || !host.current) return
@@ -56,7 +63,7 @@ export function LogoScene({ className }: { className?: string }) {
 
       const container = host.current
       const dark = themeRef.current === 'dark'
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
       renderer.setClearColor(0x000000, 0)
       renderer.outputColorSpace = THREE.SRGBColorSpace
       renderer.domElement.className = 'h-full w-full'
@@ -334,10 +341,15 @@ export function LogoScene({ className }: { className?: string }) {
       else render()
     }
 
-    void start().catch(() => { if (!cancelled) setFailed(true) })
+    const scheduleIdle = (cb: () => void) => typeof window.requestIdleCallback === 'function'
+      ? window.requestIdleCallback(cb, { timeout: 1500 })
+      : window.setTimeout(cb, 150)
+    const idleId = scheduleIdle(() => { void start().catch(() => { if (!cancelled) setFailed(true) }) })
 
     return () => {
       cancelled = true
+      if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idleId as number)
+      else window.clearTimeout(idleId as number)
       disposed = true
       cancelAnimationFrame(frame)
       observer?.disconnect()
@@ -366,7 +378,7 @@ export function LogoScene({ className }: { className?: string }) {
       {(failed || !ready) && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div aria-hidden="true" className="absolute h-[58%] w-[58%] rounded-full bg-brand-500/15 blur-3xl" />
-          <img src="/favicon.png" alt="" className="relative w-[46%] max-w-xs rounded-[28%] bg-surface p-4 shadow-2xl" />
+          <img src="/logo-mark.webp" alt="" width={256} height={256} decoding="async" className="relative w-[46%] max-w-xs rounded-[28%] bg-surface p-4 shadow-2xl" />
         </div>
       )}
     </div>

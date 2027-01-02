@@ -11,7 +11,7 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
     <main className="flex min-h-screen">
       <div className="hidden w-[45%] flex-col justify-between bg-brand-900 p-10 lg:flex">
         <Link to="/" className="flex w-fit items-center">
-          <img src="/logo-on-dark.png" alt="HamaAcademy" className="h-14 w-auto" />
+          <img src="/logo-on-dark.webp" alt="HamaAcademy" width={532} height={236} decoding="async" className="h-14 w-auto" />
         </Link>
         <div>
           <p className="max-w-md font-display text-3xl font-bold leading-snug text-white">
