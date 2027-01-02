@@ -1,10 +1,10 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { WebView } from 'react-native-webview'
 import { Client, Course, CoursePage, Enrollment, joinPages, Lists, money, Outline, pagedCatalogue, price } from './api'
-import { date, known, language, t } from './i18n'
+import { date, known, t } from './i18n'
 import { minutes, parseVideo } from './media'
 import type { Go } from './navigation'
 import { paymentKey } from './Checkout'
@@ -232,10 +232,7 @@ export function Saved({ api, go, cart, userId }: Navigation & { cart: boolean; u
       }} />}
       <Button secondary disabled={lists.busy} label={t('common.remove')} onPress={() => lists.load({ list, courseId: c.id, add: false })} />
     </View>)}
-    {cart && Platform.OS === 'android' && !!rows.length && <Button
-      label={language() === 'ha' ? 'Duba farashi a Google Play' : 'View Google Play prices'}
-      onPress={() => go({ name: 'Checkout', ids: rows.map(c => c.id) })} />}
-    {cart && Platform.OS !== 'android' && !pending && !!rows.length && <Button disabled={lists.busy} label={t('cart.checkout', { total: money(rows.reduce((sum, c) => sum + price(c), 0)) })}
+    {cart && !pending && !!rows.length && <Button disabled={lists.busy} label={t('cart.checkout', { total: money(rows.reduce((sum, c) => sum + price(c), 0)) })}
       onPress={() => go({ name: 'Checkout', ids: rows.map(c => c.id) })} />}
   </>
 }

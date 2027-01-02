@@ -1,4 +1,3 @@
-import { usePlayRestore } from './src/playRestore'
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { ActivityIndicator, Alert, AppState, BackHandler, I18nManager, Image, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -145,7 +144,6 @@ function Academy() {
     return { api, progress, answers: userId ? new AnswerStore(AsyncStorage, userId) : undefined }
   }, [token, userId, forget])
   /** An expired sign-in keeps unsent lessons and answers for the next one. Signing out does not. */
-  usePlayRestore(api, userId)
   const [leaving, setLeaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
