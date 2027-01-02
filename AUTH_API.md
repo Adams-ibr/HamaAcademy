@@ -261,6 +261,7 @@ Refund and dispute events find the order by `transaction_reference`, or else `tr
 | GET | `/me/courses/:id/full` | user, owner or admin | Course with all content and answers, for editing |
 | PUT | `/me/courses/:id/content` | instructor, owner or admin | Save the complete draft: `sections`, `assessments`, `objectives`, `requirements`, `faqs`, all required. Items left out of a list are removed. Course fields such as `title`, `price` and `status` are optional |
 | POST | `/courses/media?courseId=:id` | instructor, owner or admin | Upload multipart `file`: PNG/JPEG/WebP/GIF or PDF up to 20 MB, MP4/WebM/QuickTime/Ogg video up to 100 MB. Magic bytes must match the declared type; SVG and other types return `415` |
+| POST | `/courses/thumbnail?courseId=:id` | instructor, owner or admin | Upload a public PNG/JPEG/WebP course cover image, up to 5 MB; Course Studio converts uploads to 16:9 WebP first |
 | POST | `/me/teaching/status` | instructor, owner | Set a course `id` to `status` `draft` or `pending`; returns the caller's courses |
 | GET | `/me/teaching/report` | instructor | Students and monthly sales for the caller's courses |
 | GET | `/me/teaching/assignments` | instructor | Assignments and submissions for the caller's courses |

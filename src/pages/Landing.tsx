@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
   Award, BookOpen, CheckCircle2, ChevronRight, Clock, Code2, Compass,
@@ -7,7 +6,6 @@ import {
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { useTranslation } from 'react-i18next'
-import { publicApi } from '../lib/api/auth'
 import type { AdminCourse, AdminCategory, PublicInstructor } from '../lib/api/auth'
 import { getFaqs } from '../lib/faqs'
 import { useLearning, type Editorial } from '../lib/api/learning'
@@ -22,6 +20,14 @@ import { Counter, EASE, Reveal } from '../lib/motion'
 // ---------------------------------------------------------------------------
 // Motion variants
 // ---------------------------------------------------------------------------
+interface HomeData {
+  editorial: Editorial
+  categories: AdminCategory[]
+  featured: AdminCourse[]
+  trending: AdminCourse[]
+  instructors: PublicInstructor[]
+}
+
 const HERO_LEFT = {
   hidden: {},
   show: { transition: { staggerChildren: 0.1, delayChildren: 0.05 } }
@@ -84,63 +90,31 @@ function InstructorSkeleton() {
 // ---------------------------------------------------------------------------
 export default function Landing() {
   const nav = useNavigate()
-  const { data, error: editorialError, request: reloadEditorial } = useLearning<Editorial>('editorial')
-  const { paths: LEARNING_PATHS = [], plans: PLANS = [], testimonials: TESTIMONIALS = [] } = data ?? {}
+  const { data, error: editorialError, request: reloadEditorial } = useLearning<HomeData>('home')
+  const editorial = data?.editorial
+  const { paths: LEARNING_PATHS = [], plans: PLANS = [], testimonials: TESTIMONIALS = [] } = editorial ?? {}
   const { t } = useTranslation()
   const faqs = getFaqs(t)
 
-  // API data
-  const [categories, setCategories] = useState<AdminCategory[]>([])
-  const [featured, setFeatured] = useState<AdminCourse[]>([])
-  const [trending, setTrending] = useState<AdminCourse[]>([])
-  const [instructors, setInstructors] = useState<PublicInstructor[]>([])
+  const categories = data?.categories ?? []
+  const featured = data?.featured ?? []
+  const trending = data?.trending ?? []
+  const instructors = data?.instructors ?? []
 
-  // Loading states per section
-  const [loadingCats, setLoadingCats] = useState(true)
-  const [loadingFeatured, setLoadingFeatured] = useState(true)
-  const [loadingTrending, setLoadingTrending] = useState(true)
-  const [loadingInstructors, setLoadingInstructors] = useState(true)
+  const loadingCats = !data && !editorialError
+  const loadingFeatured = loadingCats
+  const loadingTrending = loadingCats
+  const loadingInstructors = loadingCats
+  const failed: Partial<Record<'categories' | 'featured' | 'trending' | 'instructors', boolean>> =
+    editorialError ? { categories: true, featured: true, trending: true, instructors: true } : {}
+  const retry = () => { void reloadEditorial() }
 
-  const [failed, setFailed] = useState<Partial<Record<'categories' | 'featured' | 'trending' | 'instructors', boolean>>>({})
-  const [attempt, setAttempt] = useState(0)
-  const retry = () => setAttempt((n) => n + 1)
-
-  const stats = data ? [
-    { value: data.totals.students, suffix: '', label: t('landing.statLearners') },
-    { value: data.totals.courses, suffix: '', label: t('landing.statCourses') },
-    { value: data.totals.instructors, suffix: '', label: t('landing.statInstructors') },
-    { value: data.totals.certificates, suffix: '', label: t('nav.certificates') }
+  const stats = editorial ? [
+    { value: editorial.totals.students, suffix: '', label: t('landing.statLearners') },
+    { value: editorial.totals.courses, suffix: '', label: t('landing.statCourses') },
+    { value: editorial.totals.instructors, suffix: '', label: t('landing.statInstructors') },
+    { value: editorial.totals.certificates, suffix: '', label: t('nav.certificates') }
   ] : []
-
-  useEffect(() => {
-    setFailed({})
-    setLoadingCats(true)
-    setLoadingFeatured(true)
-    setLoadingTrending(true)
-    setLoadingInstructors(true)
-
-    // Fetch all four data sources in parallel
-    publicApi.listCategories()
-      .then((res) => setCategories(res.categories))
-      .catch(() => setFailed((f) => ({ ...f, categories: true })))
-      .finally(() => setLoadingCats(false))
-
-    publicApi.listCourses({ featured: true, limit: 4 })
-      .then((res) => setFeatured(res.courses ?? []))
-      .catch(() => setFailed((f) => ({ ...f, featured: true })))
-      .finally(() => setLoadingFeatured(false))
-
-    publicApi.listCourses({ trending: true, limit: 4 })
-      .then((res) => setTrending(res.courses ?? []))
-      .catch(() => setFailed((f) => ({ ...f, trending: true })))
-      .finally(() => setLoadingTrending(false))
-
-    publicApi.listInstructors()
-      .then((res) => setInstructors(res.instructors))
-      .catch(() => setFailed((f) => ({ ...f, instructors: true })))
-      .finally(() => setLoadingInstructors(false))
-
-  }, [attempt])
 
   const why = WHY(t)
   const flow = FLOW(t)

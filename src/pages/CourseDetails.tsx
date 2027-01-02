@@ -56,20 +56,30 @@ export default function CourseDetails({ embedded = false }: { embedded?: boolean
     setInstructor(undefined)
     setRelated([])
     setCourse(null)
-    publicApi.getCourseFull(normalizedSlug).then(({ course: result }) => {
+    const prefetched = (window as Window & { __hamaCoursePrefetch?: { slug: string; promise: Promise<{ course: unknown }> } }).__hamaCoursePrefetch
+    const source = prefetched?.slug === normalizedSlug
+      ? prefetched.promise
+      : publicApi.getCourseFull(normalizedSlug)
+    const instructorsPromise = publicApi.listInstructors()
+    const coursesPromise = publicApi.listCourses()
+    source.then(({ course: result }) => {
       if (!active) return
       const raw = result as AdminCourse & Pick<Course, 'sections' | 'faqs' | 'reviews'> & { objectives: string[]; requirements: string[] }
       setCourse({ ...raw, thumbnail: raw.thumbnail ?? '', objectives: raw.objectives.map((text,i) => ({ id: String(i), text })),
         requirements: raw.requirements.map((text,i) => ({ id: String(i), text })) })
       setCategory({ name: raw.categoryName ?? '' })
-      publicApi.listInstructors().then(r => {
+      instructorsPromise.then(r => {
         if (active) setInstructor(r.instructors.find(i => i.id === raw.instructorId))
       }).catch(() => {})
-      publicApi.listCourses().then(r => {
+      coursesPromise.then(r => {
         if (active) setRelated(r.courses.filter(c => c.categoryId === raw.categoryId && c.id !== raw.id).slice(0,4))
       }).catch(() => {})
     }).catch(err => { if (active) setLoadFailed(!(err instanceof ApiError && err.status === 404)) })
-      .finally(() => { if (active) setLoading(false) })
+      .finally(() => {
+        if (!active) return
+        setLoading(false)
+        if (prefetched?.slug === normalizedSlug) delete (window as Window & { __hamaCoursePrefetch?: unknown }).__hamaCoursePrefetch
+      })
     return () => { active = false }
   }, [normalizedSlug, attempt])
 

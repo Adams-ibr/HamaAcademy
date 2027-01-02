@@ -18,6 +18,18 @@
     <script>
       (function () {
         try {
+          var match = /^\/(?:courses|discover)\/([^/?#]+)\/?$/.exec(location.pathname);
+          if (match) {
+            var slug = decodeURIComponent(match[1]);
+            var promise = fetch('/api/auth/courses?slug=' + encodeURIComponent(slug), { headers: { Accept: 'application/json' } })
+              .then(function (response) { return response.ok ? response.json() : Promise.reject(new Error('Course not found')); });
+            promise.catch(function () {});
+            window.__hamaCoursePrefetch = { slug: slug, promise: promise };
+          }
+        } catch (error) {}
+      })();
+      (function () {
+        try {
           var saved = localStorage.getItem('hama.theme');
           var dark = saved !== 'light';
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';

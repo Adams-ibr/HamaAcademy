@@ -1018,6 +1018,7 @@ export default {
     thumbnailBody: 'Upload a 16:9 image or generate a gradient placeholder',
     uploadThumbnail: 'Upload thumbnail',
     thumbnailUploaded: 'Thumbnail uploaded',
+    generatePlaceholder: "Generate gradient placeholder",
     thumbnailUploadedBody: 'Placeholder gradient applied (demo).',
     previewVideo: "Preview video URL",
     previewVideoPlaceholder: "https://…/course-preview.mp4",

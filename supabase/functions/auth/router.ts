@@ -9,6 +9,7 @@ import {
   handleAdminSaveCourseContent,
   handleAdminUpdateCourse,
   handleCourseMediaUpload,
+  handleCourseThumbnailUpload,
   handleGetCourseFull,
   handleInstructorCreateCourse,
   handleInstructorGetCourseFull,
@@ -97,6 +98,29 @@ import {
 // Router
 // ---------------------------------------------------------------------------
 
+const PUBLIC_CACHE_TTL_MS = 30_000
+const PUBLIC_CACHE_HEADER = 'public, max-age=30, s-maxage=60, stale-while-revalidate=120'
+const publicCache = new Map<string, { body: string; at: number }>()
+const publicCacheable = (method: string, path: string) =>
+  method === 'GET' && ['/home', '/editorial', '/instructors', '/courses', '/courses/list', '/categories', '/settings'].includes(path)
+
+function publicCacheHeaders(response: Response): Response {
+  if (response.status === 200) response.headers.set('Cache-Control', PUBLIC_CACHE_HEADER)
+  return response
+}
+
+async function editorialPayload(): Promise<{ plans: unknown; paths: unknown; testimonials: unknown; posts: unknown; totals: unknown }> {
+  const [plans, paths, testimonials, posts, totals] = await Promise.all([
+    supabase.from('plans').select('id,name,price,period,description,features,highlight:is_highlight').order('price').throwOnError(),
+    supabase.from('learning_paths').select('id,title,description,career,level,courses:learning_path_courses(course_id)').throwOnError(),
+    supabase.from('testimonials').select('id,name,role,company,text,rating').throwOnError(),
+    supabase.from('blog_posts').select('id,slug,title,excerpt,category,author,authorTitle:author_title,date:published_at,readTime:read_time,thumbnail,content')
+      .lte('published_at', new Date().toISOString()).order('published_at', { ascending: false }).throwOnError(),
+    supabase.rpc('catalogue_totals').throwOnError()
+  ])
+  return { plans: plans.data, paths: paths.data, testimonials: testimonials.data, posts: posts.data, totals: totals.data }
+}
+
 async function route(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders })
@@ -109,6 +133,14 @@ async function route(req: Request): Promise<Response> {
   const idx = pathname.lastIndexOf('/auth')
   const path = (idx >= 0 ? pathname.slice(idx + '/auth'.length) : pathname) || '/'
   const method = req.method.toUpperCase()
+  const cacheKey = publicCacheable(method, path) ? `${path}?${url.search}` : null
+  if (cacheKey) {
+    const hit = publicCache.get(cacheKey)
+    if (hit && Date.now() - hit.at < PUBLIC_CACHE_TTL_MS) {
+      return new Response(hit.body, { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': PUBLIC_CACHE_HEADER } })
+    }
+    if (hit) publicCache.delete(cacheKey)
+  }
 
   if (learningRoute(path)) {
     const guard = await requireUser(req)
@@ -116,22 +148,35 @@ async function route(req: Request): Promise<Response> {
     return learningRequest(supabase, path, req, guard.profile)
   }
   if (method === 'POST' && path === '/me/teaching/status') return handleTeachingStatus(req)
-  if (method === 'GET' && path === '/editorial') {
-    const [plans, paths, testimonials, posts, totals] = await Promise.all([
-      supabase.from('plans').select('id,name,price,period,description,features,highlight:is_highlight').order('price').throwOnError(),
-      supabase.from('learning_paths').select('id,title,description,career,level,courses:learning_path_courses(course_id)').throwOnError(),
-      supabase.from('testimonials').select('id,name,role,company,text,rating').throwOnError(),
-      supabase.from('blog_posts').select('id,slug,title,excerpt,category,author,authorTitle:author_title,date:published_at,readTime:read_time,thumbnail,content')
-        .lte('published_at', new Date().toISOString()).order('published_at', { ascending: false }).throwOnError(),
-      supabase.rpc('catalogue_totals').throwOnError()
+  if (method === 'GET' && path === '/editorial') return publicCacheHeaders(json(await editorialPayload()))
+  if (method === 'GET' && path === '/home') {
+    const base = new URL(req.url)
+    const queryReq = (pathAndQuery: string) => new Request(new URL(pathAndQuery, base.origin), { headers: req.headers })
+    const [editorial, categories, featured, trending, instructors, settings] = await Promise.all([
+      editorialPayload(),
+      handleListCategories().then(r => r.json()),
+      handleListCourses(queryReq('/courses?featured=true&limit=4')).then(r => r.json()),
+      handleListCourses(queryReq('/courses?trending=true&limit=4')).then(r => r.json()),
+      handlePublicListInstructors(req).then(r => r.json()),
+      handlePublicSettings(req).then(r => r.json())
     ])
-    return json({ plans: plans.data, paths: paths.data, testimonials: testimonials.data, posts: posts.data, totals: totals.data })
+    return publicCacheHeaders(json({
+      editorial,
+      categories: categories.categories ?? [],
+      featured: featured.courses ?? [],
+      trending: trending.courses ?? [],
+      instructors: instructors.instructors ?? [],
+      settings: settings.settings
+    }))
   }
 
   let response: Response
   switch (`${method} ${path}`) {
     case 'POST /courses/media':
       response = await handleCourseMediaUpload(req, url.searchParams.get('courseId') ?? '')
+      break
+    case 'POST /courses/thumbnail':
+      response = await handleCourseThumbnailUpload(req, url.searchParams.get('courseId') ?? '')
       break
     case 'POST /resend-confirmation':
       response = await handleResend(req)
@@ -376,6 +421,14 @@ async function route(req: Request): Promise<Response> {
       }
   }
 
+  if (cacheKey && response.status === 200) {
+    const body = await response.clone().text()
+    if (body.length <= 250_000) {
+      publicCache.set(cacheKey, { body, at: Date.now() })
+      if (publicCache.size > 80) publicCache.delete(publicCache.keys().next().value!)
+    }
+    publicCacheHeaders(response)
+  }
   return response
 }
 
@@ -387,6 +440,6 @@ export async function handleRequest(req: Request): Promise<Response> {
     return errorResponse(500, 'Could not complete this request.')
   })
   requestCorsHeaders(req).forEach((value, key) => response.headers.set(key, value))
-  response.headers.set('Cache-Control', 'private, no-store')
+  if (!response.headers.has('Cache-Control')) response.headers.set('Cache-Control', 'private, no-store')
   return response
 }

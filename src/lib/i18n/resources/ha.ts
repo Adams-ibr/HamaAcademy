@@ -1019,6 +1019,7 @@ export default {
     thumbnailBody: 'Ɗauka hoto 16:9 ko samar da gradient placeholder',
     uploadThumbnail: 'Ɗauko hoton',
     thumbnailUploaded: 'An ɗauko hoton',
+    generatePlaceholder: "Samar da gradient placeholder",
     thumbnailUploadedBody: 'An yi amfani da gradient placeholder (demo).',
     previewVideo: "Adireshin bidiyon samfurin kwas",
     previewVideoPlaceholder: "https://…/course-preview.mp4",

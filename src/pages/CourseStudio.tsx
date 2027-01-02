@@ -94,6 +94,39 @@ const placeholderThumb = () => {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
+async function coverImageBlob(file: File): Promise<Blob> {
+  if (!file.type.startsWith('image/')) throw new Error(i18n.t('instrCourses.uploadFailedBody'))
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve()
+      image.onerror = () => reject(new Error(i18n.t('instrCourses.uploadFailedBody')))
+      image.src = url
+    })
+    const sourceWidth = image.naturalWidth
+    const sourceHeight = image.naturalHeight
+    if (!sourceWidth || !sourceHeight) throw new Error(i18n.t('instrCourses.uploadFailedBody'))
+    const ratio = 16 / 9
+    let sx = 0, sy = 0, sw = sourceWidth, sh = sourceHeight
+    if (sw / sh > ratio) { sw = sh * ratio; sx = (sourceWidth - sw) / 2 }
+    else { sh = sw / ratio; sy = (sourceHeight - sh) / 2 }
+    const width = Math.min(1280, Math.round(sw))
+    const height = Math.round(width / ratio)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error(i18n.t('instrCourses.uploadFailedBody'))
+    context.drawImage(image, sx, sy, sw, sh, 0, 0, width, height)
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(i18n.t('instrCourses.uploadFailedBody'))), 'image/webp', 0.82)
+    })
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 function blank(): StudioDraft {
   return {
     title: '',
@@ -258,6 +291,7 @@ export default function CourseStudio() {
   const [sel, setSel] = useState<Selection>(null)
   const [uploadingMedia, setUploadingMedia] = useState(false)
   const [uploadingPreview, setUploadingPreview] = useState(false)
+  const [uploadingThumbnail, setUploadingThumbnail] = useState(false)
 
   const isAdmin = currentUser?.role === 'admin'
 
@@ -469,6 +503,25 @@ export default function CourseStudio() {
       toast(i18n.t('instrCourses.uploadFailed'), err instanceof Error ? err.message : i18n.t('instrCourses.uploadFailedBody'), 'error')
     } finally {
       setUploadingMedia(false)
+    }
+  }
+
+  const uploadThumbnailFile = async (file?: File) => {
+    if (!file) return
+    if (!id) {
+      toast(i18n.t('instrCourses.saveFirst'), i18n.t('instrCourses.saveFirstBody'), 'info')
+      return
+    }
+    setUploadingThumbnail(true)
+    try {
+      const blob = await coverImageBlob(file)
+      const result = await courseApi.uploadCourseThumbnail(getStoredToken() ?? '', id, blob)
+      patch({ thumbnail: result.url })
+      toast(i18n.t('instrCourses.thumbnailUploaded'), file.name)
+    } catch (err) {
+      toast(i18n.t('instrCourses.uploadFailed'), err instanceof Error ? err.message : i18n.t('instrCourses.uploadFailedBody'), 'error')
+    } finally {
+      setUploadingThumbnail(false)
     }
   }
 
@@ -853,11 +906,15 @@ export default function CourseStudio() {
               <input type="file" accept="video/mp4,video/webm,video/quicktime,video/ogg" className="hidden" disabled={!id || uploadingPreview} onChange={(e) => { void uploadPreviewVideo(e.target.files?.[0]); e.currentTarget.value = '' }} />
             </label>
             {!id && <p className="mt-2 text-xs text-muted">{t('instrCourses.saveFirstBody')}</p>}
-            <details className="mt-4 border-t border-line pt-4">
+            <details className="mt-4 border-t border-line pt-4" open>
               <summary className="cursor-pointer text-xs font-medium text-muted">{t('instrCourses.coverImage')}</summary>
               <p className="mt-2 text-xs text-muted">{t('instrCourses.coverImageBody')}</p>
+              <label className={cn('btn-outline mt-2 w-full cursor-pointer', (!id || uploadingThumbnail) && 'pointer-events-none opacity-50')}>
+                <ImagePlus className="h-4 w-4" /> {uploadingThumbnail ? t('instrCourses.uploading') : t('instrCourses.uploadThumbnail')}
+                <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={!id || uploadingThumbnail} onChange={(e) => { void uploadThumbnailFile(e.target.files?.[0]); e.currentTarget.value = '' }} />
+              </label>
               <input aria-label={t('instrCourses.coverImage')} value={draft.thumbnail} onChange={(e) => patch({ thumbnail: e.target.value })} className="input-base mt-2" placeholder="https://…" />
-              <Button variant="outline" className="mt-2 w-full" onClick={() => patch({ thumbnail: placeholderThumb() })}><Sparkles className="h-4 w-4" /> {t('instrCourses.thumbnailUploaded')}</Button>
+              <Button variant="outline" className="mt-2 w-full" onClick={() => patch({ thumbnail: placeholderThumb() })}><Sparkles className="h-4 w-4" /> {t('instrCourses.generatePlaceholder')}</Button>
             </details>
           </div>
         </div>

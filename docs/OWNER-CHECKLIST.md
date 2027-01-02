@@ -8,7 +8,7 @@ Do 2 to 7 in one sitting, at a quiet hour.
 
 - [ ] **1. Check and back up.** Look at the settings in Supabase, Paystack and Vercel, then back up the database. [Check first](DEPLOY.md#1-check-first), [Back up](DEPLOY.md#2-back-up)
 - [ ] **2. Fix email delivery first.** This is release-critical: configure Resend (`RESEND_API_KEY` + `EMAIL_FROM`) or SMTP (`SMTP_*`, with `RESEND_API_KEY` removed), verify the actual sender domain, publish SPF, DKIM and DMARC, and test confirmation and reset emails in Gmail/Outlook. Publishing DMARC remains an owner action. [Email delivery](DEPLOY.md#email-delivery)
-- [ ] **3. Update the database.** Apply the seventeen outstanding migrations in order. One of them is optional. [Apply the migrations](DEPLOY.md#3-apply-the-migrations)
+- [ ] **3. Update the database.** Apply the eighteen outstanding migrations in order. One of them is optional. [Apply the migrations](DEPLOY.md#3-apply-the-migrations)
 - [ ] **4. Deploy the API** straight afterwards: the `auth` function in Supabase. [Deploy the function](DEPLOY.md#4-deploy-the-function)
 - [ ] **5. Verify the website deployment.** Confirm Vercel's Node.js Version is 20.x or later (Settings, General; `package.json` sets `engines.node` >=20), the hosting plan fits the paid-course service, and production is on the intended commit. [Deploy the web app](DEPLOY.md#5-deploy-the-web-app)
 - [ ] **6. Set the brand color and support email.** For existing databases set Admin, Settings, Branding **Primary color** to `#007A4E` explicitly; do not rely on the migration alone. Set the support email under Admin, Settings, General; while empty, the Support page shows `info@hamaacademy.com`. [Brand color and support email](DEPLOY.md#brand-color-and-support-email)

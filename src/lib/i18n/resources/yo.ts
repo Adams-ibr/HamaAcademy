@@ -1018,6 +1018,7 @@ export default {
     thumbnailBody: 'Gbé àwòrán 16:9 sílẹ̀ tàbí ṣe gradient placeholder',
     uploadThumbnail: 'Gbé àwòrán sílẹ̀',
     thumbnailUploaded: 'A ti gbé àwòrán sílẹ̀',
+    generatePlaceholder: "Ṣe gradient placeholder",
     thumbnailUploadedBody: 'A ti fi gradient placeholder sílò (demo).',
     previewVideo: "URL fídíò àṣàwòrán",
     previewVideoPlaceholder: "https://…/course-preview.mp4",

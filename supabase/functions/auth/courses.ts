@@ -42,6 +42,34 @@ export async function handleCourseMediaUpload(req: Request, requestedId: string)
   return json({ url, name: file.name, type: mime, size: file.size })
 }
 
+export async function handleCourseThumbnailUpload(req: Request, requestedId: string): Promise<Response> {
+  const guard = await requireUser(req)
+  if (guard instanceof Response) return guard
+  if (!['admin', 'instructor'].includes(guard.profile.role)) return errorResponse(403, 'Only course authors can upload course thumbnails.')
+  const courseId = uuid(requestedId)
+  if (!courseId) return errorResponse(404, 'Course not found.')
+  const { data: course } = await supabase.from('courses').select('id,instructor_id').eq('id', courseId).maybeSingle()
+  if (!course) return errorResponse(404, 'Course not found.')
+  if (guard.profile.role !== 'admin' && course.instructor_id !== guard.profile.id) return errorResponse(403, 'You cannot edit this course.')
+  const form = await req.formData()
+  const file = form.get('file')
+  if (!(file instanceof File)) return errorResponse(422, 'Choose an image file to upload.')
+  const mime = normalizeMediaMime(file.type)
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime)) return errorResponse(415, 'Choose a PNG, JPEG or WebP image.')
+  if (file.size > 5 * 1024 * 1024) return errorResponse(413, 'Thumbnails must be 5 MB or smaller.')
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (!courseMediaMagicMatches(mime, bytes)) return errorResponse(422, 'File content does not match its declared type.')
+  const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg'
+  const path = `${courseId}/${guard.profile.id}/${crypto.randomUUID()}.${ext}`
+  const { error } = await supabase.storage.from('course-thumbnails').upload(path, bytes, {
+    contentType: mime === 'image/jpeg' ? 'image/jpeg' : mime,
+    upsert: false
+  })
+  if (error) return failure(500, 'THUMBNAIL_UPLOAD_FAILED', 'Failed to upload course thumbnail.', error)
+  const url = `${SUPABASE_URL}/storage/v1/object/public/course-thumbnails/${path}`
+  return json({ url })
+}
+
 // ---------------------------------------------------------------------------
 // Admin: courses
 // ---------------------------------------------------------------------------

@@ -113,7 +113,7 @@ export function CategoryCarousel({ categories, loading, failed, onRetry }: {
           const image = categoryImage(category)
           const style = {
             transform: `translate(-50%, -50%) translateX(${offset * 62}%) translateZ(${distance === 0 ? 0 : -140}px) rotateY(${distance === 0 ? 0 : offset * -14}deg) scale(${distance === 0 ? 1 : 0.84})`,
-            opacity: visible ? (distance === 0 ? 1 : 0.55) : 0,
+            opacity: visible ? 1 : 0,
             zIndex: 20 - distance,
             pointerEvents: visible ? 'auto' as const : 'none' as const
           }
@@ -181,7 +181,7 @@ export function CategoryCarousel({ categories, loading, failed, onRetry }: {
             onClick={() => setActive(index)}
             aria-label={category.name}
             aria-current={index === active}
-            className="flex h-6 items-center justify-center px-1"
+            className="flex h-7 w-7 items-center justify-center"
           >
             <span
               className={cn(

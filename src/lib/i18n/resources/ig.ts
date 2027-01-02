@@ -1018,6 +1018,7 @@ export default {
     thumbnailBody: 'Bulite foto 16:9 ma ọ bụ mepụta gradient placeholder',
     uploadThumbnail: 'Bulite foto',
     thumbnailUploaded: 'Ebulitere foto',
+    generatePlaceholder: "Mepụta gradient placeholder",
     thumbnailUploadedBody: 'Etinyere gradient placeholder (demo).',
     previewVideo: "URL vidiyo nlele",
     previewVideoPlaceholder: "https://…/course-preview.mp4",
